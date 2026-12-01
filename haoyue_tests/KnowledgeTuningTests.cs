@@ -29,8 +29,11 @@ public class KnowledgeTuningTests : IDisposable
 
     public void Dispose()
     {
-        File.Delete(_file);
+        // 先复位静态路径再删文件：别的用例/并行扫描可能短暂持有句柄，删不掉不该让用例失败。
         KnowledgeTuning.ResetForTests();
+        try { File.Delete(_file); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     [Fact]

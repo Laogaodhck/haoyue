@@ -455,8 +455,22 @@ public sealed class LocalModelLoadingTests : IDisposable
     /// 目录写入按 mtime tick 判定是否重扫，NTFS 的粗粒度足以让相邻两次创建落在同一
     /// tick 里，缓存于是直接命中上一次结果。测试要观察重扫，就先显式推进 mtime。
     /// </summary>
-    private static void BumpDirectoryMtime(string dir) =>
-        Directory.SetLastWriteTimeUtc(dir, Directory.GetLastWriteTimeUtc(dir).AddSeconds(1));
+    // 目录 mtime 是缓存键：写入文件会把目录 mtime 重置为「现在」，若两次写都落在同一秒，
+    // 「现在 + 1 秒」会得到相同值，缓存直接命中上次结果（CI 快机器上稳定复现）。这里保证
+    // 每次 bump 的落盘值严格大于上一次，与写入后的真实 mtime 无关。
+    private static DateTime _lastBumpedMtime = DateTime.MinValue;
+    private static readonly object MtimeLock = new();
+
+    private static void BumpDirectoryMtime(string dir)
+    {
+        lock (MtimeLock)
+        {
+            var next = Directory.GetLastWriteTimeUtc(dir).AddSeconds(1);
+            if (next <= _lastBumpedMtime) next = _lastBumpedMtime.AddSeconds(1);
+            _lastBumpedMtime = next;
+            Directory.SetLastWriteTimeUtc(dir, next);
+        }
+    }
 
     private static byte[] CreateGgufBytes(int version = 3, string name = "Tiny Test Model")
     {

@@ -6,6 +6,7 @@ import {
   sidebarTaskStatus,
   sidebarTaskStatusLabel,
   taskRecentTime,
+  unboundThreads,
   type SidebarBackgroundTask
 } from './sidebar-project-tasks'
 import type { ChatMessage, ThreadItem } from './types'
@@ -46,6 +47,18 @@ describe('sidebar project tasks', () => {
       thread('archived', { projectId: 'p1', archived: true })
     ]
     expect(projectThreads(threads, 'p1').map((item) => item.id)).toEqual(['mine'])
+  })
+
+  it('keeps project-bound threads out of the time view', () => {
+    const threads = [
+      thread('mine', { projectId: 'p1' }),
+      thread('other', { projectId: 'p2' }),
+      thread('loose-1'),
+      thread('loose-2')
+    ]
+    // 时间视图只平铺不绑定项目的任务；项目任务只在项目文件夹下出现一次。
+    expect(unboundThreads(threads).map((item) => item.id)).toEqual(['loose-1', 'loose-2'])
+    expect(unboundThreads([])).toEqual([])
   })
 
   it('associates a thread with its background task by sessionId', () => {

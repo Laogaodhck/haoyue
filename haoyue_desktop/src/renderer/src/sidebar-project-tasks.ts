@@ -21,6 +21,14 @@ export function projectThreads(threads: readonly ThreadItem[], projectId: string
   return threads.filter((thread) => thread.projectId === projectId && !thread.archived)
 }
 
+/**
+ * 侧栏「按时间」视图的平铺来源：只含不绑定项目的任务。
+ * 绑定项目的任务统一收在项目文件夹里，若也进时间分组，同一任务会同时出现在两处。
+ */
+export function unboundThreads(threads: readonly ThreadItem[]): ThreadItem[] {
+  return threads.filter((thread) => !thread.projectId)
+}
+
 function parseTaskTime(task: SidebarBackgroundTask): number {
   const candidates = [task.endedAt, task.createdAt]
     .filter((value): value is string => typeof value === 'string' && value.length > 0)

@@ -33,6 +33,7 @@ import {
   sidebarTaskStatus,
   sidebarTaskStatusLabel,
   taskRecentTime,
+  unboundThreads,
   type SidebarBackgroundTask,
   type SidebarTaskStatus
 } from '../sidebar-project-tasks'
@@ -159,8 +160,9 @@ const viewMode = ref<'projects' | 'time'>(
 
 watch(viewMode, (value) => {
   try { localStorage.setItem(SIDEBAR_VIEW_KEY, value) } catch { /* 配额满不影响使用 */ }
-  // 时间视图里任务已按时间平铺，项目区只保留标题，默认收起省空间（可手动展开）。
-  projectSectionExpanded.value = value === 'projects'
+  // 两种视图都保留项目区展开：时间视图里项目任务只存在于项目文件夹内，
+  // 收起后这些任务会看起来「消失」，与「项目任务归到项目文件夹下」的预期相悖。
+  projectSectionExpanded.value = true
 }, { immediate: true })
 
 function projectDisplayName(projectId?: string): string {
@@ -176,9 +178,12 @@ function threadSummary(thread: ThreadItem): string {
   return text.length > 46 ? `${text.slice(0, 46)}…` : text
 }
 
+// 时间视图只平铺「不绑定项目」的任务：绑定项目的任务统一收在下方「项目」文件夹里，
+// 否则同一个任务会同时出现在时间分组和项目节点下（2026-12-01 反馈截图里的重复行）。
 const timeGroups = computed<Array<SessionGroup & { list: { rows: ThreadItem[]; hidden: number } }>>(() => {
   if (viewMode.value !== 'time') return []
-  return groupThreadsByTime(props.threads).map((group) => ({
+  const unbound = unboundThreads(props.threads)
+  return groupThreadsByTime(unbound).map((group) => ({
     ...group,
     list: buildTaskList(`time:${group.key}`, group.rows)
   }))
@@ -448,7 +453,7 @@ onBeforeUnmount(() => {
         <div class="section-heading task-section-heading">
           <button style="padding-left: unset;" class="task-section-toggle" type="button"
             :aria-expanded="taskSectionExpanded" @click="taskSectionExpanded = !taskSectionExpanded">
-            <span>{{ viewMode === 'time' ? '会话' : '任务' }}</span>
+            <span>任务</span>
             <ChevronDown v-if="taskSectionExpanded" :size="15" />
             <ChevronRight v-else :size="15" />
 
@@ -538,8 +543,8 @@ onBeforeUnmount(() => {
           <p v-if="globalTaskList.rows.length === 0" class="project-empty">无任务</p>
         </div>
 
-        <!-- 豆包式「按时间」视图：全部会话平铺进 今天/昨天/近 7 天/近 30 天/更早 分组，
-             行尾展示所属项目名，方便在跨项目检索会话时不迷失工作目录。 -->
+        <!-- 「按时间」视图：只平铺不绑定项目的任务，按 今天/昨天/近 7 天/近 30 天/更早 分组；
+             绑定项目的任务统一收在下方项目文件夹内，避免同一任务出现两处。 -->
         <div v-if="taskSectionExpanded && viewMode === 'time'" class="task-list">
           <template v-if="timeGroups.length">
             <section v-for="group in timeGroups" :key="group.key" class="session-time-group">
@@ -551,9 +556,6 @@ onBeforeUnmount(() => {
                   @keydown.f2.prevent="startRename(thread)">
                   <span class="thread-row-top">
                     <span>{{ thread.title }}</span>
-                    <small v-if="projectDisplayName(thread.projectId)" class="thread-project-tag">
-                      {{ projectDisplayName(thread.projectId) }}
-                    </small>
                     <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{ sidebarTaskStatusLabel(threadStatus(thread)) }}</span>
                     <small class="thread-task-time">{{ threadTime(thread) }}</small>
                     <LoaderCircle v-if="thread.running" class="thread-running-spinner" :size="15" aria-label="运行中" />
@@ -596,7 +598,7 @@ onBeforeUnmount(() => {
                 @click="expandTimeGroup(group.key)">显示全部（还有 {{ group.list.hidden }} 个）</button>
             </section>
           </template>
-          <p v-else class="project-empty">无会话</p>
+          <p v-else class="project-empty">无任务（项目任务在下方项目文件夹内）</p>
         </div>
       </section>
 

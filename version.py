@@ -4,6 +4,7 @@
 统一版本号（major.minor.patch）同时存在于以下版本源，必须始终一致：
   - haoyue_cli/Ui/Banner.cs                         CLI 横幅与版本输出的展示来源
   - haoyue_desktop/package.json                     桌面端应用版本（electron-builder 安装包版本）
+  - haoyue_runtime/Providers/ApiVersionContract.cs  运行时产品版本（连接器 minRuntimeVersion 基准）
   - packaging/npm/staging/packages/*/package.json   npm 包快照（含 optionalDependencies 中的平台子包版本）
 
 用法：
@@ -35,11 +36,21 @@ REPO_ROOT = Path(__file__).resolve().parent
 BANNER_FILE = REPO_ROOT / "haoyue_cli" / "Ui" / "Banner.cs"
 DESKTOP_PACKAGE = REPO_ROOT / "haoyue_desktop" / "package.json"
 STAGING_PACKAGES_ROOT = REPO_ROOT / "packaging" / "npm" / "staging" / "packages"
+API_VERSION_FILE = REPO_ROOT / "haoyue_runtime" / "Providers" / "ApiVersionContract.cs"
 
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 BANNER_RE = re.compile(r'(public const string Version = ")([^"]+)(")')
+API_VERSION_RE = re.compile(r'(public const string ProductVersion = ")([^"]+)(")')
 PACKAGE_VERSION_RE = re.compile(r'("version"\s*:\s*")([^"]+)(")')
 OPTIONAL_DEP_RE = re.compile(r'("haoyue-cli-[a-z0-9-]+"\s*:\s*")([^"]+)(")')
+
+
+def version_pattern(path: Path) -> re.Pattern[str]:
+    if path == BANNER_FILE:
+        return BANNER_RE
+    if path == API_VERSION_FILE:
+        return API_VERSION_RE
+    return PACKAGE_VERSION_RE
 
 
 class VersionError(RuntimeError):
@@ -58,7 +69,7 @@ def write_text(path: Path, text: str) -> None:
 
 
 def version_files() -> list[Path]:
-    files = [BANNER_FILE, DESKTOP_PACKAGE]
+    files = [BANNER_FILE, DESKTOP_PACKAGE, API_VERSION_FILE]
     if STAGING_PACKAGES_ROOT.is_dir():
         files.extend(sorted(STAGING_PACKAGES_ROOT.glob("*/package.json")))
     return files
@@ -66,15 +77,14 @@ def version_files() -> list[Path]:
 
 def read_file_version(path: Path) -> str:
     text = read_text(path)
-    pattern = BANNER_RE if path == BANNER_FILE else PACKAGE_VERSION_RE
-    match = pattern.search(text)
+    match = version_pattern(path).search(text)
     if not match:
         raise VersionError(f"未能在文件中找到版本号: {path.relative_to(REPO_ROOT)}")
     return match.group(2)
 
 
 def read_optional_dependency_versions(path: Path) -> list[str]:
-    if path == BANNER_FILE:
+    if path.name != "package.json":
         return []
     text = read_text(path)
     return [match.group(2) for match in OPTIONAL_DEP_RE.finditer(text)]
@@ -96,11 +106,11 @@ def unified_version() -> str:
 
 def write_file_version(path: Path, version: str) -> bool:
     text = read_text(path)
-    if path == BANNER_FILE:
-        updated, count = BANNER_RE.subn(rf'\g<1>{version}\g<3>', text, count=1)
-    else:
+    if path.name == "package.json":
         updated, count = PACKAGE_VERSION_RE.subn(rf'\g<1>{version}\g<3>', text, count=1)
         updated = OPTIONAL_DEP_RE.sub(rf'\g<1>{version}\g<3>', updated)
+    else:
+        updated, count = version_pattern(path).subn(rf'\g<1>{version}\g<3>', text, count=1)
     if not count:
         raise VersionError(f"未能定位版本号字段: {path.relative_to(REPO_ROOT)}")
     if updated == text:

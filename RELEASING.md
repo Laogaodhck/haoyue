@@ -4,12 +4,13 @@
 
 ## 版本号来源
 
-统一版本号同时存在于以下三处，必须始终一致，统一由 `version.py` 管理：
+统一版本号同时存在于以下四处，必须始终一致，统一由 `version.py` 管理：
 
 | 位置 | 作用 |
 | --- | --- |
 | `haoyue_cli/Ui/Banner.cs` | CLI 横幅与版本输出的展示来源 |
 | `haoyue_desktop/package.json` | 桌面端应用与安装包版本 |
+| `haoyue_runtime/Providers/ApiVersionContract.cs` | 运行时产品版本（连接器 `minRuntimeVersion` 的比对基准） |
 | `packaging/npm/staging/packages/*/package.json` | npm 包快照（含 optionalDependencies 平台子包） |
 
 - **CI 强校验**：每次推送 `main` 时运行 `python version.py check`，版本漂移直接失败；发布流水线额外校验 tag 与版本号一致。

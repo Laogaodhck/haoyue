@@ -20,7 +20,7 @@ public static class ApiVersionContract
     /// 产品版本（连接器 minRuntimeVersion 的运行时基准）。必须与
     /// <c>haoyue_desktop/package.json</c> 的 version 同步，由单测守护漂移。
     /// </summary>
-    public const string ProductVersion = "1.3.33";
+    public const string ProductVersion = "1.3.34";
 
     /// <summary>
     /// 判定上游 API 失败是否属于「版本变更/退役」类 Breaking Change。

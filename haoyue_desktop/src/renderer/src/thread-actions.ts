@@ -316,10 +316,39 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
     }
   }
 
+  /**
+   * 「全部恢复」：与「全部删除」对称的批量入口。已归档列表可能包含未加载项目的会话，
+   * 这类目标由 applyBatch 计入失败并统一提示，不会中断其余任务。
+   */
+  async function restoreArchivedTasks(): Promise<void> {
+    const targets = threads.value.filter((thread) => thread.archived)
+    if (targets.length === 0 || !guardNotRunning(targets, '批量恢复')) return
+    if (!await confirmAction({
+      title: '恢复全部已归档任务',
+      message: `把 ${targets.length} 个已归档任务全部恢复到任务列表？`,
+      confirmLabel: '全部恢复'
+    })) return
+
+    await applyBatch(targets, async (thread) => {
+      if (!thread.sessionId) return
+      const project = projects.value.find((item) => item.id === thread.projectId)
+      if (thread.projectId && !project) throw new Error('项目未加载')
+      await daemonRequest('session.archive', {
+        id: thread.sessionId,
+        ...sessionScope(thread, project),
+        archived: false
+      })
+      thread.archived = false
+      thread.updatedAt = Date.now()
+    })
+    taskSettingsThreadId.value = ''
+  }
+
   return {
     chooseAfterRemoval,
     archiveTask,
     restoreTask,
+    restoreArchivedTasks,
     archiveProjectTasks,
     archiveGlobalTasks,
     deleteTask,

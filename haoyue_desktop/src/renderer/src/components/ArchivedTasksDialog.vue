@@ -22,6 +22,7 @@ const emit = defineEmits<{
   close: []
   selectThread: [id: string]
   restoreTask: [thread: ThreadItem]
+  restoreAll: []
   deleteTask: [thread: ThreadItem]
   deleteAll: []
 }>()
@@ -68,7 +69,8 @@ const archiveGroups = computed(() => {
     }
     groups.set(id, {
       id,
-      name: project?.name ?? '任务',
+      // 与上方筛选器「不绑定项目」保持同一措辞，避免同一批任务出现两种叫法。
+      name: project?.name ?? '不绑定项目',
       path: project?.path,
       threads: [thread]
     })
@@ -113,6 +115,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
         </div>
       </div>
       <div class="archived-header-actions">
+        <button class="archive-restore-all" :disabled="archivedCount === 0" @click="emit('restoreAll')">
+          <RotateCcw :size="16" />全部恢复
+        </button>
         <button class="archive-delete-all" :disabled="archivedCount === 0" @click="emit('deleteAll')">
           <Trash2 :size="16" />全部删除
         </button>
@@ -287,6 +292,28 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
 }
 
 .archive-delete-all:disabled {
+  cursor: default;
+  opacity: .45;
+}
+
+/* 「全部恢复」是非破坏操作：用中性描边，与红色的「全部删除」拉开层级。 */
+.archive-restore-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px;
+  color: var(--text-1);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.archive-restore-all:hover:not(:disabled) {
+  background: var(--surface-3);
+}
+
+.archive-restore-all:disabled {
   cursor: default;
   opacity: .45;
 }

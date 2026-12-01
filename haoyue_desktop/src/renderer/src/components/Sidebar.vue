@@ -540,7 +540,12 @@ onBeforeUnmount(() => {
           </div>
           <button v-if="globalTaskList.hidden" class="thread-more-row" type="button"
             @click="expandTaskList('global')">显示全部（还有 {{ globalTaskList.hidden }} 个）</button>
-          <p v-if="globalTaskList.rows.length === 0" class="project-empty">无任务</p>
+          <p v-if="globalTaskList.rows.length === 0" class="project-empty">
+            <template v-if="query.trim()">没有匹配「{{ query.trim() }}」的任务
+              <button class="link-button" type="button" @click="query = ''">清除搜索</button>
+            </template>
+            <template v-else>无任务</template>
+          </p>
         </div>
 
         <!-- 「按时间」视图：只平铺不绑定项目的任务，按 今天/昨天/近 7 天/近 30 天/更早 分组；
@@ -598,7 +603,12 @@ onBeforeUnmount(() => {
                 @click="expandTimeGroup(group.key)">显示全部（还有 {{ group.list.hidden }} 个）</button>
             </section>
           </template>
-          <p v-else class="project-empty">无任务（项目任务在下方项目文件夹内）</p>
+          <p v-else class="project-empty">
+            <template v-if="query.trim()">没有匹配「{{ query.trim() }}」的任务
+              <button class="link-button" type="button" @click="query = ''">清除搜索</button>
+            </template>
+            <template v-else>无任务（项目任务在下方项目文件夹内）</template>
+          </p>
         </div>
       </section>
 

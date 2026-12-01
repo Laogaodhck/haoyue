@@ -1441,6 +1441,7 @@ async function renameTaskInline(thread: ThreadItem, title: string): Promise<void
 const {
   archiveTask,
   restoreTask,
+  restoreArchivedTasks,
   archiveProjectTasks,
   archiveGlobalTasks,
   deleteTask,
@@ -1938,7 +1939,7 @@ watch(theme, applyTheme)
         <ScheduledTasksDialog :open="activePage === 'scheduled'" :projects="projects" @close="closePage"
           @open-session="openScheduledRunSession" />
         <ArchivedTasksDialog :open="activePage === 'archived'" :projects="projects" :threads="threads" @close="closePage"
-          @select-thread="selectArchivedThread" @restore-task="restoreTask" @delete-task="deleteTask" @delete-all="deleteArchivedTasks" />
+          @select-thread="selectArchivedThread" @restore-task="restoreTask" @restore-all="restoreArchivedTasks" @delete-task="deleteTask" @delete-all="deleteArchivedTasks" />
       </div>
     </div>
 

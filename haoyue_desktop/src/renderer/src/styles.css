@@ -793,6 +793,19 @@ select:focus-visible {
   font-size: 13px;
 }
 
+/* 空态里的行内动作（如「清除搜索」）：贴着说明文字，不占一行按钮的高度。 */
+.project-empty .link-button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 /* 侧栏任务超出渲染上限时的展开入口（P1-2.3）：与任务行同宽同字，看起来就是列表的一项。 */
 .thread-more-row {
   width: calc(100% - 18px);

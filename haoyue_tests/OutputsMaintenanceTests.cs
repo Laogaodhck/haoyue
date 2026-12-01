@@ -127,16 +127,36 @@ public sealed class OutputsMaintenanceTests : IDisposable
     public void Clean_LockedFileIsSkippedNotFatal()
     {
         var workspace = Workspace();
-        var locked = WriteOutput(workspace, "locked.mp4", 100, DateTime.UtcNow.AddDays(-10));
+        // 锁定的文件单独放一个子目录：Unix 上让「目录不可写」来制造删除失败，
+        // 若与其它文件同目录，同一原因会把它们一起挡住，测不出「只跳过失败项」。
+        var locked = WriteOutput(workspace, Path.Combine("videos", "locked.mp4"), 100, DateTime.UtcNow.AddDays(-10));
         var expired = WriteOutput(workspace, "expired.png", 100, DateTime.UtcNow.AddDays(-10));
 
-        // 独占打开让删除必然失败；清理必须继续处理其它文件而不是抛异常。
-        using (var handle = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        if (OperatingSystem.IsWindows())
+        {
+            // Windows：独占打开让删除必然失败；清理必须继续处理其它文件而不是抛异常。
+            using var handle = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+            var result = OutputsMaintenance.Clean(workspace, retentionDays: 5, maxBytes: 0);
+            Assert.True(result.DeletedFiles >= 1);
+            Assert.True(File.Exists(locked));
+            Assert.False(File.Exists(expired));
+            return;
+        }
+
+        // Unix 允许 unlink 已打开的文件，锁不住；改为把所在目录降为只读（不可 unlink 子项）。
+        var lockedDir = Path.GetDirectoryName(locked)!;
+        var original = File.GetUnixFileMode(lockedDir);
+        File.SetUnixFileMode(lockedDir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
         {
             var result = OutputsMaintenance.Clean(workspace, retentionDays: 5, maxBytes: 0);
             Assert.True(result.DeletedFiles >= 1);
             Assert.True(File.Exists(locked));
             Assert.False(File.Exists(expired));
+        }
+        finally
+        {
+            File.SetUnixFileMode(lockedDir, original);
         }
     }
 }

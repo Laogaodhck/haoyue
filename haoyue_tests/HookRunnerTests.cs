@@ -32,6 +32,21 @@ public sealed class HookRunnerTests : IDisposable
         ["sessionId"] = "session-1",
     };
 
+    /// <summary>
+    /// HookRunner 把命令首个 token 当可执行文件直接启动（不经 shell），所以用例里的
+    /// 命令必须在各平台都能启动：Windows 用 cmd，Unix 用 /bin/sh，否则 Linux CI 上
+    /// 「启动失败」会顶替真实断言，让退出码 / 超时类用例假通过。
+    /// </summary>
+    private static string ShellCommand(string script) =>
+        OperatingSystem.IsWindows() ? $"cmd /c {script}" : $"/bin/sh -c \"{script}\"";
+
+    private static string ExitCommand(int code) => ShellCommand($"exit {code}");
+
+    /// <summary>明显长于用例超时（1–5 秒）的慢命令，用于超时路径。</summary>
+    private static string SlowCommand() => OperatingSystem.IsWindows()
+        ? "cmd /c ping -n 6 127.0.0.1"
+        : ShellCommand("sleep 6");
+
     [Theory]
     [InlineData("bash*", "bash_run", true)]
     [InlineData("bash*,read*", "read_file", true)]
@@ -84,7 +99,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "slow-after",
             Trigger = "task.completed",
             Action = "command",
-            Command = "cmd /c ping -n 6 127.0.0.1",
+            Command = SlowCommand(),
             WaitForCompletion = true,
             Enabled = true,
             TimeoutSeconds = 1,
@@ -110,7 +125,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "deny-danger",
             Trigger = "tool.before",
             Action = "command",
-            Command = "cmd /c exit 3",
+            Command = ExitCommand(3),
             Match = "bash*",
             FailurePolicy = "block",
             TimeoutSeconds = 5,
@@ -136,7 +151,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "warn-only",
             Trigger = "tool.before",
             Action = "command",
-            Command = "cmd /c exit 2",
+            Command = ExitCommand(2),
             FailurePolicy = "warn",
             TimeoutSeconds = 5,
         });
@@ -158,7 +173,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "bash-only",
             Trigger = "tool.before",
             Action = "command",
-            Command = "cmd /c exit 3",
+            Command = ExitCommand(3),
             Match = "bash*",
             FailurePolicy = "block",
         });
@@ -179,7 +194,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "slow",
             Trigger = "tool.before",
             Action = "command",
-            Command = "powershell -NoProfile -Command \"Start-Sleep -Seconds 5\"",
+            Command = SlowCommand(),
             FailurePolicy = "warn",
             TimeoutSeconds = 1,
         });
@@ -203,7 +218,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "startup",
             Trigger = "session.start",
             Action = "command",
-            Command = "cmd /c exit 3",
+            Command = ExitCommand(3),
             FailurePolicy = "block",
         });
 
@@ -221,7 +236,7 @@ public sealed class HookRunnerTests : IDisposable
             Name = "echo",
             Trigger = "tool.after",
             Action = "command",
-            Command = "cmd /c echo archived",
+            Command = ShellCommand("echo archived"),
             FailurePolicy = "warn",
             TimeoutSeconds = 5,
         });
@@ -258,7 +273,7 @@ public sealed class HookRunnerTests : IDisposable
     {
         Assert.NotNull(HookRunner.Validate(new HookConfig
         {
-            Name = "x", Trigger = "cron", Action = "command", Command = "cmd /c exit 0",
+            Name = "x", Trigger = "cron", Action = "command", Command = ExitCommand(0),
         }));
         Assert.NotNull(HookRunner.Validate(new HookConfig
         {
@@ -272,7 +287,7 @@ public sealed class HookRunnerTests : IDisposable
         }));
         Assert.Null(HookRunner.Validate(new HookConfig
         {
-            Name = "x", Trigger = "tool.before", Action = "command", Command = "cmd /c exit 0",
+            Name = "x", Trigger = "tool.before", Action = "command", Command = ExitCommand(0),
         }));
     }
 }

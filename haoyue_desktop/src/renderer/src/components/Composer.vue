@@ -870,16 +870,17 @@ watch(() => props.supportsImages, async (supported) => {
       :placeholder="disabled ? '正在加载会话…' : '交给 Haoyue（@ 引用工作区文件 · / 查看命令）'" aria-label="消息" @keydown="handleKeydown"
       @keyup="refreshPanels" @click="refreshPanels" @paste="handlePaste" @blur="closeMention(); closeSlash()" />
     <div class="composer-toolbar">
+      <!-- 豆包输入卡的左端是一个「+」：先加素材，再谈语音。 -->
+      <button class="icon-button composer-icon" type="button" title="添加文件附件（可直接拖拽任意文件或文件夹）"
+        :disabled="disabled || selectingFiles" @click="selectFiles">
+        <Paperclip :size="17" />
+      </button>
       <button class="icon-button composer-icon" type="button"
         :class="{ 'is-recording': recording }"
         :title="recording ? `停止录音并转写（${recordingSeconds}s）` : '语音输入：录音转文字（需在设置中配置语音服务）'"
         :disabled="disabled || busy || recordingBusy" @click="toggleRecording">
         <Square v-if="recording" :size="13" fill="currentColor" />
         <Mic v-else :size="17" />
-      </button>
-      <button class="icon-button composer-icon" type="button" title="添加文件附件（可直接拖拽任意文件或文件夹）"
-        :disabled="disabled || selectingFiles" @click="selectFiles">
-        <Paperclip :size="17" />
       </button>
       <button class="icon-button composer-icon" type="button" :title="optimizing ? '正在优化提示词' : '优化提示词'"
         :disabled="disabled || busy || optimizing || !value.trim()" @click="optimizeCurrentPrompt">
@@ -900,11 +901,12 @@ watch(() => props.supportsImages, async (supported) => {
       <span class="toolbar-spacer" />
       <ReasoningDepthMenu :model-value="reasoningLevel" :disabled="busy || disabled"
         @update:model-value="emit('changeReasoningLevel', $event)" />
-      <button v-if="networkEnabled !== undefined" class="icon-button composer-icon" type="button"
-        :class="{ 'is-suppressed': networkBlockedByGlobal }" :title="networkTitle" :aria-pressed="networkOn"
+      <button v-if="networkEnabled !== undefined" class="icon-button composer-icon composer-chip" type="button"
+        :class="{ 'is-on': networkOn, 'is-suppressed': networkBlockedByGlobal }" :title="networkTitle" :aria-pressed="networkOn"
         :disabled="busy || disabled" @click="emit('changeNetwork', !networkEnabled)">
-        <GlobeOff v-if="!networkOn" :size="16" />
-        <Globe v-else :size="16" />
+        <GlobeOff v-if="!networkOn" :size="15" />
+        <Globe v-else :size="15" />
+        <span class="composer-chip-label">联网</span>
       </button>
       <!-- Stop is always reachable while a turn runs: typing text must not hide the
            only emergency exit. The send button turns into "queue" next to it. -->

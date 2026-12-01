@@ -14,7 +14,9 @@ const props = defineProps<{ workspacePath: string }>()
 const loading = ref(false)
 const error = ref('')
 const entries = ref<WorkspaceDirEntry[]>([])
-const open = ref(true)
+/// 豆包式欢迎页要把推荐卡留在首屏：目录明细默认收起，标题行仍显示路径与刷新，
+/// 需要看结构时一键展开，不牺牲原有信息。
+const open = ref(false)
 let fetchSeq = 0
 
 async function refresh(): Promise<void> {

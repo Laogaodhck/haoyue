@@ -8,6 +8,7 @@ import {
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import type { AppearanceTheme, AppInfo, DaemonState } from '../../shared/ipc'
 import AppTitleBar from './components/AppTitleBar.vue'
+import ApprovalDialog from './components/ApprovalDialog.vue'
 import AppStatusBar from './components/AppStatusBar.vue'
 import AboutDialog from './components/AboutDialog.vue'
 import ArchivedTasksDialog from './components/ArchivedTasksDialog.vue'
@@ -29,6 +30,7 @@ import TaskSettingsDialog from './components/TaskSettingsDialog.vue'
 import TaskStepList from './components/TaskStepList.vue'
 import WelcomeEmpty from './components/WelcomeEmpty.vue'
 import { computeTurnTaskSteps, type TaskStep } from './task-planner'
+import { collectUnrevertibleTools } from './task-monitor'
 import { confirmAction } from './confirmation'
 import { createWorkspaceFileSuggester } from './workspace-files'
 import { finalizeAssistantBubbles, preserveTruncatedVersions } from './conversation-state'
@@ -1173,6 +1175,10 @@ function rememberFinishedRequest(thread: ThreadItem, requestId: number): void {
 // ---------------------------------------------------------------- turn undo (TurnScope)
 const undoInFlight = ref(false)
 
+/** 撤销账本只覆盖 builtin 文件写入；本回合若还跑过 shell/生成物/MCP，
+ *  横幅必须说清楚「撤销 ≠ 整回合回滚」，否则用户会以为一切都还原了。 */
+const unrevertibleTools = computed(() => collectUnrevertibleTools(activeThread.value))
+
 /** One-shot revert of the latest finished turn's builtin file-tool changes. The daemon
  * keeps a single ledger per session and consumes it, so the button hides itself after. */
 async function undoLastTurn(): Promise<void> {
@@ -1574,10 +1580,6 @@ const suggestWorkspaceFiles = createWorkspaceFileSuggester({
   root: () => activeProject.value?.path ?? null
 })
 
-function useStarterPrompt(prompt: string): void {
-  composer.value?.setValue(prompt)
-}
-
 onMounted(async () => {
   applyTheme(theme.value)
   appInfo.value = await window.haoyue.getAppInfo()
@@ -1767,8 +1769,9 @@ watch(theme, applyTheme)
               </template>
               <template v-else>
                 <WelcomeEmpty :project="activeProject" :thread="activeThread" :show-bind-action="globalTaskActive"
-                  :daemon-connected="daemonState.connected" @use-starter-prompt="useStarterPrompt"
-                  @open-workspace="openWorkspace" />
+                  :daemon-connected="daemonState.connected" @open-workspace="openWorkspace"
+                  @open-extensions="openExtensions('mcp')" @open-knowledge="openKnowledge"
+                  @open-scheduled-tasks="openScheduledTasks" @open-archived="openArchivedTasks" />
               </template>
             </div>
             <div v-else class="empty-state no-task-state">
@@ -1842,9 +1845,16 @@ watch(theme, applyTheme)
             <div v-if="activeThread?.undoableFiles?.length && activeThread.sessionId && !activeThread.running"
               class="undo-banner" role="status">
               <History :size="14" aria-hidden="true" />
-              <span>本回合修改了 {{ activeThread.undoableFiles.length }} 个文件，可撤销恢复到修改前状态</span>
+              <span>
+                本回合修改了 {{ activeThread.undoableFiles.length }} 个文件，可撤销恢复到修改前状态
+                <template v-if="unrevertibleTools.length">
+                  ；但本回合还执行了 {{ unrevertibleTools.slice(0, 3).join('、') }}{{ unrevertibleTools.length > 3 ? ' 等' : '' }}，
+                  这类操作（shell 副作用、生成物、MCP 调用）不在撤销范围内
+                </template>
+              </span>
               <button type="button" class="undo-button" :disabled="undoInFlight"
-                title="按修改的逆序恢复这些文件" @click="undoLastTurn">
+                :title="unrevertibleTools.length ? '只恢复文件工具写入的内容；shell 与生成物不会回滚' : '按修改的逆序恢复这些文件'"
+                @click="undoLastTurn">
                 <Undo2 :size="14" />
                 {{ undoInFlight ? '撤销中…' : '撤销' }}
               </button>
@@ -1942,34 +1952,8 @@ watch(theme, applyTheme)
 
     <!-- 「本次允许」审批（P1-2.3）：内置高危守卫挂起执行类工具调用时弹出；
          用户选择经 agent.respondApproval 回传，超时（120s）按拒绝处理。 -->
-    <Teleport to="body">
-      <Transition name="modal-fade">
-        <div v-if="activeThread?.pendingApproval" class="modal-backdrop">
-          <section class="approval-dialog" role="alertdialog" aria-modal="true" aria-labelledby="approval-title">
-            <header class="approval-header">
-              <h2 id="approval-title">高危操作需要你的确认</h2>
-            </header>
-            <div class="approval-body">
-              <p class="approval-tool">
-                工具 <code>{{ activeThread.pendingApproval.tool || '未知工具' }}</code> 被内置高危守卫拦截
-              </p>
-              <p v-if="activeThread.pendingApproval.summary" class="approval-summary">
-                {{ activeThread.pendingApproval.summary }}
-              </p>
-              <p class="approval-reason">拦截原因：{{ activeThread.pendingApproval.reason }}</p>
-              <p class="approval-note">
-                「本次允许」只放行当前这一次调用；拒绝或 120 秒无响应按拒绝处理。
-                如需长期放行，请在配置 <code>agent.toolPolicy.allow</code> 中添加规则。
-              </p>
-            </div>
-            <footer class="approval-footer">
-              <button class="ghost-button" :disabled="approvalBusy" @click="respondApproval(false)">拒绝</button>
-              <button class="primary-button" :disabled="approvalBusy" @click="respondApproval(true)">本次允许</button>
-            </footer>
-          </section>
-        </div>
-      </Transition>
-    </Teleport>
+    <ApprovalDialog :approval="activeThread?.pendingApproval ?? null" :busy="approvalBusy"
+      @respond="respondApproval" />
 
 
     <TaskSettingsDialog :open="Boolean(taskSettingsThreadId)" :thread="settingsThread" :project="settingsProject"

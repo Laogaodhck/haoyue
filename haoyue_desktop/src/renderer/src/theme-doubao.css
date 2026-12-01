@@ -1,0 +1,625 @@
+/*
+ * 豆包视觉层（对外观负责，不改结构、不改交互）
+ *
+ * 目的：把 Windows 原生三栏观感（#007acc + 灰底 + 卡片化右栏）换成豆包的
+ * 「浅灰侧栏 + 纯白画布 + 蓝紫主色 + 大圆角输入卡」。
+ *
+ * 约定：
+ * 1. 只在这里写覆盖，styles.css 保持为布局与功能的基准，方便随时回退（删掉 main.ts 的
+ *    这一行 import 即恢复原观感）。
+ * 2. 新表面一律走 --d-* 令牌，深色/系统主题只需覆盖令牌块，不用重复选择器。
+ * 3. 不新增容器与装饰，所有选择器都对应既有 DOM。
+ */
+
+:root {
+  /* 基础令牌：换成豆包色板 */
+  --font-ui: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --content-width: 760px;
+  --bg: #ffffff;
+  --sidebar: #f7f8fa;
+  --sidebar-width: 252px;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #f2f3f5;
+  --surface-active: #e9ebf0;
+  --text: #1d2129;
+  --text-secondary: #4e5969;
+  --text-muted: #86909c;
+  --border: #e9ebf0;
+  --border-strong: #d7dae2;
+  --accent: #4d6bfe;
+  --accent-soft: #eef1ff;
+  --danger: #f54a45;
+  --shadow: 0 12px 32px rgb(29 33 41 / 10%);
+  --composer-shadow: 0 4px 18px rgb(29 33 41 / 6%);
+
+  /* 豆包表面令牌 */
+  --d-canvas: #ffffff;
+  --d-rail: #f7f8fa;
+  --d-rail-hover: #eceef2;
+  --d-rail-active: #ffffff;
+  --d-topbar: #f7f8fa;
+  --d-hairline: #ebedf2;
+  --d-bubble: #f2f3f5;
+  --d-input-border: #e5e6eb;
+  --d-accent-ring: rgb(77 107 254 / 14%);
+  --d-send: #4d6bfe;
+  --d-send-hover: #3f5ce8;
+  --d-shadow-card: 0 2px 12px rgb(29 33 41 / 5%);
+  --d-radius-card: 16px;
+}
+
+:root[data-theme="dark"] {
+  --bg: #17181c;
+  --sidebar: #1c1d22;
+  --surface: #1f2026;
+  --surface-raised: #24252c;
+  --surface-hover: #2a2c33;
+  --surface-active: #32343c;
+  --text: #f2f3f5;
+  --text-secondary: #c3c6ce;
+  --text-muted: #8b8f99;
+  --border: #2b2d34;
+  --border-strong: #3d404a;
+  --accent: #7a8fff;
+  --accent-soft: #232742;
+  --danger: #ff7a75;
+  --shadow: 0 12px 32px rgb(0 0 0 / 40%);
+  --composer-shadow: 0 4px 18px rgb(0 0 0 / 28%);
+
+  --d-canvas: #17181c;
+  --d-rail: #1c1d22;
+  --d-rail-hover: #26282f;
+  --d-rail-active: #2c2e36;
+  --d-topbar: #1c1d22;
+  --d-hairline: #26282f;
+  --d-bubble: #26282f;
+  --d-input-border: #2f3138;
+  --d-accent-ring: rgb(122 143 255 / 20%);
+  --d-send: #7a8fff;
+  --d-send-hover: #8f9eff;
+  --d-shadow-card: 0 2px 12px rgb(0 0 0 / 32%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    --bg: #17181c;
+    --sidebar: #1c1d22;
+    --surface: #1f2026;
+    --surface-raised: #24252c;
+    --surface-hover: #2a2c33;
+    --surface-active: #32343c;
+    --text: #f2f3f5;
+    --text-secondary: #c3c6ce;
+    --text-muted: #8b8f99;
+    --border: #2b2d34;
+    --border-strong: #3d404a;
+    --accent: #7a8fff;
+    --accent-soft: #232742;
+    --danger: #ff7a75;
+    --shadow: 0 12px 32px rgb(0 0 0 / 40%);
+    --composer-shadow: 0 4px 18px rgb(0 0 0 / 28%);
+
+    --d-canvas: #17181c;
+    --d-rail: #1c1d22;
+    --d-rail-hover: #26282f;
+    --d-rail-active: #2c2e36;
+    --d-topbar: #1c1d22;
+    --d-hairline: #26282f;
+    --d-bubble: #26282f;
+    --d-input-border: #2f3138;
+    --d-accent-ring: rgb(122 143 255 / 20%);
+    --d-send: #7a8fff;
+    --d-send-hover: #8f9eff;
+    --d-shadow-card: 0 2px 12px rgb(0 0 0 / 32%);
+  }
+}
+
+/* ---------- 外壳：左浅灰、右纯白，两栏齐平 ---------- */
+
+.app-shell,
+.app-body {
+  background: var(--d-rail);
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+
+.workspace-content {
+  background: var(--d-canvas);
+}
+
+.workspace-main {
+  grid-template-rows: 52px minmax(0, 1fr) auto;
+  background: var(--d-canvas);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.titlebar {
+  background: var(--d-topbar);
+}
+
+/* ---------- 侧栏 ---------- */
+
+.sidebar {
+  padding: 10px 10px 0;
+  background: var(--d-rail);
+  border-right: 0;
+}
+
+.sidebar-brand-row {
+  min-height: 38px;
+  padding: 0 6px 8px;
+}
+
+.brand-lockup {
+  gap: 9px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+
+.brand-lockup img {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+}
+
+.sidebar-search {
+  height: 36px;
+  margin: 0 2px 8px;
+  padding: 0 10px;
+  background: var(--d-canvas);
+  border: 1px solid transparent;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--d-hairline);
+}
+
+.sidebar-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--d-accent-ring);
+}
+
+.primary-nav {
+  gap: 2px;
+  padding: 2px 0 14px;
+}
+
+.nav-item {
+  min-height: 38px;
+  gap: 10px;
+  padding: 7px 10px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  border-radius: 10px;
+}
+
+.nav-item:hover {
+  color: var(--text);
+  background: var(--d-rail-hover);
+}
+
+.nav-item.active {
+  color: var(--text);
+  background: var(--d-rail-active);
+  box-shadow: 0 1px 2px rgb(29 33 41 / 6%);
+}
+
+/* 豆包「新对话」：整条淡蓝底 + 蓝字，是侧栏唯一的主入口。 */
+.nav-item.is-primary {
+  min-height: 40px;
+  margin-bottom: 6px;
+  color: var(--d-send);
+  font-weight: 500;
+  background: var(--accent-soft);
+}
+
+.nav-item.is-primary:hover {
+  color: var(--d-send);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.nav-item.is-primary .nav-scope {
+  color: color-mix(in srgb, var(--accent) 62%, transparent);
+  background: transparent;
+}
+
+.project-row,
+.thread-row {
+  border-radius: 10px;
+}
+
+.project-row:hover,
+.thread-row:hover {
+  background: var(--d-rail-hover);
+}
+
+.sidebar-footer {
+  margin: auto -10px 0;
+  padding: 10px 10px 12px;
+  border-top: 1px solid var(--d-hairline);
+}
+
+.account-row {
+  padding: 6px 8px;
+  border-radius: 10px;
+}
+
+.account-row:hover {
+  background: var(--d-rail-hover);
+}
+
+/* ---------- 对话页签头：轻、透，只留最近一次搜索/连接态的强调 ---------- */
+
+.conversation-header {
+  padding: 0 16px 0 24px;
+  background: color-mix(in srgb, var(--d-canvas) 88%, transparent);
+  border-bottom: 1px solid transparent;
+  border-top-left-radius: 0;
+  backdrop-filter: blur(14px);
+}
+
+.conversation-title strong {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+/* 标题前的强调竖条是 IDE 皮肤的装饰，豆包用留白与字重区分层级。 */
+.conversation-title::before {
+  content: none;
+}
+
+.conversation-search {
+  border-radius: 999px;
+}
+
+/* ---------- 对话流：窄栏居中，用户浅灰气泡，助手纯文本 ---------- */
+
+.conversation-scroll {
+  background: var(--d-canvas);
+}
+
+.conversation-content {
+  width: min(100%, 760px);
+  padding: 26px 24px 44px;
+}
+
+.message {
+  margin-bottom: 26px;
+}
+
+/* 豆包：用户指令靠右成气泡，助手正文通栏无气泡。 */
+.message-user {
+  justify-content: flex-end;
+}
+
+.user-message-stack {
+  width: min(80%, 560px);
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.user-bubble {
+  max-width: min(80%, 560px);
+  padding: 10px 14px;
+  font-size: 14.5px;
+  line-height: 1.62;
+  background: var(--d-bubble);
+  border: 0;
+  border-radius: 18px;
+}
+
+/* 角色标签保留（读得出发言方与模型），但去掉等宽大写的日志观感。 */
+.message-meta {
+  gap: 6px;
+  margin-bottom: 6px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.message-meta .role-name {
+  font-weight: 500;
+}
+
+.message-meta.agent .role-name {
+  color: var(--text-secondary);
+}
+
+.message-meta.agent .role-dot {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.assistant-message {
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+.message-time {
+  color: var(--text-muted);
+}
+
+/* ---------- 欢迎页：头像 + 大标题 + 一句说明 + 快捷卡片 ---------- */
+
+.empty-state {
+  padding: 36px 24px 72px;
+}
+
+.empty-state h1 {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -.02em;
+}
+
+.empty-state p {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.conversation-scroll--hero .empty-state {
+  min-height: 42%;
+  padding: 10vh 24px 24px;
+  place-content: start center;
+}
+
+.conversation-scroll--hero .empty-state h1 {
+  font-size: 28px;
+}
+
+.welcome-hero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.welcome-hero img {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  box-shadow: var(--d-shadow-card);
+}
+
+.welcome-subtitle {
+  margin: 10px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.welcome-project-path {
+  max-width: min(100%, 520px);
+  margin: 6px 0 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-overview {
+  margin-top: 18px;
+  background: var(--d-canvas);
+  border-color: var(--d-hairline);
+  border-radius: var(--d-radius-card);
+  box-shadow: none;
+}
+
+.workspace-overview-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+/* 快捷入口胶囊（扩展/知识库/计划任务/已归档）：豆包首页底部那排功能入口的对应物。 */
+.welcome-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.welcome-chip {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 13px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  background: var(--d-canvas);
+  border: 1px solid var(--d-hairline);
+  border-radius: 999px;
+}
+
+.welcome-chip:hover {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+/* ---------- 输入卡：白底、大圆角、描边 + 轻投影，聚焦时蓝圈 ---------- */
+
+.composer-region {
+  padding: 0 24px 14px;
+  background: var(--d-canvas);
+}
+
+.composer-shell {
+  width: min(100%, 760px);
+  padding: 12px 12px 8px 14px;
+  background: var(--d-canvas);
+  border: 1px solid var(--d-input-border);
+  border-radius: 22px;
+  box-shadow: var(--d-shadow-card);
+}
+
+.composer-shell:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--d-input-border));
+  box-shadow: 0 0 0 3px var(--d-accent-ring), var(--d-shadow-card);
+}
+
+.composer-shell textarea {
+  min-height: 52px;
+  padding: 6px 4px 10px;
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.composer-shell textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.composer-toolbar {
+  gap: 4px;
+  padding-top: 2px;
+}
+
+.composer-icon {
+  width: 30px;
+  height: 30px;
+  color: var(--text-muted);
+  border-radius: 9px;
+}
+
+.composer-icon:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+/* 豆包的能力胶囊带文字：联网开启时是蓝底蓝字，关闭时退回中性图标。 */
+.composer-chip {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+
+.composer-chip.is-on {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.composer-chip.is-suppressed {
+  color: var(--warning, #d97706);
+  opacity: .75;
+}
+
+.composer-chip-label {
+  white-space: nowrap;
+}
+
+.composer-select .custom-select-trigger {
+  min-height: 30px;
+  border-radius: 9px;
+}
+
+.send-button {
+  width: 32px;
+  height: 32px;
+  background: var(--d-send);
+  box-shadow: none;
+}
+
+.send-button:not(:disabled):hover {
+  background: var(--d-send-hover);
+  box-shadow: none;
+}
+
+.send-button:disabled {
+  color: var(--text-muted);
+  background: var(--surface-active);
+}
+
+.composer-caption {
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 安全/撤销/进化横幅与输入卡同宽，避免一条 920 一条 760 的双栅格。 */
+.pending-message-stack,
+.security-banner,
+.undo-banner,
+.evolution-banner,
+.expert-badge-row {
+  width: min(100%, 760px);
+}
+
+/* ---------- 底部状态栏：豆包没有这一条，但运行时信息必须留；压到最轻 ---------- */
+
+.status-bar {
+  background: var(--d-canvas);
+  border-top: 1px solid var(--d-hairline);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+}
+
+.status-item code {
+  color: var(--text-secondary);
+}
+
+.status-bar.is-accent {
+  background: color-mix(in srgb, var(--accent) 5%, var(--d-canvas));
+  border-top-color: var(--d-hairline);
+}
+
+/* ---------- 全局细节：滚动条、选中色、焦点环 ---------- */
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.conversation-scroll,
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-muted) 34%, transparent) transparent;
+}
+
+.conversation-scroll::-webkit-scrollbar,
+.sidebar-scroll::-webkit-scrollbar {
+  width: 10px;
+}
+
+.conversation-scroll::-webkit-scrollbar-thumb,
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-muted) 28%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+.conversation-scroll::-webkit-scrollbar-thumb:hover,
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 46%, transparent);
+  background-clip: content-box;
+}
+
+/* 窄窗：侧栏变成抽屉覆盖主区，欢迎页必须按整幅宽度排版，否则
+   `place-content:center` 会把速览卡挤进一条窄列里。 */
+@media (max-width: 900px) {
+  .empty-state {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .conversation-content {
+    padding: 20px 18px 36px;
+  }
+
+  .composer-region {
+    padding: 0 18px 12px;
+  }
+}

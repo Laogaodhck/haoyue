@@ -5217,6 +5217,18 @@ select:focus-visible {
   color: var(--danger);
 }
 
+/* 两段式删除确认：第二下按钮进入实心红底，和普通图标按钮在视觉上必须能区分，
+   否则「已进入确认态」和「还没点」在用户眼里是同一个图标。 */
+.danger-icon.confirm-delete {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+  padding: 0 8px;
+  width: auto;
+  min-width: 44px;
+  font-size: 12px;
+}
+
 .settings-editor {
   padding: 13px 2px 17px;
   background: color-mix(in srgb, var(--surface-hover) 40%, transparent);

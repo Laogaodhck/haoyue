@@ -967,6 +967,28 @@ async function toggleSkill(skill: SkillInfo): Promise<void> {
   }
 }
 
+// 删除技能：全局目录可删，工作区技能属于项目文件（后端会拒绝），这里直接隐藏入口。
+// 两段式确认——第一下变成「确认删除」，第二下才真正执行，避免误点丢技能。
+const pendingSkillDelete = ref<string | null>(null)
+
+async function deleteSkill(skill: SkillInfo): Promise<void> {
+  if (skill.scope === 'workspace') return
+  if (pendingSkillDelete.value !== skill.name) {
+    pendingSkillDelete.value = skill.name
+    return
+  }
+  beginAction(`skill.delete:${skill.name}`)
+  try {
+    skills.value = await requestJson<SkillInfo[]>('skill.delete', { name: skill.name })
+    notice.value = `已删除技能「${skill.name}」`
+  } catch (reason) {
+    fail(reason)
+  } finally {
+    pendingSkillDelete.value = null
+    endAction()
+  }
+}
+
 async function importSkills(): Promise<void> {
   if (!props.daemonConnected) return
   const selection = await window.haoyue.selectSkillFiles()
@@ -1390,6 +1412,16 @@ onBeforeUnmount(() => {
                   </button>
                   <button class="switch-control" :class="{ active: skill.enabled }"
                     :aria-label="skill.enabled ? '禁用' : '启用'" @click="toggleSkill(skill)"><span /></button>
+                  <button v-if="skill.scope !== 'workspace'" class="icon-button compact danger-icon"
+                    :class="{ 'confirm-delete': pendingSkillDelete === skill.name }"
+                    :title="pendingSkillDelete === skill.name ? '再次点击确认删除' : '删除技能（仅全局安装副本）'"
+                    :aria-label="pendingSkillDelete === skill.name ? '确认删除技能' : '删除技能'"
+                    :disabled="action === `skill.delete:${skill.name}`"
+                    @click="deleteSkill(skill)">
+                    <LoaderCircle v-if="action === `skill.delete:${skill.name}`" class="spin" :size="15" />
+                    <template v-else-if="pendingSkillDelete === skill.name">确认</template>
+                    <Trash2 v-else :size="15" />
+                  </button>
                 </div>
               </div>
             </section>

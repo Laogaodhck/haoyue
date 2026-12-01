@@ -148,6 +148,56 @@ export function collectKnowledge(activities: ToolActivityEntry[]): ToolActivityE
   })
 }
 
+/**
+ * 工具副作用里「撤销账本覆盖不到」的那一类。
+ *
+ * agent.undo 只回滚 builtin 文件工具的写入（write_file / edit_file）：shell 命令
+ * 改了什么都无从得知，生成物落在 outputs 且不入账本，MCP 工具更没有统一契约。
+ * 撤销横幅据此加一句限定，避免用户以为「撤销」等于整回合回滚。
+ */
+const UNREVERTIBLE_TOOLS = new Set([
+  'bash',
+  'terminal',
+  'network_cmd',
+  'network_diagnose',
+  'computer',
+  'computer_exec',
+  'computer_scan',
+  'computer_sysinfo',
+  'computer_browser_repair',
+  'browser',
+  'image_generate',
+  'image_edit',
+  'video_generate',
+  'doc_render'
+])
+
+/** 本回合（最后一条用户消息之后）执行过的不可撤销工具，按首次出现去重。 */
+export function collectUnrevertibleTools(thread?: ThreadItem): string[] {
+  if (!thread) return []
+  const messages = thread.messages
+  let lastUser = -1
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'user') {
+      lastUser = index
+      break
+    }
+  }
+  const used: string[] = []
+  const seen = new Set<string>()
+  for (const message of messages.slice(lastUser + 1)) {
+    for (const tool of message.tools ?? []) {
+      const name = tool.name
+      if (!name || seen.has(name)) continue
+      // MCP 工具走各自实现，运行时对它们没有文件撤销契约 → 一律按不可撤销提示。
+      if (!UNREVERTIBLE_TOOLS.has(name) && !name.startsWith('mcp__')) continue
+      seen.add(name)
+      used.push(name)
+    }
+  }
+  return used
+}
+
 // ---- 辅助入口 ----
 
 export interface MemoryUpdate {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { LoaderCircle, RotateCcw, Sparkles } from '@lucide/vue'
+import { LoaderCircle, RotateCcw, Sparkles, Trash2 } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
 import { confirmAction } from '../confirmation'
 import { requestJson } from '../daemon-json'
@@ -28,6 +28,7 @@ const networkOpsEnabled = ref(false)
 const networkOpsAllowMutating = ref(true)
 const allowedSitesOpen = ref(false)
 const allowedSitesCount = ref<number | null>(null)
+const outputsCleanup = ref<{ deletedFiles: number; freedBytes: number; remainingBytes: number } | null>(null)
 const action = ref('')
 
 function beginAction(name: string): void {
@@ -125,6 +126,37 @@ async function toggleNetworkOpsMutating(): Promise<void> {
   } finally {
     action.value = ''
   }
+}
+
+/**
+ * 生成物清理：与每日维护同一套水位（agent.outputsRetentionDays /
+ * agent.outputsMaxMegabytes）。手动入口的意义是「刚生成一堆大视频，不想等明天」。
+ */
+async function cleanOutputs(): Promise<void> {
+  if (!props.daemonConnected) return
+  beginAction('workspace.cleanOutputs')
+  try {
+    outputsCleanup.value = await requestJson<{
+      deletedFiles: number
+      freedBytes: number
+      remainingBytes: number
+      keptFiles: number
+    }>('workspace.cleanOutputs', {})
+    const freed = outputsCleanup.value.freedBytes
+    emit('notice', outputsCleanup.value.deletedFiles === 0
+      ? '没有需要清理的生成物'
+      : `已清理 ${outputsCleanup.value.deletedFiles} 个文件，释放 ${formatBytes(freed)}`)
+  } catch (reason) {
+    fail(reason)
+  } finally {
+    action.value = ''
+  }
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${Math.max(0, Math.round(bytes / 1024))} KB`
 }
 
 async function factoryReset(): Promise<void> {
@@ -225,6 +257,23 @@ function closeAllowedSites(): void {
         :disabled="action === 'advanced.set:networkOpsMutating'" @change="toggleNetworkOpsMutating" />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
     </label>
+  </section>
+
+  <!-- 存储：生成物是唯一会无界增长的数据，给一个随手可用的清理按钮，不必等每日维护。 -->
+  <section class="settings-group">
+    <div class="provider-enabled-row">
+      <span>
+        <strong>生成物清理</strong>
+        <small>
+          按「保留天数 + 总量水位」清理 .haoyue/outputs 下的图片、视频与文档（默认 30 天 / 1 GB，可在配置文件调整）。
+          每日维护会自动执行，也可在此立即清理<span v-if="outputsCleanup">；上次清理后剩余 {{ formatBytes(outputsCleanup.remainingBytes) }}</span>。
+        </small>
+      </span>
+      <button class="secondary-button" :disabled="action === 'workspace.cleanOutputs'" @click="cleanOutputs">
+        <LoaderCircle v-if="action === 'workspace.cleanOutputs'" class="spin" :size="15" />
+        <Trash2 v-else :size="15" /> 立即清理
+      </button>
+    </div>
   </section>
 
   <!-- 危险区永远放最后：恢复出厂是唯一会摧毁数据的按钮，不该待在「常规」首屏。 -->

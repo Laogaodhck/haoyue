@@ -60,7 +60,7 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 - **文档创作链**：`doc_render` 工具把 Markdown 渲染为 docx / xlsx / pptx 产物（标题/列表/引用样式完整映射、管道表格落为真实电子表格行列、H1 分页出幻灯片），复用内置 doc_toolkit（纯 Python、离线），产物统一落 `.haoyue/outputs/documents/`；Python 运行时不可用时工具自动隐藏。配套官方技能：报告成文（Word）、数据表生成（Excel）、演示稿生成（PPT）
 - **MCP**：stdio 与 SSE 传输，自动发现工具/提示/资源；提示注入有每服务器 24 个、总量 48 个的限额，超限原因在 MCP 状态中可见
 - **连接器生态**：连接器包规范（`connectors/schema/connector.schema.json`）+ 首批 12 个官方连接器——浏览器（Playwright）、Git、GitHub、GitHub CLI（gh）、邮箱（IMAP/SMTP）、日历 ICS、RSS、剪贴板、Notion、SQLite、HTTP API 通用器、系统通知；本地免依赖部分由随包分发的单文件本地 MCP 服务器承载（纯 Python 标准库、零外部依赖），secret 配置项加密落盘。`haoyue connectors list / install / uninstall` 两步完成「发现 → 可用」，规范见 [connectors README](connectors/README.md)；安装后随包迁移仍可用——内置本地服务器路径失效时连接前自动重解析并持久化（自愈），无需手动重装。GitHub CLI 连接器复用本机已登录的 `gh`，暴露 11 个白名单工具——8 个只读（`gh_auth_status` / `gh_repo_view` / `gh_repo_list` / `gh_issue_list` / `gh_issue_view` / `gh_pr_list` / `gh_pr_view` / `gh_pr_checks`）与 3 个显式写（`gh_issue_create` / `gh_issue_comment` / `gh_pr_create`）；参数按正则 / 枚举 / 长度校验并拒绝 `-` 开头的选项注入，全部以参数列表交给子进程、不经 shell，不提供任意 `gh api` 透传，复用 gh 自身凭据且不读取 / 不落盘 / 不输出 token（输出统一脱敏与截断）。工具仍走既有权限阶梯：全局硬禁用 > 工作区 `disabledTools` > 工作区 `allowedTools` > 角色预置 > 团体成员清单 > 单次调用，逐层收窄、deny 优先，越权只返回「该工具不可用」并记入钩子台账。设置 → 扩展的 github-cli 卡片展示本机 gh 版本、登录账号与可用性，未安装 / 未登录时提供安装链接、`gh auth login` 复制与官方登录文档。
-- **技能系统**：目录式技能（`skill.yaml` + `prompt.txt`），manifest v2 支持触发关键词、工具白名单与参数收集；技能变更后扫描热加载，无需重启；**30 个官方技能**随目录分发（深度研究、周报、数据清洗、截图 OCR 入库、依赖审计、竞品扫描、文档三件套等），桌面端技能市场一键安装
+- **技能系统**：目录式技能（`skill.yaml` + `prompt.txt`），manifest v2 支持触发关键词、工具白名单与参数收集；技能变更后扫描热加载，无需重启；**30 个官方技能**随目录分发（深度研究、周报、数据清洗、截图 OCR 入库、依赖审计、竞品扫描、文档三件套等），桌面端技能市场一键安装；全局技能可在「设置 → 扩展 → 已安装」两段式卸载（`skill.delete` 只允许删全局技能目录的直接子目录，工作区技能属于项目文件、不提供删除入口），删除时同步清理停用记录与版本账本，避免重装出现幽灵版本
 - **多模态输出**：`image_generate` 图像生成（OpenAI 兼容 images/generations 端点，b64/url 双通道）、`image_edit` 图片编辑（同端点多传参考图，本地图转 `data:image/<fmt>;base64,<...>` data URI，支持风格迁移/元素替换/局部修改/消除）、`video_generate` 视频生成（seedance 同源异步任务——创建 → 轮询 → 下载 MP4，超时交 `video_status` 续查；单回合默认等待 120s），产物分别落 `.haoyue/outputs/images/` 与 `.haoyue/outputs/videos/` 并可回灌视觉核验链；未配置图像模型时图像工具自动隐藏、未配置 `videoGen.model` 时视频工具自动隐藏（本地扩散/视频模型不在进程内推理能力内，可接 ComfyUI/SD 兼容网关，见 [部署与隔离 Runbook](haoyue_doc/runbooks/deployment-isolation.md)）
 - **语音输入与朗读**：`speech_to_text` 语音转写与 `text_to_speech` 语音合成（豆包语音同源，火山 openspeech——ASR 录音文件极速版 `volc.bigasr.auc_turbo`、大模型语音合成 seed-tts-2.0），桌面端输入框一键录音转写、消息朗读按钮合成播放，视频/音频产物在消息流内联播放；`speech.apiKey`（支持 `secret:` 加密引用）未配置时两个语音工具自动隐藏
 - **允许的网站（外部网站访问白名单）**：`web.allowedSites` 配置后 `web_fetch` 仅能抓取列表中的站点与 localhost（127.x / ::1 始终可用），支持 `https://*.example.com` 子域通配（根域需单独添加）；运行时强制、每次执行现读配置，桌面端「设置 → 允许的网站」卡片可视化增删（RPC `web.allowedGet` / `web.allowedSet`），变更立即生效无需重启。**留空时 `web_fetch` 视为未启用白名单（不限制外部站点），桌面端内置浏览器则默认只允许 localhost**——承载任意站点脚本的浏览器视图不会因留空而对全网敞开，外网站点需显式加入
@@ -110,10 +110,10 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 
 ### 📋 后台任务队列
 
-- **长任务转后台**：daemon RPC `task.start` 提交完整 agent 回合后台执行（并发上限 4，硬超时保护），`task.get` / `task.list` / `task.cancel` 管理任务；终态经 `task.updated` 广播，会话持久化、进度可用 `events.recent` 重放——前端断开重连不丢进度；排队中与运行中均可取消，取消后终态统一收敛为 cancelled，不会误释放并发槽；桌面端右栏「后台任务」页签是该链路的完整界面（派发 / 进度 / 取消 / 跳回会话）
+- **长任务转后台**：daemon RPC `task.start` 提交完整 agent 回合后台执行（并发上限 4，硬超时保护），`task.list` / `task.cancel` 管理任务；终态经 `task.updated` 广播，会话持久化、进度可用 `events.recent` 重放——前端断开重连不丢进度；排队中与运行中均可取消，取消后终态统一收敛为 cancelled，不会误释放并发槽；桌面端右栏「后台任务」页签是该链路的完整界面（派发 / 进度 / 取消 / 跳回会话）
 - **项目任务目录**：项目内发起的后台任务 / 定时任务在项目根下建立独立目录 `.haoyue/tasks/<taskId>/`，产物写入其 `outputs/`；目录名可枚举、可清理，创建前后都经 PathGuard 按真实路径校验（含符号链接 / junction），无法确认在项目内时拒绝受理，绝不静默写回全局目录；无项目归属的全局任务保持原落点
 - **侧边栏项目任务**：项目分区把任务挂在项目节点下——可展开（折叠状态持久化），任务行显示状态徽标（排队 / 运行中 / 完成 / 失败 / 已取消）与最近时间，运行中可一键取消（后台任务走 `task.cancel`、普通回合走 `agent.cancel`），项目行内 `+` 直接新建任务；上次选中的会话在重启后恢复，存储值失效时回退最近更新
-- **官方嵌入 SDK**：`@haoyue/daemon-client`（TypeScript）由 `contracts/daemon-contract.json` 单源生成（`python tools/generate_ts_sdk.py`），153 个 RPC 方法全覆盖、按类别类型化方法桩、token 握手与管道/socket 端点自动发现；安装到首回合 ≤10 行代码，`--check` 模式可校验产物与契约一致（该自检已接入 CI dotnet job）——见 [SDK README](sdks/typescript/README.md)
+- **官方嵌入 SDK**：`@haoyue/daemon-client`（TypeScript）由 `contracts/daemon-contract.json` 单源生成（`python tools/generate_ts_sdk.py`），150 个 RPC 方法全覆盖、按类别类型化方法桩、token 握手与管道/socket 端点自动发现；安装到首回合 ≤10 行代码，`--check` 模式可校验产物与契约一致（该自检已接入 CI dotnet job）——见 [SDK README](sdks/typescript/README.md)
 
 ### 🖱️ Computer Use（电脑操作智能体）
 
@@ -128,9 +128,10 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 ### 🖥️ 桌面应用
 
 - **三栏信息架构**：左栏常驻（会话 / 项目 / 时间视图，主入口标明「当前项目 / 全局」作用域），中栏对话流，右栏工作区（变更、后台任务、内置浏览器、计划任务）；设置、知识库、扩展、计划任务、归档均为右栏同级视图而非独立整页，前进 / 后退走浏览器式历史栈
-- **IDE 式工作台界面**：Electron + Vue 3 + TypeScript，扁平细边三栏、紧凑行高与等宽元信息；对话采用 Agent 转录样式（消息顶部标注角色与模型，用户输入左对齐为指令块）；底部状态栏常驻 Runtime 连接与目标地址、当前模型、运行阶段耗时与运行中任务数，断线可点击重连；右栏为编辑器式页签，设置页采用 IDE 导航。支持流式 Markdown、图片预览与推理深度调节；模型与思考深度在工具条中以短名 / 档位显示，完整名称与说明留在菜单和悬浮提示
-- **对话框**：输入框收窄为 720px 居中胶囊（26px 大圆角、双层柔和阴影、细边框），发送钮加大为圆形主题色带光晕；输入区始终作为主区域网格第三行贴底——空会话时欢迎区留在消息区，不再把输入框脱离底栏悬浮居中或加宽；消息列表独立滚动并设置 `overscroll-behavior: contain`，滚到底不再带动父级；矮窗口（高度 ≤520px）下输入区限高 62vh 并在内部滚动、隐藏提示行，`#app` 使用 `100dvh` 跟随动态视口高度。全部功能按钮（语音 / 附件 / 优化 / Agent 模式 / 模型 / 推理深度 / 联网 / 停止 / 发送）保留原位
-- **工作区面板**：右栏面板头部 52px、左上 14px 圆角（呼应工作区主区圆角语言），页签从下划线式 IDE 页签改为 32px 胶囊式（激活态为 accent-soft 软色底）；刷新 / 终端 / 关闭 / 拖拽调宽（300–720px，缩至 300px 自动关闭）与工具运行中徽标全部保留，五个内容面板（更改 / 提交记录 / 工具活动 / 浏览 / 后台任务）零改动
+- **豆包式视觉层**：Electron + Vue 3 + TypeScript。252px 浅灰侧栏 + 纯白画布，蓝紫主色 `#4D6BFE`，取消主区左边线与卡片阴影；对话流收窄为 760px 居中列，用户消息右对齐浅灰气泡、助手正文通栏（消息顶部仍标注角色与模型）；标题栏与底部状态栏保留——状态栏常驻 Runtime 连接与目标地址、当前模型、运行阶段耗时与运行中任务数，断线可点击重连。视觉层单独成文件（`theme-doubao.css`）叠在基础样式与旧 IDE 皮肤之后，删掉 `main.ts` 一行 import 即可整体回退；深色与「跟随系统」使用同一套令牌。支持流式 Markdown、图片预览与推理深度调节，模型与思考深度在工具条中以短名 / 档位显示
+- **欢迎页**：头像 +「你好，我是浩玥」+ 时段问候 + 项目路径；工作区速览展示项目目录（明细默认收起，标题行保留路径、刷新与读取状态）；底部为「扩展与插件 / 知识库 / 计划任务 / 已归档」快捷胶囊，各自接到既有面板，不新开路径
+- **输入卡**：760px 居中大圆角卡片（22px 圆角、细描边 + 轻投影），聚焦时显示蓝圈；发送钮为 32px 圆形主题色，附件按钮位于工具条最左端；联网开关为带「联网」文字的胶囊（开启蓝底蓝字，被全局闸门压制时转为抑制态）。输入区始终作为主区域网格第三行贴底，消息列表独立滚动并设置 `overscroll-behavior: contain`；矮窗口（高度 ≤520px）下输入区限高 62vh 并在内部滚动、隐藏提示行，`#app` 使用 `100dvh` 跟随动态视口高度。全部功能按钮（附件 / 语音 / 优化 / Agent 模式 / 模型 / 推理深度 / 联网 / 停止 / 发送）保留原位
+- **工作区面板**：右栏页签式工作区（更改 / 提交记录 / 工具活动 / 浏览 / 后台任务 / 任务监控），刷新 / 终端 / 关闭 / 拖拽调宽（300–720px，缩至 300px 自动关闭）与工具运行中徽标保留
 - **会话列表对话摘要**：侧栏会话项标题下方新增摘要行——取首条用户消息正文，压缩空白后单行截断 46 字（悬浮显示全文），无用户消息自动隐藏；按项目 / 按时间 / 项目分组三处视图同步生效
 - **专家系统**：内置领域专家库，一键切换角色预设
 - **图形化配置**：Provider、模型、Profile、MCP 服务器全程可视化；「模型与提供商」页展示活动模型参数（上下文窗口/最大输出）与能力徽章（流式/工具/思考/视觉/推理）及全模型目录；提供商可配 Organization、Threads、KV 前缀复用、自定义请求头与思考档位映射（密钥类头的值不回传、留空即保持），模型可配回退模型与输入/输出单价；本地模型另有「加载配置」页——上下文与性能、生成采样、思考、内存、推测解码、高级六分区查看/编辑/保存，与加载流程实时对接
@@ -154,7 +155,7 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 - **统一控件形态**：多选一配置统一为下拉选择（外观、回复语言、发送快捷键、记忆管理方式、反思间隔、MCP 连接与身份验证），开 / 关项统一为拨杆开关（工具执行策略、内置高危命令守卫、风险分级闸门、Bash 沙箱），不再混用并排按钮
 - **专家参数独立成区**：设置侧栏新增「专家」分区，回合步数与思考 / 工具输出预算、Bash 与计划任务超时、自动修复与续写、委派配额、事实注入、会话保留与记忆固化、人格与系统提示词、额外可读目录、计划任务回调，以及直接编辑配置文档的 JSON 编辑器集中在此；「智能体」只保留模型选择与行为边界
 - **诊断入口**：设置页直达 daemon.log 与诊断包导出；打包版启动时静默检查新版本（有新版本才弹原生提示），关于页也可手动「检查更新」并跳转发布页
-- **语音输入与朗读**：输入框工具条最左侧录音按钮——点击开始录音、再点停止即转写并追加进输入框（未配置语音服务时提示去「设置 → 外部能力 → 语音服务」填 API Key）；每条助手消息带朗读按钮，点击合成并就地播放、再点停止；消息中的视频 / 音频产物自动以内联播放器展示
+- **语音输入与朗读**：输入框工具条左侧（附件按钮之后）的录音按钮——点击开始录音、再点停止即转写并追加进输入框（未配置语音服务时提示去「设置 → 外部能力 → 语音服务」填 API Key）；每条助手消息带朗读按钮，点击合成并就地播放、再点停止；消息中的视频 / 音频产物自动以内联播放器展示
 
 ### 💻 现代化终端体验
 
@@ -165,6 +166,7 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 - **项目识别**：自动识别 Git、.NET、Node.js、Python、Rust、Go、Unity、Vue 项目
 - **隔离配置**：每个工作区独立的配置、缓存、会话与记忆
 - **任务产物归档**：项目内任务在 `.haoyue/tasks/<taskId>/` 下拥有独立目录，产物与 `outputs/` 一并留在项目内，便于按任务枚举与清理；全局任务不建立任务目录，保持原落点
+- **生成物保留策略**：`.haoyue/outputs` 按「保留天数 + 总体积」双水位清理（`agent.outputsRetentionDays` 默认 30 天、`agent.outputsMaxMegabytes` 默认 1024 MB，取更严格的一侧），单文件被占用只跳过不中断，空目录顺手删除；清理随每日会话维护执行，设置页「高级 → 生成物清理」可手动触发 `workspace.cleanOutputs` 并回显删除数、释放字节与剩余量
 - **模板化初始化**：`haoyue init` 生成 AGENTS.md 与配置结构，模板可全局定制，已有文件从不覆盖
 
 ## 🚀 快速开始
@@ -321,7 +323,7 @@ Haoyue/
 ├── haoyue_webserver/     # 技能市场（Blazor Server + SQLite）
 ├── haoyue_website/       # 文档站源码（VitePress）
 ├── doc_toolkit/          # 模块化文档处理工具包（TXT/MD/PDF/DOCX/XLSX/PPTX 提取、互转与 OCR + 命令行入口，见 doc_toolkit/README.md）
-├── haoyue_tests/         # 运行时单元测试（1406 用例，覆盖率门槛：行 ≥70% / 分支 ≥55%）
+├── haoyue_tests/         # 运行时单元测试（1429 用例，覆盖率门槛：行 ≥70% / 分支 ≥55%）
 ├── haoyue_cli_tests/     # CLI 测试
 ├── haoyue_doc/           # 设计与评审文档（见 haoyue_doc/README.md 索引，含 adr/ 与 runbooks/）
 ├── docs/                 # 全链路闭环审查报告（2026-11-03，含断点修复更新）
@@ -542,10 +544,10 @@ parameters:          # 提示末尾追加参数收集说明
 ## 🧪 测试
 
 ```bash
-dotnet test Haoyue.slnx -c Release       # 运行时 + CLI 测试（haoyue_tests 1406 / haoyue_cli_tests 27 用例）
+dotnet test Haoyue.slnx -c Release       # 运行时 + CLI 测试（haoyue_tests 1429 / haoyue_cli_tests 27 用例）
 
 # 桌面端（需先 pnpm install）
-cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 407 用例（41 个文件）
+cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 409 用例（41 个文件）
 ```
 
 门槛：`haoyue_runtime` 行覆盖 ≥70% / 分支 ≥55%；CLI（`haoyue_cli`）行 ≥15% / 分支 ≥15%；webserver 行 ≥45% / 分支 ≥15%——三者各自单跑，低于门槛 `dotnet test` 直接失败。契约快照漂移、Runbook 章节齐全性、文档统计数字（docs-facts，README 数字与源码现场推导对齐）、巨型类行数预算、`wwwroot/lib` vendor 清单（哈希 / 版本下限 / 引用覆盖）均有护栏测试强制。桌面端在 CI 的 desktop job 中执行 `pnpm lint`、组件行数预算、`pnpm test` 与 `pnpm typecheck && pnpm build`；`benchmarks/*` 三个评测工程已纳入 `Haoyue.slnx`（CI 编译把关），agent-eval 另有每周 scheduled workflow（用仓库 secrets 播种提供商配置，未配置时自动跳过）。CI 同时执行 NuGet 脆弱依赖扫描（发现即失败）、`pnpm audit`（生产依赖 high 门槛）、TS SDK 契约自检与 locked-mode restore（`packages.lock.json` 锁定依赖图）；另有 Linux 作业覆盖 Unix socket、符号链接解析、Python 连接器与 TS SDK 集成测试。runtime 与测试工程构建均开启 `TreatWarningsAsErrors`，runtime 另开 AOT / 裁剪分析器，JSON 序列化统一走源生成上下文。
@@ -619,10 +621,11 @@ kit.parse("扫描件.pdf", ocr_fallback=True)          # 扫描件 PDF 逐页 OC
 - Agent 架构四组件加强方案（H-A~H-E、M-C/M-D、L-D 等 22 项增量加强，已实施项逐条对账）
 - 本地模型加载机制深度优化报告（多模型驻留、启动预热、加载进度、元数据缓存、空闲回收五项能力）
 - 本地GGUF模型加载与量化优化报告（hybrid 架构逐层 KV 头解析修复 + FA 全开 + Q4/Q5/Q8 量化对比实测：nemotron 解码 +22%、长上下文 +45%，requantize 提档买不到质量；含 benchmarks/model-opt 复现方式）
-- 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1406+27+407、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
+- 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1429+27+409、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
 - 桌面端 UI 审查——三栏布局与按键绑定（布局职责 / 死键 / 重复入口 / 零入口能力面 22 项发现按 P1-P3 排序，附 14 条分批建议与逐条修复对账：后台任务面板、本地推理看板、路由容灾、工作区配置、专家参数、设置搜索与离线只读）
 - 全链路闭环审查报告（2026-11-03：32 内置工具 + ComputerUse 8 / NetworkOps 扩展 + MCP 60+ 工具、图片生成、doc_render、桌面端 54 组件全链路「配置 → 注册 → 门控 → 调用 → 产物 → 交付」闭环核对；4 处断点均为外部资源——本地模型路径与 MCP git 停用两处已按用户授权修复，剩余 ark 账户欠费、语音 Key、视频开通三项待外部资源到位，见 [`docs/审查报告-全链路闭环-20261103.md`](docs/审查报告-全链路闭环-20261103.md)）
-- 调用链闭环修复（2026-11-13：契约 `handshake` 与分发别名、连接器工作区覆盖与 `minRuntimeVersion` 门禁、扩展半注册回滚、离线连接器写工具声明、无头浏览器新版 Edge 端点回读；全量 1406 runtime / 27 CLI / 407 桌面用例验证，详见 [CHANGELOG.md](CHANGELOG.md)）
+- 调用链闭环修复（2026-11-13：契约 `handshake` 与分发别名、连接器工作区覆盖与 `minRuntimeVersion` 门禁、扩展半注册回滚、离线连接器写工具声明、无头浏览器新版 Edge 端点回读；全量 1429 runtime / 27 CLI / 409 桌面用例验证，详见 [CHANGELOG.md](CHANGELOG.md)）
+- 桌面端豆包视觉层（2026-12-01：主色 / 侧栏 / 画布 / 对话列 / 输入卡整层重做，欢迎页与扩展、设置等面板统一到同一套令牌；视觉层独立可回退，深色与跟随系统同源，详见 CHANGELOG「界面」小节与 [`haoyue_doc/桌面端豆包视觉层-2026-12-01.md`](haoyue_doc/桌面端豆包视觉层-2026-12-01.md)）
 - 本地模型回合无输出诊断与修复（「桌面端发消息没有回复」三类根因：记忆固化抢占显存、冷加载 152s 无进度反馈、多客户端广播共用 JSON 节点；含 daemon 日志观测通道与打包版双客户端实证）
 - ProviderManager 并发与参数审查
 

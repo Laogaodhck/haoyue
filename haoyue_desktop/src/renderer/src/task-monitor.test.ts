@@ -14,6 +14,7 @@ import {
   collectSubAgents,
   collectWebVisits,
   collectSkillMcp,
+  collectUnrevertibleTools,
   sortBackgroundTasks
 } from './task-monitor'
 
@@ -128,6 +129,43 @@ describe('task-monitor 聚合层', () => {
       entry({ name: 'bash' })
     ]
     expect(collectKnowledge(activities).map((e) => e.name)).toEqual(['knowledge_search', 'fact_save', 'memory_save'])
+  })
+
+  it('collectUnrevertibleTools 只统计本回合的不可撤销工具', () => {
+    const turn = (name: string) => ({ id: `act-${name}`, state: 'done' as const, name, detail: '' })
+    const subject = thread({
+      messages: [
+        // 上一回合的 bash 不算进本回合横幅。
+        { id: 'u1', role: 'user', content: '先跑一下旧命令', createdAt: 1, tools: [turn('bash')] },
+        { id: 'a1', role: 'assistant', content: '完成', createdAt: 2 },
+        { id: 'u2', role: 'user', content: '生成配图并提交', createdAt: 3 },
+        {
+          id: 'a2',
+          role: 'assistant',
+          content: '好了',
+          createdAt: 4,
+          tools: [turn('write_file'), turn('image_generate'), turn('bash'), turn('image_generate'), turn('mcp__github__create_issue')]
+        }
+      ]
+    })
+    expect(collectUnrevertibleTools(subject)).toEqual(['image_generate', 'bash', 'mcp__github__create_issue'])
+  })
+
+  it('collectUnrevertibleTools 在纯文件回合返回空数组', () => {
+    const subject = thread({
+      messages: [
+        { id: 'u1', role: 'user', content: '改一下 README', createdAt: 1 },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: '改好了',
+          createdAt: 2,
+          tools: [{ id: 'act-write', state: 'done', name: 'write_file', detail: '' }]
+        }
+      ]
+    })
+    expect(collectUnrevertibleTools(subject)).toEqual([])
+    expect(collectUnrevertibleTools(undefined)).toEqual([])
   })
 
   it('collectMemoryUpdates 合并广播与会话内固化并倒序', () => {

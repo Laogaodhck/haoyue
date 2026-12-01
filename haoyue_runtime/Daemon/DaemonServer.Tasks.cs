@@ -98,22 +98,6 @@ return;
             context.ConnectionCt).ConfigureAwait(false);
     }
 
-    private async Task Handle_task_get(JsonObject request, long id, ConnectionContext context)
-    {
-        var taskId = Params(request)["id"]?.GetValue<string>();
-        var task = taskId is null ? null : _backgroundTasks.Get(taskId);
-        if (task is null)
-        {
-            await WriteAsync(context.Writer, context.WriterGate, id, "error",
-                $"Background task not found: {taskId}", context.ConnectionCt,
-                code: DaemonErrorCode.InvalidParams).ConfigureAwait(false);
-return;
-        }
-        await WriteAsync(context.Writer, context.WriterGate, id, "result",
-            JsonSerializer.Serialize(task, HaoyueJsonContext.Compact.BackgroundTaskInfo),
-            context.ConnectionCt).ConfigureAwait(false);
-    }
-
     private async Task Handle_task_list(JsonObject request, long id, ConnectionContext context)
     {
         await WriteAsync(context.Writer, context.WriterGate, id, "result",

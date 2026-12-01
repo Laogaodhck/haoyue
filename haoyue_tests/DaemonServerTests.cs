@@ -258,10 +258,11 @@ public sealed class DaemonServerTests : IAsyncDisposable
         Assert.Equal("completed", broadcast!["details"]!["status"]!.GetValue<string>());
         Assert.Equal(taskId, broadcast["details"]!["taskId"]!.GetValue<string>());
 
-        await connection.SendAsync(2, "task.get", new JsonObject { ["id"] = taskId });
+        await connection.SendAsync(2, "task.list", new JsonObject());
         var got = await connection.ReadUntilAsync(r =>
             r["id"]!.GetValue<long>() == 2 && r["event"]!.GetValue<string>() == "result");
-        var info = JsonNode.Parse(got["data"]!.GetValue<string>())!;
+        var list = JsonNode.Parse(got["data"]!.GetValue<string>())!.AsArray();
+        var info = list.First(item => item!["id"]!.GetValue<string>() == taskId)!;
         Assert.Equal("completed", info["status"]!.GetValue<string>());
         Assert.Equal("后台完成", info["output"]!.GetValue<string>());
         Assert.NotNull(info["sessionId"]!.GetValue<string>());
@@ -315,12 +316,12 @@ public sealed class DaemonServerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task TaskGet_UnknownId_ReturnsError()
+    public async Task TaskCancel_UnknownId_ReturnsError()
     {
         var connection = await StartServerAsync(
             (_, _, _, _) => Task.FromResult(new AgentTurnResult("ok", false, null)));
 
-        await connection.SendAsync(1, "task.get", new JsonObject { ["id"] = "bg-nope" });
+        await connection.SendAsync(1, "task.cancel", new JsonObject { ["id"] = "bg-nope" });
         var error = await connection.ReadUntilAsync(r =>
             r["id"]!.GetValue<long>() == 1 && r["event"]!.GetValue<string>() == "error");
         Assert.Contains("not found", error["data"]!.GetValue<string>());
@@ -1498,11 +1499,11 @@ public sealed class DaemonServerTests : IAsyncDisposable
         Assert.Equal(1, updated["count"]!.GetValue<int>());
         Assert.Contains("build:desktop", updated["entries"]![0]!["content"]!.GetValue<string>());
 
-        await connection.SendAsync(3, "knowledge.search", new JsonObject { ["query"] = "构建" });
+        await connection.SendAsync(3, "knowledge.retrieve", new JsonObject { ["query"] = "构建" });
         var searched = ParseData(await connection.ReadAsync());
         Assert.Equal(1, searched["count"]!.GetValue<int>());
 
-        await connection.SendAsync(4, "knowledge.search", new JsonObject { ["query"] = "不存在的词条" });
+        await connection.SendAsync(4, "knowledge.retrieve", new JsonObject { ["query"] = "不存在的词条" });
         Assert.Equal(0, ParseData(await connection.ReadAsync())["count"]!.GetValue<int>());
 
         // Global scope keeps its own entries and stays isolated from the workspace.
@@ -1655,7 +1656,7 @@ public sealed class DaemonServerTests : IAsyncDisposable
             Assert.True(File.Exists(synonymsFile));
 
             // 保存的条目立刻参与检索（热加载）。
-            await connection.SendAsync(11, "knowledge.search", new JsonObject { ["query"] = "发布" });
+            await connection.SendAsync(11, "knowledge.retrieve", new JsonObject { ["query"] = "发布" });
             var searched = ParseData(await connection.ReadAsync());
             Assert.Contains(searched["entries"]!.AsArray(),
                 e => e!["title"]!.GetValue<string>() == "部署流程");

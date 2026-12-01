@@ -236,6 +236,7 @@ public sealed partial class DaemonServer : IAsyncDisposable
                     case "speech.transcribe": await Handle_speech_transcribe(request, id, context).ConfigureAwait(false); break;
                     case "speech.synthesize": await Handle_speech_synthesize(request, id, context).ConfigureAwait(false); break;
                     case "workspace.init": await Handle_workspace_init(request, id, context).ConfigureAwait(false); break;
+                    case "workspace.cleanOutputs": await Handle_workspace_clean_outputs(request, id, context).ConfigureAwait(false); break;
                     case "factory.reset": await Handle_factory_reset(request, id, context).ConfigureAwait(false); break;
                     case "chat": case "agent.runTurn": case "agent/runTurn": await Handle_agent_alias_runTurn(request, id, context).ConfigureAwait(false); break;
                     case "agent.steer": await Handle_agent_steer(request, id, context).ConfigureAwait(false); break;
@@ -272,7 +273,6 @@ public sealed partial class DaemonServer : IAsyncDisposable
                     case "hooks.delete": await Handle_hooks_delete(request, id, context).ConfigureAwait(false); break;
                     case "hooks.test": await Handle_hooks_test(request, id, context).ConfigureAwait(false); break;
                     case "task.start": await Handle_task_start(request, id, context).ConfigureAwait(false); break;
-                    case "task.get": await Handle_task_get(request, id, context).ConfigureAwait(false); break;
                     case "task.list": await Handle_task_list(request, id, context).ConfigureAwait(false); break;
                     case "task.cancel": await Handle_task_cancel(request, id, context).ConfigureAwait(false); break;
                     case "provider.list": await Handle_provider_list(request, id, context).ConfigureAwait(false); break;
@@ -300,11 +300,11 @@ public sealed partial class DaemonServer : IAsyncDisposable
                     case "skill.list": await Handle_skill_list(request, id, context).ConfigureAwait(false); break;
                     case "skill.import": await Handle_skill_import(request, id, context).ConfigureAwait(false); break;
                     case "skill.toggle": await Handle_skill_toggle(request, id, context).ConfigureAwait(false); break;
+                    case "skill.delete": await Handle_skill_delete(request, id, context).ConfigureAwait(false); break;
                     case "skill.official.list": await Handle_skill_official_list(request, id, context).ConfigureAwait(false); break;
                     case "expert.list": await Handle_expert_list(request, id, context).ConfigureAwait(false); break;
                     case "skill.official.install": await Handle_skill_official_install(request, id, context).ConfigureAwait(false); break;
                     case "knowledge.list": await Handle_knowledge_list(request, id, context).ConfigureAwait(false); break;
-                    case "knowledge.search": await Handle_knowledge_search(request, id, context).ConfigureAwait(false); break;
                     case "knowledge.save": await Handle_knowledge_save(request, id, context).ConfigureAwait(false); break;
                     case "knowledge.delete": await Handle_knowledge_delete(request, id, context).ConfigureAwait(false); break;
                     case "knowledge.import": await Handle_knowledge_import(request, id, context).ConfigureAwait(false); break;
@@ -348,7 +348,6 @@ public sealed partial class DaemonServer : IAsyncDisposable
                     case "usage.get": await Handle_usage_get(request, id, context).ConfigureAwait(false); break;
                     case "usage.timeline": await Handle_usage_timeline(request, id, context).ConfigureAwait(false); break;
                     case "doctor.run": await Handle_doctor_run(request, id, context).ConfigureAwait(false); break;
-                    case "lock.list": await Handle_lock_list(request, id, context).ConfigureAwait(false); break;
                     case "project.list": await Handle_project_list(request, id, context).ConfigureAwait(false); break;
                     case "project.upsert": await Handle_project_upsert(request, id, context).ConfigureAwait(false); break;
                     case "project.remove": await Handle_project_remove(request, id, context).ConfigureAwait(false); break;
@@ -361,11 +360,9 @@ public sealed partial class DaemonServer : IAsyncDisposable
                     case "session.update": await Handle_session_update(request, id, context).ConfigureAwait(false); break;
                     case "session.archive": await Handle_session_archive(request, id, context).ConfigureAwait(false); break;
                     case "session.delete": await Handle_session_delete(request, id, context).ConfigureAwait(false); break;
-                    case "session.resume": await Handle_session_resume(request, id, context).ConfigureAwait(false); break;
                     case "session.new": await Handle_session_new(request, id, context).ConfigureAwait(false); break;
                     case "model.list": await Handle_model_list(request, id, context).ConfigureAwait(false); break;
                     case "model.switch": await Handle_model_switch(request, id, context).ConfigureAwait(false); break;
-                    case "doctor": await Handle_doctor(request, id, context).ConfigureAwait(false); break;
                     case "shutdown": await Handle_shutdown(request, id, context).ConfigureAwait(false); break;
                     case "contract.export": await Handle_contract_export(request, id, context).ConfigureAwait(false); break;
                     default:

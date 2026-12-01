@@ -242,17 +242,4 @@ return;
             _admin.DoctorAsync, context.ConnectionCt).ConfigureAwait(false);
     }
 
-    private async Task Handle_lock_list(JsonObject request, long id, ConnectionContext context)
-    {
-        await RunAdminAsync(context.Writer, context.WriterGate, id, false,
-            _ => Task.FromResult(_admin.ListLocks()), context.ConnectionCt).ConfigureAwait(false);
-    }
-
-    private async Task Handle_doctor(JsonObject request, long id, ConnectionContext context)
-    {
-        var checks = _runtime.Health.RunChecks(_runtime.Workspace);
-        var summary = string.Join("\n", checks.Select(c => $"{(c.Ok ? "[OK]" : "[FAIL]")} {c.Name}: {c.Detail}"));
-        await WriteAsync(context.Writer, context.WriterGate, id, "result", summary, context.ConnectionCt).ConfigureAwait(false);
-    }
-
 }

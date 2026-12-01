@@ -55,12 +55,6 @@ return;
             _ => Task.FromResult(_admin.ListKnowledge(Params(request))), context.ConnectionCt).ConfigureAwait(false);
     }
 
-    private async Task Handle_knowledge_search(JsonObject request, long id, ConnectionContext context)
-    {
-        await RunAdminAsync(context.Writer, context.WriterGate, id, false,
-            ct => _admin.SearchKnowledge(Params(request), ct), context.ConnectionCt).ConfigureAwait(false);
-    }
-
     private async Task Handle_knowledge_save(JsonObject request, long id, ConnectionContext context)
     {
         await RunAdminAsync(context.Writer, context.WriterGate, id, true,

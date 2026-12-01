@@ -337,6 +337,15 @@ public sealed class AgentConfig
     /// </summary>
     public int SessionRetentionDays { get; set; } = 90;
     /// <summary>
+    /// 生成物保留天数：<c>.haoyue/outputs</c> 下超过 N 天的文件在每日维护时删除。
+    /// 与 <see cref="OutputsMaxMegabytes"/> 同时生效，取更严格的一侧；0 = 关闭按时间清理。
+    /// </summary>
+    public int OutputsRetentionDays { get; set; } = 30;
+    /// <summary>
+    /// 生成物总量水位（MB）：超出后从最旧的文件开始删到水位以下。0 = 关闭按水位清理。
+    /// </summary>
+    public int OutputsMaxMegabytes { get; set; } = 1024;
+    /// <summary>
     /// H-C 记忆固化总开关：开启后 daemon 定期把近期会话经验沉淀为项目事实
     /// （ConsolidationRunner）。关闭后仅保留回合内的 fact_save 自觉写入。
     /// </summary>

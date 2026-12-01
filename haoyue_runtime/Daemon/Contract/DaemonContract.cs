@@ -1469,6 +1469,14 @@ public static class DaemonContract
                 ("path", SString("工作区根目录")),
                 ("created", SBoolean("是否新建了目录结构"))),
             errors: E()),
+        M("workspace.cleanOutputs", "workspace", "立即清理生成物（按 agent.outputsRetentionDays 与 agent.outputsMaxMegabytes 两条水位）",
+            parameters: SObject(("global", SBoolean("true 清理全局工作区，缺省当前工作区"), false)),
+            result: RObject(
+                ("deletedFiles", SInteger("删除的文件数")),
+                ("freedBytes", SInteger("释放的字节数")),
+                ("remainingBytes", SInteger("剩余字节数")),
+                ("keptFiles", SInteger("保留的文件数"))),
+            errors: E(DaemonErrorCode.InvalidParams)),
         M("agent.mode.get", "workspace", "查询当前 Agent 模式", parameters: EmptyParams,
             result: RText, errors: E()),
         M("agent.mode.switch", "workspace", "切换 Agent 模式", parameters: SObject(
@@ -1702,9 +1710,6 @@ public static class DaemonContract
             ("workspace", SString("工作区路径（缺省为全局工作区）"), false)),
             result: BackgroundTaskResult,
             errors: E(DaemonErrorCode.InvalidParams, DaemonErrorCode.Conflict)),
-        M("task.get", "task", "查询单个后台任务", parameters: IdParams,
-            result: BackgroundTaskResult,
-            errors: E(DaemonErrorCode.InvalidParams, DaemonErrorCode.NotFound)),
         M("task.list", "task", "列出后台任务（新→旧）", parameters: EmptyParams,
             result: RArray(BackgroundTaskResult), errors: E()),
         M("task.cancel", "task", "取消运行中的后台任务", parameters: IdParams,
@@ -1751,6 +1756,10 @@ public static class DaemonContract
             ("enabled", SBoolean("启用或停用"), true)),
             result: SkillResult,
             errors: E(DaemonErrorCode.InvalidParams, DaemonErrorCode.NotFound)),
+        M("skill.delete", "skill", "删除已安装技能（仅全局技能目录；工作区技能与内置技能只读）", parameters: SObject(
+            ("name", SString("技能名"), true)),
+            result: SkillResult,
+            errors: E(DaemonErrorCode.InvalidParams, DaemonErrorCode.NotFound, DaemonErrorCode.Conflict)),
         M("skill.official.list", "skill", "列出官方技能库", parameters: EmptyParams,
             result: OfficialSkillResult, errors: E()),
         M("skill.official.install", "skill", "安装官方技能", parameters: SObject(
@@ -1765,12 +1774,6 @@ public static class DaemonContract
             ("limit", SInteger("1..2000，缺省 500"), false),
             ("tag", SString("仅返回携带该标签的条目"), false),
             ("notebookId", SInteger("仅列出该笔记本的条目"), false)),
-            result: KnowledgeInfoResult, errors: E(DaemonErrorCode.InvalidParams)),
-        M("knowledge.search", "knowledge", "高容错知识检索（配了嵌入模型时走语义+词法混合排序）", parameters: Scope(
-            ("query", SString("检索词"), true),
-            ("tag", SString("仅返回携带该标签的条目"), false),
-            ("notebookId", SInteger("限定单笔记本"), false),
-            ("limit", SInteger("1..100，缺省 50"), false)),
             result: KnowledgeInfoResult, errors: E(DaemonErrorCode.InvalidParams)),
         M("knowledge.save", "knowledge", "保存知识条目（同题 upsert，或按 id 原地更新）", parameters: Scope(
             ("title", SString("条目标题"), true),
@@ -2062,10 +2065,6 @@ public static class DaemonContract
             ("id", SString("会话 id"), true)),
             result: RText,
             errors: E(DaemonErrorCode.InvalidParams, DaemonErrorCode.NotFound)),
-        M("session.resume", "session", "恢复会话为连接的遗留会话", parameters: SessionExt(
-            ("id", SString("会话 id"), true)),
-            result: RText,
-            errors: E(DaemonErrorCode.InvalidParams, DaemonErrorCode.NotFound)),
         M("session.new", "session", "新建会话", parameters: SessionExt(
             ("reasoningLevel", SString("推理深度", ReasoningValues), false),
             ("expertId", SString("绑定专家 persona id（expert.list 可查）"), false)),
@@ -2118,12 +2117,8 @@ public static class DaemonContract
             result: EvolutionConfigResult, errors: E(DaemonErrorCode.InvalidParams)),
 
         // diagnostics
-        M("doctor", "diagnostics", "健康检查（人类可读文本）", parameters: EmptyParams,
-            result: RText, errors: E()),
         M("doctor.run", "diagnostics", "运行健康检查（结构化结果）", parameters: EmptyParams,
             result: DoctorCheckResult, errors: E()),
-        M("lock.list", "diagnostics", "列出文件写锁", parameters: EmptyParams,
-            result: LockResult, errors: E()),
 
         // system
         M("factory.reset", "system", "工厂重置（清空全部数据）", parameters: SObject(

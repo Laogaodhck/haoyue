@@ -85,6 +85,12 @@ public sealed partial class DaemonServer
             _ => Task.FromResult(_admin.ToggleSkill(Params(request))), context.ConnectionCt).ConfigureAwait(false);
     }
 
+    private async Task Handle_skill_delete(JsonObject request, long id, ConnectionContext context)
+    {
+        await RunAdminAsync(context.Writer, context.WriterGate, id, true,
+            _ => Task.FromResult(_admin.DeleteSkill(Params(request))), context.ConnectionCt).ConfigureAwait(false);
+    }
+
     private async Task Handle_skill_official_list(JsonObject request, long id, ConnectionContext context)
     {
         await RunAdminAsync(context.Writer, context.WriterGate, id, false,

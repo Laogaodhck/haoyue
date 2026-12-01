@@ -89,31 +89,6 @@ public sealed partial class DaemonServer
             _ => Task.FromResult(_admin.DeleteSession(Params(request))), context.ConnectionCt).ConfigureAwait(false);
     }
 
-    private async Task Handle_session_resume(JsonObject request, long id, ConnectionContext context)
-    {
-        var sessionId = request["params"]?["id"]?.GetValue<string>();
-        if (string.IsNullOrEmpty(sessionId))
-        {
-            await WriteAsync(context.Writer, context.WriterGate, id, "error", "params.id is required", context.ConnectionCt, code: DaemonErrorCode.InvalidParams).ConfigureAwait(false);
-return;
-        }
-        WorkspaceInfo workspace;
-        try { workspace = ResolveWorkspace(Params(request)); }
-        catch (DaemonRequestException ex)
-        {
-            await WriteAsync(context.Writer, context.WriterGate, id, "error", ex.Message, context.ConnectionCt, code: DaemonErrorCode.InvalidParams).ConfigureAwait(false);
-return;
-        }
-        var loaded = _runtime.Sessions.Load(workspace, sessionId);
-        if (loaded is null)
-            await WriteAsync(context.Writer, context.WriterGate, id, "error", $"Session {sessionId} not found", context.ConnectionCt, code: DaemonErrorCode.NotFound).ConfigureAwait(false);
-        else
-        {
-            context.LegacySession = loaded;
-            await WriteAsync(context.Writer, context.WriterGate, id, "result", $"resumed {loaded.Header.Id}", context.ConnectionCt).ConfigureAwait(false);
-        }
-    }
-
     private async Task Handle_session_new(JsonObject request, long id, ConnectionContext context)
     {
         WorkspaceInfo workspace;

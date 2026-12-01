@@ -7,29 +7,29 @@
 export const CONTRACT_VERSION = "1.0";
 export const PROTOCOL_VERSION = "2.2";
 
-/** 契约声明的全部 RPC 方法名（153 个）。 */
+/** 契约声明的全部 RPC 方法名（150 个）。 */
 export type MethodName =
   "ping" | "protocol.info" | "contract.export" | "daemon.lan.get"
   | "daemon.lan.set" | "events.recent" | "shutdown" | "chat"
   | "agent.runTurn" | "agent.steer" | "agent.respondApproval" | "agent.cancel"
   | "agent.undo" | "agent.interrupted" | "feedback.turn" | "speech.transcribe"
   | "speech.synthesize" | "workspace.get" | "workspace.open" | "workspace.trust"
-  | "workspace.untrust" | "workspace.files" | "workspace.init" | "agent.mode.get"
-  | "agent.mode.switch" | "config.save" | "config.get" | "config.status"
-  | "config.rebuild" | "routing.get" | "routing.set" | "advanced.get"
-  | "advanced.set" | "web.allowedGet" | "web.allowedSet" | "agent.config.get"
-  | "agent.config.set" | "prompt.optimize" | "provider.list" | "provider.upsert"
-  | "provider.use" | "provider.remove" | "provider.test" | "provider.models.fetch"
-  | "local.models" | "model.list" | "model.catalog" | "model.switch"
-  | "model.test" | "model.status" | "model.preload" | "model.unload"
-  | "model.config.get" | "model.update" | "model.benchmark" | "schedule.list"
-  | "schedule.create" | "schedule.update" | "schedule.toggle" | "schedule.delete"
-  | "schedule.run" | "hooks.list" | "hooks.save" | "hooks.delete"
-  | "hooks.test" | "task.start" | "task.get" | "task.list"
+  | "workspace.untrust" | "workspace.files" | "workspace.init" | "workspace.cleanOutputs"
+  | "agent.mode.get" | "agent.mode.switch" | "config.save" | "config.get"
+  | "config.status" | "config.rebuild" | "routing.get" | "routing.set"
+  | "advanced.get" | "advanced.set" | "web.allowedGet" | "web.allowedSet"
+  | "agent.config.get" | "agent.config.set" | "prompt.optimize" | "provider.list"
+  | "provider.upsert" | "provider.use" | "provider.remove" | "provider.test"
+  | "provider.models.fetch" | "local.models" | "model.list" | "model.catalog"
+  | "model.switch" | "model.test" | "model.status" | "model.preload"
+  | "model.unload" | "model.config.get" | "model.update" | "model.benchmark"
+  | "schedule.list" | "schedule.create" | "schedule.update" | "schedule.toggle"
+  | "schedule.delete" | "schedule.run" | "hooks.list" | "hooks.save"
+  | "hooks.delete" | "hooks.test" | "task.start" | "task.list"
   | "task.cancel" | "mcp.list" | "mcp.upsert" | "mcp.remove"
   | "mcp.reload" | "connectors.list" | "connectors.install" | "connectors.uninstall"
-  | "skill.list" | "skill.import" | "skill.toggle" | "skill.official.list"
-  | "skill.official.install" | "expert.list" | "knowledge.list" | "knowledge.search"
+  | "skill.list" | "skill.import" | "skill.toggle" | "skill.delete"
+  | "skill.official.list" | "skill.official.install" | "expert.list" | "knowledge.list"
   | "knowledge.save" | "knowledge.delete" | "knowledge.import" | "knowledge.tags"
   | "knowledge.export" | "knowledge.synonyms.get" | "knowledge.synonyms.save" | "knowledge.notebook.list"
   | "knowledge.notebook.save" | "knowledge.notebook.delete" | "knowledge.source.add" | "knowledge.source.list"
@@ -43,11 +43,10 @@ export type MethodName =
   | "agent.subagents.delete" | "usage.get" | "usage.timeline" | "session.list"
   | "session.search" | "session.get" | "session.image" | "session.truncate"
   | "session.fork" | "session.update" | "session.archive" | "session.delete"
-  | "session.resume" | "session.new" | "project.list" | "project.upsert"
-  | "project.remove" | "evolution.inspect" | "evolution.reflect" | "evolution.pending-list"
-  | "evolution.decide" | "evolution.history" | "evolution.stats" | "evolution.config.get"
-  | "evolution.config.set" | "doctor" | "doctor.run" | "lock.list"
-  | "factory.reset"
+  | "session.new" | "project.list" | "project.upsert" | "project.remove"
+  | "evolution.inspect" | "evolution.reflect" | "evolution.pending-list" | "evolution.decide"
+  | "evolution.history" | "evolution.stats" | "evolution.config.get" | "evolution.config.set"
+  | "doctor.run" | "factory.reset"
 
 /** 方法元数据：参数 schema、类别、终态事件。 */
 export interface MethodInfo {
@@ -218,6 +217,13 @@ export const METHODS: readonly MethodInfo[] = [
     category: "workspace",
     description: "\u521d\u59cb\u5316\u5de5\u4f5c\u533a\uff08AGENTS.md \u4e0e\u914d\u7f6e\u7ed3\u6784\uff09",
     paramsSchema: {"properties": {}, "type": "object"},
+    terminalEvents: ["result", "error"],
+  },
+  {
+    name: "workspace.cleanOutputs",
+    category: "workspace",
+    description: "\u7acb\u5373\u6e05\u7406\u751f\u6210\u7269\uff08\u6309 agent.outputsRetentionDays \u4e0e agent.outputsMaxMegabytes \u4e24\u6761\u6c34\u4f4d\uff09",
+    paramsSchema: {"properties": {"global": {"description": "true 清理全局工作区，缺省当前工作区", "type": "boolean"}}, "type": "object"},
     terminalEvents: ["result", "error"],
   },
   {
@@ -522,13 +528,6 @@ export const METHODS: readonly MethodInfo[] = [
     terminalEvents: ["result", "error"],
   },
   {
-    name: "task.get",
-    category: "task",
-    description: "\u67e5\u8be2\u5355\u4e2a\u540e\u53f0\u4efb\u52a1",
-    paramsSchema: {"properties": {"id": {"description": "资源 id", "type": "string"}}, "required": ["id"], "type": "object"},
-    terminalEvents: ["result", "error"],
-  },
-  {
     name: "task.list",
     category: "task",
     description: "\u5217\u51fa\u540e\u53f0\u4efb\u52a1\uff08\u65b0\u2192\u65e7\uff09",
@@ -613,6 +612,13 @@ export const METHODS: readonly MethodInfo[] = [
     terminalEvents: ["result", "error"],
   },
   {
+    name: "skill.delete",
+    category: "skill",
+    description: "\u5220\u9664\u5df2\u5b89\u88c5\u6280\u80fd\uff08\u4ec5\u5168\u5c40\u6280\u80fd\u76ee\u5f55\uff1b\u5de5\u4f5c\u533a\u6280\u80fd\u4e0e\u5185\u7f6e\u6280\u80fd\u53ea\u8bfb\uff09",
+    paramsSchema: {"properties": {"name": {"description": "技能名", "type": "string"}}, "required": ["name"], "type": "object"},
+    terminalEvents: ["result", "error"],
+  },
+  {
     name: "skill.official.list",
     category: "skill",
     description: "\u5217\u51fa\u5b98\u65b9\u6280\u80fd\u5e93",
@@ -638,13 +644,6 @@ export const METHODS: readonly MethodInfo[] = [
     category: "knowledge",
     description: "\u5217\u51fa\u77e5\u8bc6\u6761\u76ee\uff08\u542b\u7b14\u8bb0\u672c/\u6765\u6e90\u5f52\u5c5e\uff09",
     paramsSchema: {"properties": {"global": {"description": "true 时使用全局知识库", "type": "boolean"}, "limit": {"description": "1..2000，缺省 500", "type": "integer"}, "notebookId": {"description": "仅列出该笔记本的条目", "type": "integer"}, "tag": {"description": "仅返回携带该标签的条目", "type": "string"}, "workspace": {"description": "工作区路径；缺省用当前工作区", "type": "string"}}, "type": "object"},
-    terminalEvents: ["result", "error"],
-  },
-  {
-    name: "knowledge.search",
-    category: "knowledge",
-    description: "\u9ad8\u5bb9\u9519\u77e5\u8bc6\u68c0\u7d22\uff08\u914d\u4e86\u5d4c\u5165\u6a21\u578b\u65f6\u8d70\u8bed\u4e49+\u8bcd\u6cd5\u6df7\u5408\u6392\u5e8f\uff09",
-    paramsSchema: {"properties": {"global": {"description": "true 时使用全局知识库", "type": "boolean"}, "limit": {"description": "1..100，缺省 50", "type": "integer"}, "notebookId": {"description": "限定单笔记本", "type": "integer"}, "query": {"description": "检索词", "type": "string"}, "tag": {"description": "仅返回携带该标签的条目", "type": "string"}, "workspace": {"description": "工作区路径；缺省用当前工作区", "type": "string"}}, "required": ["query"], "type": "object"},
     terminalEvents: ["result", "error"],
   },
   {
@@ -1012,13 +1011,6 @@ export const METHODS: readonly MethodInfo[] = [
     terminalEvents: ["result", "error"],
   },
   {
-    name: "session.resume",
-    category: "session",
-    description: "\u6062\u590d\u4f1a\u8bdd\u4e3a\u8fde\u63a5\u7684\u9057\u7559\u4f1a\u8bdd",
-    paramsSchema: {"properties": {"global": {"description": "true 时使用全局工作区", "type": "boolean"}, "id": {"description": "会话 id", "type": "string"}, "workspace": {"description": "工作区路径；缺省用当前工作区", "type": "string"}}, "required": ["id"], "type": "object"},
-    terminalEvents: ["result", "error"],
-  },
-  {
     name: "session.new",
     category: "session",
     description: "\u65b0\u5efa\u4f1a\u8bdd",
@@ -1103,23 +1095,9 @@ export const METHODS: readonly MethodInfo[] = [
     terminalEvents: ["result", "error"],
   },
   {
-    name: "doctor",
-    category: "diagnostics",
-    description: "\u5065\u5eb7\u68c0\u67e5\uff08\u4eba\u7c7b\u53ef\u8bfb\u6587\u672c\uff09",
-    paramsSchema: {"properties": {}, "type": "object"},
-    terminalEvents: ["result", "error"],
-  },
-  {
     name: "doctor.run",
     category: "diagnostics",
     description: "\u8fd0\u884c\u5065\u5eb7\u68c0\u67e5\uff08\u7ed3\u6784\u5316\u7ed3\u679c\uff09",
-    paramsSchema: {"properties": {}, "type": "object"},
-    terminalEvents: ["result", "error"],
-  },
-  {
-    name: "lock.list",
-    category: "diagnostics",
-    description: "\u5217\u51fa\u6587\u4ef6\u5199\u9501",
     paramsSchema: {"properties": {}, "type": "object"},
     terminalEvents: ["result", "error"],
   },

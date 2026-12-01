@@ -347,6 +347,45 @@ public sealed class SkillManager : ISkillManager
     }
 
     /// <summary>
+    /// Deletes an installed skill directory.
+    /// Only direct children of the global skills directory are removable: workspace
+    /// skills are project files the user owns (and may be under version control), so
+    /// the runtime never deletes them on the user's behalf. The removal is refused
+    /// unless the target is a real skill directory directly under the global root,
+    /// which also rules out symlink/junction escapes and nested paths.
+    /// </summary>
+    public IReadOnlyList<SkillInfo> Delete(string skillName, WorkspaceInfo workspace)
+    {
+        var skill = Discover(workspace).FirstOrDefault(candidate =>
+            candidate.Name.Equals(skillName, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException($"Skill not found: {skillName}");
+
+        var globalRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_globalSkillsDir));
+        var target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(skill.Directory));
+        if (!string.Equals(Path.GetDirectoryName(target), globalRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            var scope = IsUnder(workspace.SkillsDir, target) ? "工作区" : "内置/外部";
+            throw new InvalidOperationException(
+                $"技能「{skillName}」属于{scope}目录（{target}），运行时只允许删除全局技能目录下的安装副本。");
+        }
+        if (!LooksLikeSkillDirectory(target))
+            throw new InvalidDataException($"Not a skill directory: {target}");
+
+        Directory.Delete(target, recursive: true);
+
+        _configStore.State.DisabledSkills.Remove(skill.Manifest.Name);
+        _configStore.State.InstalledSkillVersions.Remove(skill.Manifest.Name);
+        _configStore.State.InstalledSkillVersions.Remove(Path.GetFileName(target));
+        _configStore.SaveState();
+        return Discover(workspace);
+    }
+
+    private static bool IsUnder(string? root, string path) =>
+        !string.IsNullOrEmpty(root)
+        && path.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Imports one <c>.md</c> or <c>.zip</c> file into the global skills directory.
     /// Markdown files become bare prompt-only skills. ZIP files may contain either one
     /// skill directory at the archive root or one directory per skill; a skill directory

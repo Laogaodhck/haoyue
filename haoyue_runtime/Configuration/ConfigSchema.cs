@@ -77,6 +77,9 @@ public static class ConfigSchema
         New("agent.rulesEnabled", "bool", true),
         // 会话保留天数：0 = 关闭自动归档与孤儿清理（L-D 维护周期）。
         New("agent.sessionRetentionDays", "int", 90, min: 0, max: 3_650),
+        // 生成物保留：outputs 是唯一无界增长的目录，按时间与总量双水位清理（0 = 关闭该维度）。
+        New("agent.outputsRetentionDays", "int", 30, min: 0, max: 3_650),
+        New("agent.outputsMaxMegabytes", "int", 1024, min: 0, max: 102_400),
         New("agent.scheduleWebhookUrl", "string", null, view: ViewBoth),
         // H-C 记忆固化：定时把近期会话沉淀为项目事实；lookback 与 ConsolidationRunner 的钳制同值。
         New("agent.memoryConsolidationEnabled", "bool", true),

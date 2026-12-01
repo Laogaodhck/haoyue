@@ -409,23 +409,11 @@ export class DaemonClient {
   /** diagnostics 类别方法。 */
   readonly diagnostics = {
     /**
-     * 健康检查（人类可读文本）
-     * 终态事件：result, error
-     */
-    doctor: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
-      this.call("doctor", params),
-    /**
      * 运行健康检查（结构化结果）
      * 终态事件：result, error
      */
     doctorRun: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("doctor.run", params),
-    /**
-     * 列出文件写锁
-     * 终态事件：result, error
-     */
-    lockList: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
-      this.call("lock.list", params),
   };
 
   /** evolution 类别方法。 */
@@ -516,12 +504,6 @@ export class DaemonClient {
      */
     knowledgeList: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("knowledge.list", params),
-    /**
-     * 高容错知识检索（配了嵌入模型时走语义+词法混合排序）
-     * 终态事件：result, error
-     */
-    knowledgeSearch: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
-      this.call("knowledge.search", params),
     /**
      * 保存知识条目（同题 upsert，或按 id 原地更新）
      * 终态事件：result, error
@@ -971,12 +953,6 @@ export class DaemonClient {
     sessionDelete: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("session.delete", params),
     /**
-     * 恢复会话为连接的遗留会话
-     * 终态事件：result, error
-     */
-    sessionResume: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
-      this.call("session.resume", params),
-    /**
      * 新建会话
      * 终态事件：result, error
      */
@@ -1004,6 +980,12 @@ export class DaemonClient {
      */
     skillToggle: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("skill.toggle", params),
+    /**
+     * 删除已安装技能（仅全局技能目录；工作区技能与内置技能只读）
+     * 终态事件：result, error
+     */
+    skillDelete: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
+      this.call("skill.delete", params),
     /**
      * 列出官方技能库
      * 终态事件：result, error
@@ -1058,12 +1040,6 @@ export class DaemonClient {
      */
     taskStart: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("task.start", params),
-    /**
-     * 查询单个后台任务
-     * 终态事件：result, error
-     */
-    taskGet: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
-      this.call("task.get", params),
     /**
      * 列出后台任务（新→旧）
      * 终态事件：result, error
@@ -1178,6 +1154,12 @@ export class DaemonClient {
      */
     workspaceInit: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("workspace.init", params),
+    /**
+     * 立即清理生成物（按 agent.outputsRetentionDays 与 agent.outputsMaxMegabytes 两条水位）
+     * 终态事件：result, error
+     */
+    workspaceCleanoutputs: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
+      this.call("workspace.cleanOutputs", params),
     /**
      * 查询当前 Agent 模式
      * 终态事件：result, error

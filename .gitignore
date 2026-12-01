@@ -113,6 +113,8 @@ coverage-report/
 
 *.coverage
 *.coveragexml
+# coverlet 的 msbuild 模式默认落在测试工程目录，不带扩展名通配会漏掉
+*.cobertura.xml
 
 ###############################################################################
 # OS

@@ -47,22 +47,6 @@ internal sealed partial class DaemonAdminApi(
     /// <summary>Raised after the evolution auto-reflect schedule changes so the daemon can re-arm its timer.</summary>
     public event Action? EvolutionConfigChanged;
 
-    public string ListLocks()
-    {
-        var locks = new JsonArray();
-        foreach (var entry in fileLocks.Snapshot())
-        {
-            locks.Add((JsonNode)new JsonObject
-            {
-                ["workspace"] = entry.WorkspaceRoot,
-                ["file"] = entry.FilePath,
-                ["owner"] = entry.Owner,
-                ["acquiredAt"] = entry.AcquiredAt.ToString("O"),
-            });
-        }
-        return locks.ToJsonString();
-    }
-
     public string InitializeWorkspace()
     {
         var created = runtime.Workspaces.Bootstrap(runtime.Workspace);
@@ -962,6 +946,29 @@ internal sealed partial class DaemonAdminApi(
         return ListSkills();
     }
 
+    /// <summary>删除已安装技能：仅全局技能目录可删，工作区技能属于项目（会明确拒绝）。</summary>
+    public string DeleteSkill(JsonObject parameters)
+    {
+        var name = RequiredString(parameters, "name");
+        try
+        {
+            runtime.Skills.Delete(name, runtime.Workspace);
+            return ListSkills();
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new DaemonRequestException(ex.Message, DaemonErrorCode.NotFound);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DaemonRequestException(ex.Message, DaemonErrorCode.Conflict);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new DaemonRequestException($"Skill delete failed: {ex.Message}");
+        }
+    }
+
     /// <summary>Catalog of skills bundled with the runtime, annotated with local install state.</summary>
     public string ListOfficialSkills()
     {
@@ -1439,6 +1446,9 @@ internal sealed partial class DaemonAdminApi(
                 ["kind"] = "runtime",
             });
         }
+
+        // 写锁快照并入诊断：lock.list 已并入 doctor.run（锁只对排障有意义，不该单占一个 RPC）。
+        checks.Add((JsonNode)WriteLockReport.Build(fileLocks));
 
         var providers = runtime.ConfigStore.Config.Providers.Where(provider => provider.Enabled).ToList();
         var reports = await Task.WhenAll(providers.Select(provider => runtime.Health.CheckAsync(provider, ct)))

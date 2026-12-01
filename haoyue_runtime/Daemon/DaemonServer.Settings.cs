@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Haoyue.Runtime.Agents;
 using Haoyue.Runtime.Configuration;
 using Haoyue.Runtime.Coordination;
+using Haoyue.Runtime.Data;
 using Haoyue.Runtime.Evolution;
 using Haoyue.Runtime.Events;
 using Haoyue.Runtime.Experts;
@@ -43,6 +44,27 @@ public sealed partial class DaemonServer
     {
         await RunAdminAsync(context.Writer, context.WriterGate, id, true,
             _ => Task.FromResult(_admin.InitializeWorkspace()), context.ConnectionCt).ConfigureAwait(false);
+    }
+
+    private async Task Handle_workspace_clean_outputs(JsonObject request, long id, ConnectionContext context)
+    {
+        await RunAdminAsync(context.Writer, context.WriterGate, id, true, _ =>
+        {
+            var parameters = Params(request);
+            var workspace = parameters["global"]?.GetValue<bool?>() == true ? _globalWorkspace : _runtime.Workspace;
+            var agent = _runtime.ConfigStore.Config.Agent;
+            var result = OutputsMaintenance.Clean(
+                workspace,
+                agent.OutputsRetentionDays,
+                agent.OutputsMaxMegabytes <= 0 ? 0 : agent.OutputsMaxMegabytes * 1024L * 1024L);
+            return Task.FromResult(new JsonObject
+            {
+                ["deletedFiles"] = result.DeletedFiles,
+                ["freedBytes"] = result.FreedBytes,
+                ["remainingBytes"] = result.RemainingBytes,
+                ["keptFiles"] = result.KeptFiles,
+            }.ToJsonString());
+        }, context.ConnectionCt).ConfigureAwait(false);
     }
 
     private async Task Handle_workspace_get(JsonObject request, long id, ConnectionContext context)

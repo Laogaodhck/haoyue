@@ -28,17 +28,6 @@ internal sealed partial class DaemonAdminApi
             runtime.Knowledge.ListInfo(HaoyueDatabase.ScopeKey(workspace), limit, notebookId, tag));
     }
 
-    public async Task<string> SearchKnowledge(JsonObject parameters, CancellationToken ct)
-    {
-        var workspace = SessionWorkspace(parameters);
-        var query = RequiredString(parameters, "query");
-        var limit = Math.Clamp(parameters["limit"]?.GetValue<int?>() ?? 50, 1, 100);
-        var notebookId = OptionalId(parameters, "notebookId");
-        var (infos, semantic) = await RetrieveHybridAsync(
-            workspace, query, notebookId is long nb ? [nb] : null, null,
-            OptionalString(parameters, "tag"), limit, ct).ConfigureAwait(false);
-        return KnowledgeInfoPayload(workspace, infos, semantic);
-    }
     /// <summary>Distinct tags with occurrence counts plus the total entry count of the scope (or one notebook).</summary>
     public string KnowledgeTags(JsonObject parameters)
     {

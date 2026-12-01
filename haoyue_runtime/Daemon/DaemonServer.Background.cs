@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Haoyue.Runtime.Agents;
 using Haoyue.Runtime.Configuration;
 using Haoyue.Runtime.Coordination;
+using Haoyue.Runtime.Data;
 using Haoyue.Runtime.Evolution;
 using Haoyue.Runtime.Events;
 using Haoyue.Runtime.Experts;
@@ -91,6 +92,13 @@ public sealed partial class DaemonServer
             {
                 var retentionDays = _runtime.ConfigStore.Config.Agent.SessionRetentionDays;
                 _runtime.Sessions.RunMaintenance(retentionDays);
+                // 生成物与 Session 同一维护周期：outputs 是唯一会无界增长的目录，
+                // 视频单文件可达数百 MB；删除失败只跳过该文件。
+                var agent = _runtime.ConfigStore.Config.Agent;
+                OutputsMaintenance.Clean(
+                    _runtime.Workspace,
+                    agent.OutputsRetentionDays,
+                    agent.OutputsMaxMegabytes <= 0 ? 0 : agent.OutputsMaxMegabytes * 1024L * 1024L);
             }
             catch (Exception)
             {

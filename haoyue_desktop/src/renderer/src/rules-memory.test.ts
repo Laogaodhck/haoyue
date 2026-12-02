@@ -2,6 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import RulesMemoryDialog from './components/RulesMemoryDialog.vue'
+import { daemonRequest } from './daemon-rpc'
 
 const payloads: Record<string, unknown> = {
   'rules.list': {
@@ -14,7 +15,8 @@ const payloads: Record<string, unknown> = {
     resolutions: []
   },
   'memory.get': { path: 'MEMORY.md', content: '偏好：中文回复' },
-  'facts.list': { facts: [], conflicts: [] }
+  'facts.list': { facts: [], conflicts: [] },
+  'facts.add': { facts: [], conflicts: [] }
 }
 
 vi.mock('./daemon-rpc', () => ({
@@ -24,6 +26,7 @@ vi.mock('./daemon-rpc', () => ({
 }))
 
 beforeEach(() => {
+  vi.mocked(daemonRequest).mockClear()
   payloads['rules.list'] = {
     files: [{ path: 'AGENTS.md', isRoot: true, content: '# 工作区指令' }],
     workspace: 'E:\\projects\\haoyue',
@@ -77,6 +80,46 @@ describe('rules & memory page', () => {
 
     expect(wrapper.find('.rules-memory-create').exists()).toBe(true)
     expect(wrapper.find('.rules-memory-input').attributes('placeholder')).toContain('新规则路径')
+  })
+
+  it('saves the rule file on Ctrl+S only after it becomes dirty', async () => {
+    const wrapper = await mountDialog()
+    const save = (): void => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
+    }
+
+    // 未改动时不发请求，避免无意义的写入。
+    save()
+    await flushPromises()
+    expect(daemonRequest).not.toHaveBeenCalledWith('rules.save', expect.anything())
+
+    await wrapper.find('.rules-memory-textarea').setValue('# 工作区指令\n- 先跑 typecheck')
+    save()
+    await flushPromises()
+    expect(daemonRequest).toHaveBeenCalledWith('rules.save', {
+      path: 'AGENTS.md',
+      content: '# 工作区指令\n- 先跑 typecheck'
+    })
+  })
+
+  it('adds a fact from the memory tab', async () => {
+    const wrapper = await mountDialog()
+    await wrapper.findAll('.rules-memory-tabs [role="tab"]')[1]!.trigger('click')
+    await flushPromises()
+
+    const add = wrapper.findAll('button').find((node) => node.text().includes('新增事实'))!
+    await add.trigger('click')
+    await wrapper.find('.rm-textarea').setValue('部署前必须跑全量测试')
+    const submit = wrapper.findAll('button').find((node) => node.text().includes('保存事实'))!
+    await submit.trigger('click')
+    await flushPromises()
+
+    const call = vi.mocked(daemonRequest).mock.calls.find(([method]) => method === 'facts.add')
+    expect(call?.[1]).toEqual({
+      content: '部署前必须跑全量测试',
+      topic: undefined,
+      confidence: 0.9
+    })
   })
 
   it('closes on Escape when nothing is dirty', async () => {

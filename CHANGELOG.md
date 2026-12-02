@@ -8,6 +8,7 @@
 
 - **模型目录下沉为共享 store**：新增 `model-catalog.ts`，集中 providers / models / 活动模型 / 目录选项与 provider 增删改、连通性探测、模型切换、加载验证；「模型与提供商」页迁移到 `SettingsModelsPanel.vue`，`SettingsDialog` 只保留绑定与 `runtimeChanged` 转发。根模型与视觉模型下拉继续读同一份目录，不再各拉一次。`SettingsDialog` 1819 → 970 行。
 - **提供商操作纳入回归**：`settings-dialog.test.ts` 增加「活动提供商切换」「删除前确认」两条，桌面用例 438 → 440。
+- **规则与记忆页拆分**：结构化规则与事实库分别下沉到 `use-managed-rules.ts` / `use-memory-facts.ts`，整页只保留规则文件正文与共用外壳；441 行 scoped 样式迁到同目录 `rules-memory.css`（`<style scoped src>`），`RulesMemoryDialog.vue` 1440 → 658 行。补两条回归：脏检查后 `Ctrl+S` 才保存规则文件、记忆页新增事实走 `facts.add`；桌面用例 440 → 442。
 
 ## [1.3.37] - 2026-12-02
 

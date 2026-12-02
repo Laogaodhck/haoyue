@@ -9,11 +9,8 @@ import {
   Circle,
   FolderOpen,
   Gauge,
-  GripVertical,
-  KeyRound,
   LoaderCircle,
   Plug,
-  Plus,
   RefreshCw,
   Search,
   Settings2,
@@ -33,26 +30,20 @@ import {
   Code2
 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { confirmAction } from '../confirmation'
 import ExpertsPanel from './ExpertsPanel.vue'
 import McpPanel from './McpPanel.vue'
 import ConnectorsPanel from './ConnectorsPanel.vue'
-import type { ModelDetailConfig } from './ModelConfigModal.vue'
 import OfficialSkillsPanel from './OfficialSkillsPanel.vue'
-import ProviderEditorDialog from './ProviderEditorDialog.vue'
 import SelectMenu from './SelectMenu.vue'
 import { readSendKeyPreference } from '../app-helpers'
-import { providerKindLabel, type ProviderKind } from '../provider-presets'
 import { requestJson } from '../daemon-json'
 import ToolPolicyPanel from './ToolPolicyPanel.vue'
-import SettingsRoutingPanel from './SettingsRoutingPanel.vue'
 import SettingsInferencePanel from './SettingsInferencePanel.vue'
 import SettingsSubAgentsPanel from './SettingsSubAgentsPanel.vue'
 import SettingsToolPermissionsPanel from './SettingsToolPermissionsPanel.vue'
 import SettingsAgentTeamsPanel from './SettingsAgentTeamsPanel.vue'
 import SettingsAgentExpertPanel from './SettingsAgentExpertPanel.vue'
 import ConfigJsonEditor from './ConfigJsonEditor.vue'
-import SettingsIntegrationsPanel from './SettingsIntegrationsPanel.vue'
 import SettingsEvolutionPanel from './SettingsEvolutionPanel.vue'
 import SettingsAdvancedPanel from './SettingsAdvancedPanel.vue'
 import SettingsNetworkPanel from './SettingsNetworkPanel.vue'
@@ -60,71 +51,11 @@ import SettingsTaskMonitorPanel from './SettingsTaskMonitorPanel.vue'
 import SettingsHooksPanel from './SettingsHooksPanel.vue'
 import SettingsCodingPanel from './SettingsCodingPanel.vue'
 import SettingsDiagnosticsPanel from './SettingsDiagnosticsPanel.vue'
+import SettingsModelsPanel from './SettingsModelsPanel.vue'
+import { bindModelCatalog, loadModelCatalog, switchModel, useModelCatalog } from '../model-catalog'
 import { useEscapeClose } from '../use-escape-close'
 
 type SettingsSection = 'general' | 'network' | 'models' | 'agent' | 'tool-permissions' | 'teams' | 'mcp' | 'skills' | 'experts' | 'rules-memory' | 'evolution' | 'diagnostics' | 'inference' | 'advanced' | 'monitor' | 'hooks' | 'coding'
-
-interface ProviderInfo {
-  id: string
-  name: string
-  kind: ProviderKind
-  baseUrl: string
-  modelListUrl?: string
-  modelsDirectory?: string
-  defaultModelsDirectory?: string
-  apiKeyConfigured: boolean
-  models: string[]
-  modelDetails?: ModelDetailConfig[]
-  enabled: boolean
-  priority: number
-  timeoutSeconds: number
-  proxy?: string
-  promptCaching: boolean
-  organization?: string | null
-  threads?: number | null
-  localPrefixReuse?: boolean
-  headers?: Record<string, string> | null
-  reasoningEffortMap?: Record<string, string> | null
-  active: boolean
-}
-
-interface ProviderFormValue {
-  id: string
-  name: string
-  kind: ProviderKind
-  baseUrl: string
-  modelListUrl: string
-  apiKey: string
-  clearApiKey: boolean
-  models: string
-  modelsDirectory: string
-  modelDetails?: ModelDetailConfig[]
-  organization: string
-  threads: number | null
-  localPrefixReuse: boolean
-  /** 一行一条 `Name: Value`；保存时解析成 headers 对象。 */
-  headersText: string
-  /** 一行一条 `level=wire`；保存时解析成 reasoningEffortMap 对象。 */
-  reasoningEffortMapText: string
-  enabled: boolean
-  priority: number
-  timeoutSeconds: number
-  proxy: string
-  promptCaching: boolean
-}
-
-interface ModelInfo {
-  ref: string
-  active: boolean
-  provider: string
-  providerEnabled: boolean
-  id: string
-  alias?: string
-  contextWindow: number
-  maxOutput: number
-  tags: string[]
-  capabilities: Record<string, boolean | string>
-}
 
 interface SkillInfo {
   name: string
@@ -204,41 +135,15 @@ function changeMemoryMode(value: string): void {
 const action = ref('')
 const error = ref('')
 const notice = ref('')
-const providers = ref<ProviderInfo[]>([])
-const models = ref<ModelInfo[]>([])
 const skills = ref<SkillInfo[]>([])
-const selectedModel = ref('')
-const providerEditorOpen = ref(false)
-const editingProviderId = ref<string | null>(null)
 
-const providerForm = reactive<ProviderFormValue>({
-  id: '', name: '', kind: 'openai', baseUrl: '',
-  apiKey: '', clearApiKey: false, models: '', modelsDirectory: '', modelDetails: [], enabled: true, priority: 0,
-  modelListUrl: '', timeoutSeconds: 120, proxy: '', promptCaching: true,
-  organization: '', threads: null, localPrefixReuse: true, headersText: '', reasoningEffortMapText: ''
-})
-
-const activeModel = computed(() => models.value.find((model) => model.active))
-const modelOptions = computed(() => models.value.map((model) => ({
-  value: model.ref,
-  label: model.ref,
-  description: `${model.contextWindow.toLocaleString()} 上下文 · ${model.provider}`,
-  disabled: !model.providerEnabled
-})))
-
-const visionModelOptions = computed(() => [
-  { value: '', label: '自动', description: '使用路由链中第一个支持视觉的模型处理图像回合' },
-  ...models.value
-    .filter((model) => model.capabilities?.vision === true)
-    .map((model) => ({
-      value: model.ref,
-      label: model.ref,
-      description: `${model.contextWindow.toLocaleString()} 上下文 · ${model.provider}`,
-      disabled: !model.providerEnabled
-    }))
-])
-
-const showModelCatalog = ref(false)
+// 模型目录与提供商操作由共享 store 承担：智能体页的根模型 / 视觉模型下拉读同一份列表。
+const {
+  selectedModel,
+  modelOptions,
+  visionModelOptions,
+  action: catalogAction
+} = useModelCatalog()
 
 /** 智能体设置：视觉子智能体模型、探索者委派与自动验证。visionModel 为空表示自动选择。 */
 const agentConfig = reactive({
@@ -247,26 +152,12 @@ const agentConfig = reactive({
   autoVerify: false
 })
 
-const CAPABILITY_LABELS: Record<string, string> = {
-  streaming: '流式',
-  tools: '工具调用',
-  thinking: '思考',
-  vision: '视觉',
-  reasoning: '推理',
-  mcp: 'MCP'
-}
-
-function capabilityChips(model: ModelInfo): string[] {
-  return Object.entries(CAPABILITY_LABELS)
-    .filter(([key]) => model.capabilities?.[key] === true)
-    .map(([, label]) => label)
-}
-
-function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`
-  if (value >= 1_000) return `${Math.round(value / 1_000)}K`
-  return String(value)
-}
+// 模型动作的提示统一走设置页现有的提示区；运行时模型变更需 App 重新拉取目录。
+bindModelCatalog({
+  notice: (message) => { notice.value = message },
+  error: (message) => { error.value = message },
+  runtimeChanged: () => emit('runtimeChanged')
+})
 
 const sections: Array<{ id: SettingsSection; label: string; icon: typeof Settings2 }> = [
   { id: 'general', label: '常规', icon: Settings2 },
@@ -384,7 +275,7 @@ async function loadCurrentSection(): Promise<void> {
   notice.value = ''
   try {
     if (section.value === 'general') await loadGeneral()
-    if (section.value === 'models') await loadModels()
+    if (section.value === 'models') await loadModelCatalog()
     if (section.value === 'agent') await loadAgent()
     if (section.value === 'skills') skills.value = await requestJson<SkillInfo[]>('skill.list')
     if (section.value === 'rules-memory') await loadRulesMemory()
@@ -463,16 +354,6 @@ async function setRulesMemory(payload: { rulesEnabled?: boolean; memoryMode?: 'a
   }
 }
 
-async function loadModels(): Promise<void> {
-  const [providerData, modelData] = await Promise.all([
-    requestJson<ProviderInfo[]>('provider.list'),
-    requestJson<ModelInfo[]>('model.catalog')
-  ])
-  providers.value = providerData
-  models.value = modelData
-  selectedModel.value = modelData.find((model) => model.active)?.ref ?? modelData[0]?.ref ?? ''
-}
-
 async function loadAgent(): Promise<void> {
   const [config] = await Promise.all([
     requestJson<{
@@ -481,7 +362,7 @@ async function loadAgent(): Promise<void> {
       visionModel: string
       autoVerify: boolean
     }>('agent.config.get'),
-    loadModels()
+    loadModelCatalog()
   ])
   networkEnabled.value = config.networkEnabled
   agentConfig.delegationEnabled = config.delegationEnabled
@@ -572,213 +453,6 @@ async function setVisionModel(): Promise<void> {
   } finally {
     endAction()
   }
-}
-
-function newProvider(): void {
-  error.value = ''
-  editingProviderId.value = null
-  Object.assign(providerForm, {
-    id: '', name: '', kind: 'openai', baseUrl: '', apiKey: '', clearApiKey: false,
-    models: '', modelsDirectory: '', modelDetails: [], enabled: true, priority: 0, modelListUrl: '', timeoutSeconds: 120, proxy: '', promptCaching: true,
-    organization: '', threads: null, localPrefixReuse: true, headersText: '', reasoningEffortMapText: ''
-  })
-  providerEditorOpen.value = true
-}
-
-function editProvider(provider: ProviderInfo): void {
-  error.value = ''
-  editingProviderId.value = provider.id
-  Object.assign(providerForm, {
-    id: provider.id,
-    name: provider.name === provider.id ? '' : provider.name,
-    kind: provider.kind,
-    baseUrl: provider.baseUrl,
-    modelListUrl: provider.modelListUrl ?? '',
-    apiKey: '', clearApiKey: false,
-    models: provider.models.join('\n'),
-    modelsDirectory: provider.modelsDirectory ?? '',
-    modelDetails: provider.modelDetails ? provider.modelDetails.map((m) => ({ ...m })) : [],
-    enabled: provider.enabled,
-    priority: provider.priority,
-    timeoutSeconds: provider.timeoutSeconds,
-    proxy: provider.proxy ?? '',
-    promptCaching: provider.promptCaching ?? true,
-    organization: provider.organization ?? '',
-    threads: provider.threads ?? null,
-    localPrefixReuse: provider.localPrefixReuse ?? true,
-    headersText: formatPairs(provider.headers),
-    reasoningEffortMapText: formatPairs(provider.reasoningEffortMap)
-  })
-  providerEditorOpen.value = true
-}
-
-/** `Name: Value` / `level=wire` 的一行式编辑 ↔ 对象。空文本返回 null（= 清空）。 */
-function parsePairs(text: string): Record<string, string> | null {
-  const map: Record<string, string> = {}
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-    if (!line || line.startsWith('#')) continue
-    const cut = line.search(/[:=]/)
-    if (cut <= 0) continue
-    const name = line.slice(0, cut).trim()
-    const value = line.slice(cut + 1).trim()
-    if (name) map[name] = value
-  }
-  return Object.keys(map).length > 0 ? map : null
-}
-
-function formatPairs(map?: Record<string, string> | null): string {
-  if (!map) return ''
-  return Object.entries(map).map(([name, value]) => `${name}: ${value}`).join('\n')
-}
-
-async function saveProvider(value: ProviderFormValue): Promise<void> {
-  beginAction('provider.save')
-  try {
-    const { apiKey, clearApiKey, headersText, reasoningEffortMapText, ...provider } = value
-    const parameters: Record<string, unknown> = {
-      ...provider,
-      models: value.models.split(/\r?\n|,/).map((model) => model.trim()).filter(Boolean),
-      modelDetails: value.modelDetails ?? [],
-      // 头表整表提交：密钥类值读侧被置空，提交空串表示保持已存值；全删即清空自定义头。
-      headers: parsePairs(headersText),
-      reasoningEffortMap: parsePairs(reasoningEffortMapText)
-    }
-    // 明文不再回传，表单留空即「保持已存密钥不变」；删除需要显式勾选。
-    if (clearApiKey) parameters.clearApiKey = true
-    else if (apiKey.trim()) parameters.apiKey = apiKey.trim()
-    await daemonRequest('provider.upsert', parameters)
-    providerEditorOpen.value = false
-    await loadModels()
-    emit('runtimeChanged')
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-async function fetchProviderModels(provider: ProviderInfo): Promise<void> {
-  beginAction(`provider.models.fetch:${provider.id}`)
-  try {
-    const ids = await requestJson<string[]>('provider.models.fetch', { id: provider.id })
-    notice.value = `${provider.id} 已获取 ${ids.length} 个模型`
-    await loadModels()
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-async function useProvider(provider: ProviderInfo): Promise<void> {
-  beginAction(`provider.use:${provider.id}`)
-  try {
-    await daemonRequest('provider.use', { id: provider.id })
-    await loadModels()
-    emit('runtimeChanged')
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-async function testProvider(provider: ProviderInfo): Promise<void> {
-  beginAction(`provider.test:${provider.id}`)
-  try {
-    const [result] = await requestJson<Array<{ online: boolean; latencyMs: number; detail: string }>>('provider.test', { id: provider.id })
-    const message = result
-      ? `${provider.id}: ${result.online ? '在线' : '离线'} · ${Math.round(result.latencyMs)} ms · ${result.detail}`
-      : '模型提供商测试没有返回结果'
-    if (result?.online) notice.value = message
-    else error.value = message
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-async function removeProvider(provider: ProviderInfo): Promise<void> {
-  if (!await confirmAction({
-    title: '删除模型提供商', message: `删除模型提供商 “${provider.id}”？`, confirmLabel: '删除', danger: true
-  })) return
-  beginAction('provider.remove')
-  try {
-    await daemonRequest('provider.remove', { id: provider.id })
-    await loadModels()
-    emit('runtimeChanged')
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-async function switchModel(): Promise<void> {
-  if (!selectedModel.value) return
-  beginAction('model.switch')
-  try {
-    await daemonRequest('model.switch', { model: selectedModel.value })
-    await loadModels()
-    emit('runtimeChanged')
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-// ---------------------------------------------------------------- local model load flow
-
-interface ModelTestState {
-  status: 'running' | 'ok' | 'fail'
-  detail: string
-  latencyMs?: number
-}
-
-/** Outcome of the load-verify flow for the currently selected model. */
-const modelTestState = ref<ModelTestState | null>(null)
-
-/**
- * Load-verify flow: a cheap model.status pre-flight (file exists? correct size?)
- * fails fast with a clear reason, then model.test performs a real generation.
- * Both steps run inside the daemon, so the dialog never blocks.
- */
-async function verifyModel(): Promise<void> {
-  if (!selectedModel.value || action.value) return
-  modelTestState.value = { status: 'running', detail: '正在校验模型文件…' }
-  beginAction('model.verify')
-  try {
-    const status = await requestJson<{
-      exists: boolean
-      path?: string
-      reason?: string
-      sizeBytes?: number
-      kind: string
-    }>('model.status', { model: selectedModel.value })
-    if (!status.exists) {
-      modelTestState.value = { status: 'fail', detail: status.reason ?? '模型文件不存在' }
-      return
-    }
-    const sizeHint = status.sizeBytes ? `（${formatBytes(status.sizeBytes)}）` : ''
-    modelTestState.value = { status: 'running', detail: `文件校验通过${sizeHint}，正在加载模型并试运行…` }
-    const result = await requestJson<{ success: boolean; detail: string; latencyMs: number }>(
-      'model.test', { model: selectedModel.value }, 300_000)
-    modelTestState.value = result.success
-      ? { status: 'ok', detail: `加载成功，试运行 ${Math.round(result.latencyMs)} ms · ${result.detail}`, latencyMs: result.latencyMs }
-      : { status: 'fail', detail: `加载失败：${result.detail}` }
-  } catch (reason) {
-    modelTestState.value = { status: 'fail', detail: reason instanceof Error ? reason.message : String(reason) }
-  } finally {
-    endAction()
-  }
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
-  return `${Math.round(bytes / 1024 ** 2)} MB`
 }
 
 async function toggleSkill(skill: SkillInfo): Promise<void> {
@@ -891,6 +565,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(noticeTimer)
   unsubscribeDaemonEvents?.()
   unsubscribeDaemonEvents = null
+  bindModelCatalog(null)
 })
 </script>
 
@@ -1014,163 +689,10 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'models'">
-          <div class="settings-section-heading">
-            <div>
-              <h3>模型与提供商</h3>
-              <p>{{ activeModel?.ref || '未选择模型' }}</p>
-            </div>
-            <button class="secondary-button" @click="newProvider">
-              <Plus :size="15" /> 模型提供商
-            </button>
-          </div>
-
-          <section class="settings-group compact-group">
-            <div class="settings-row">
-              <div><strong>视觉子智能体模型</strong><small>处理图像回合（聊天附件、屏幕截图）的模型；仅列出支持视觉能力的模型，自动 = 使用路由链中第一个支持视觉的模型</small></div>
-              <div class="row-actions model-actions">
-                <SelectMenu v-model="agentConfig.visionModel" class="settings-select model-select"
-                  :options="visionModelOptions" label="视觉子智能体模型" :menu-min-width="330" />
-                <button class="secondary-button primary-action" :disabled="action === 'agent.config.set:vision'"
-                  @click="setVisionModel">保存</button>
-              </div>
-            </div>
-            <div class="settings-row">
-              <div><strong>活动模型</strong><small>{{ activeModel ? `${activeModel.contextWindow.toLocaleString()} 上下文` :
-                '无可用模型' }}</small></div>
-              <div class="row-actions model-actions">
-                <SelectMenu v-model="selectedModel" class="settings-select model-select" :options="modelOptions"
-                  label="活动模型" :menu-min-width="330" />
-                <button class="secondary-button" :disabled="!selectedModel || action === 'model.verify'"
-                  @click="verifyModel">
-                  <LoaderCircle v-if="action === 'model.verify'" class="spin" :size="13" />
-                  <template v-else>加载验证</template>
-                </button>
-                <button class="secondary-button primary-action" :disabled="!selectedModel"
-                  @click="switchModel">使用</button>
-              </div>
-            </div>
-            <div v-if="modelTestState" class="model-verify-state" :class="modelTestState.status" role="status">
-              <LoaderCircle v-if="modelTestState.status === 'running'" class="spin" :size="14" />
-              <Check v-else-if="modelTestState.status === 'ok'" :size="14" />
-              <X v-else :size="14" />
-              <span class="model-verify-detail">{{ modelTestState.detail }}</span>
-              <button v-if="modelTestState.status === 'fail'" class="secondary-button compact-button"
-                @click="verifyModel">
-                <RefreshCw :size="13" /> 重试
-              </button>
-              <button class="icon-button compact model-verify-dismiss" title="收起"
-                @click="modelTestState = null">
-                <X :size="13" />
-              </button>
-            </div>
-          </section>
-
-          <section v-if="activeModel" class="settings-group" aria-label="模型参数">
-            <div class="model-params-header">
-              <strong>模型参数</strong>
-              <button class="secondary-button compact-button" @click="showModelCatalog = !showModelCatalog">
-                {{ showModelCatalog ? '收起全部模型' : `全部模型（${models.length}）` }}
-              </button>
-            </div>
-            <div class="model-params-grid">
-              <div class="model-param">
-                <small>上下文窗口</small>
-                <strong :title="`${activeModel.contextWindow.toLocaleString()} Tokens`">{{ formatTokens(activeModel.contextWindow) }}</strong>
-              </div>
-              <div class="model-param">
-                <small>最大输出</small>
-                <strong :title="`${activeModel.maxOutput.toLocaleString()} Tokens`">{{ formatTokens(activeModel.maxOutput) }}</strong>
-              </div>
-              <div class="model-param">
-                <small>别名</small>
-                <strong>{{ activeModel.alias || '—' }}</strong>
-              </div>
-              <div class="model-param">
-                <small>提供商</small>
-                <strong>{{ activeModel.provider }}</strong>
-              </div>
-            </div>
-            <div v-if="capabilityChips(activeModel).length || activeModel.tags.length" class="model-capabilities">
-              <span v-for="cap in capabilityChips(activeModel)" :key="cap" class="inline-badge cap-badge">{{ cap }}</span>
-              <span v-for="tag in activeModel.tags" :key="tag" class="inline-badge tag-badge">{{ tag }}</span>
-            </div>
-            <div v-if="showModelCatalog" class="model-catalog" role="list">
-              <div v-for="model in models" :key="model.ref" class="model-catalog-row"
-                :class="{ active: model.active, disabled: !model.providerEnabled }" role="listitem">
-                <div class="model-catalog-main">
-                  <strong :title="model.ref">{{ model.ref }}</strong>
-                  <small>{{ model.provider }}<template v-if="model.alias"> · {{ model.alias }}</template></small>
-                </div>
-                <div class="model-catalog-params">
-                  <span class="model-param-chip" title="上下文窗口">{{ formatTokens(model.contextWindow) }} 上下文</span>
-                  <span class="model-param-chip" title="最大输出">{{ formatTokens(model.maxOutput) }} 输出</span>
-                  <span v-for="cap in capabilityChips(model)" :key="cap" class="inline-badge cap-badge">{{ cap }}</span>
-                  <span v-for="tag in model.tags" :key="tag" class="inline-badge tag-badge">{{ tag }}</span>
-                  <span v-if="model.active" class="inline-badge active-provider-badge">活动</span>
-                  <span v-if="!model.providerEnabled" class="inline-badge disabled-provider-badge">提供商已禁用</span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section class="provider-switch-list" aria-label="提供商列表">
-            <div v-if="providers.length === 0" class="empty-settings">{{ emptyCopy('尚未配置提供商') }}</div>
-            <div v-for="provider in providers" :key="provider.id" class="provider-switch-card"
-              :class="{ active: provider.active, disabled: !provider.enabled }"
-              @click="!provider.active && useProvider(provider)">
-              <div class="provider-card-left">
-                <GripVertical class="provider-drag-handle" :size="15" />
-                <div class="provider-card-content">
-                  <div class="provider-card-header">
-                    <strong class="provider-card-title">{{ provider.name }}</strong>
-                    <span v-if="provider.active" class="inline-badge active-provider-badge">活动</span>
-                    <span v-if="!provider.enabled" class="inline-badge disabled-provider-badge">已禁用</span>
-                  </div>
-                  <div class="provider-card-sub">
-                    <span class="provider-url"
-                      :title="provider.kind === 'local' ? provider.defaultModelsDirectory : provider.baseUrl">
-                      {{ provider.kind === 'local' ? (provider.modelsDirectory || provider.defaultModelsDirectory || '默认模型目录') : provider.baseUrl }}
-                    </span>
-                    <span class="provider-bullet">·</span>
-                    <span class="provider-meta-tag">{{ provider.models.length }} 个模型</span>
-                    <span class="provider-bullet">·</span>
-                    <span class="provider-meta-tag">{{ providerKindLabel(provider.kind) }}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="provider-card-actions" @click.stop>
-                <span v-if="provider.kind !== 'local'" class="key-indicator"
-                  :title="provider.apiKeyConfigured ? '已配置 API Key' : '未配置 API Key'">
-                  <KeyRound :size="15" :class="provider.apiKeyConfigured ? 'key-set' : 'key-missing'" />
-                </span>
-                <button class="secondary-button compact-button" :disabled="action === `provider.test:${provider.id}`"
-                  @click="testProvider(provider)">
-                  <LoaderCircle v-if="action === `provider.test:${provider.id}`" class="spin" :size="13" />
-                  <template v-else>测试</template>
-                </button>
-                <button class="secondary-button compact-button"
-                  :disabled="action === `provider.models.fetch:${provider.id}`" @click="fetchProviderModels(provider)">
-                  <RefreshCw :size="13" :class="{ spin: action === `provider.models.fetch:${provider.id}` }" />
-                  {{ provider.kind === 'local' ? '扫描注册' : '获取模型' }}
-                </button>
-                <button v-if="!provider.active" class="secondary-button compact-button primary-action"
-                  @click="useProvider(provider)">使用</button>
-                <button class="icon-button compact" title="编辑提供商与模型" @click="editProvider(provider)">
-                  <Settings2 :size="15" />
-                </button>
-                <button class="icon-button compact danger-icon" title="删除提供商" @click="removeProvider(provider)">
-                  <Trash2 :size="15" />
-                </button>
-              </div>
-            </div>
-          </section>
-          <!-- 11. 凡是「模型相关」的都归到这一页：路由容灾、图像生成、文档渲染、嵌入模型。 -->
-          <SettingsRoutingPanel :connected="daemonConnected" />
-
-          <SettingsIntegrationsPanel :connected="daemonConnected" />
+          <SettingsModelsPanel :connected="daemonConnected" :vision-model="agentConfig.visionModel"
+            :vision-options="visionModelOptions" @update:vision-model="agentConfig.visionModel = $event"
+            @save-vision="setVisionModel" />
         </template>
-
         <template v-else-if="section === 'mcp'">
           <!-- 扩展中心：连接器卡片商店为默认视图，MCP 高级配置收进二级视图；
                普通设置页维持原 MCP 面板直入。 -->
@@ -1352,7 +874,7 @@ onBeforeUnmount(() => {
               <div class="row-actions model-actions">
                 <SelectMenu v-model="selectedModel" class="settings-select model-select" :options="modelOptions"
                   label="根模型" :menu-min-width="330" />
-                <button class="secondary-button primary-action" :disabled="!selectedModel || action === 'model.switch'"
+                <button class="secondary-button primary-action" :disabled="!selectedModel || catalogAction === 'model.switch'"
                   @click="switchModel">使用</button>
               </div>
             </div>
@@ -1445,9 +967,4 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
   </Teleport>
-  <ProviderEditorDialog :open="providerEditorOpen" :editing-id="editingProviderId" :value="providerForm"
-    :key-configured="providers.find((p) => p.id === editingProviderId)?.apiKeyConfigured ?? false"
-    :saving="action === 'provider.save'" :error="providerEditorOpen ? error : ''"
-    :default-models-directory="providers.find((provider) => provider.kind === 'local')?.defaultModelsDirectory"
-    @close="providerEditorOpen = false" @save="saveProvider" />
 </template>

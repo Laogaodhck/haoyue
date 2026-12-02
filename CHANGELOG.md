@@ -2,6 +2,13 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [Unreleased]
+
+### 重构
+
+- **模型目录下沉为共享 store**：新增 `model-catalog.ts`，集中 providers / models / 活动模型 / 目录选项与 provider 增删改、连通性探测、模型切换、加载验证；「模型与提供商」页迁移到 `SettingsModelsPanel.vue`，`SettingsDialog` 只保留绑定与 `runtimeChanged` 转发。根模型与视觉模型下拉继续读同一份目录，不再各拉一次。`SettingsDialog` 1819 → 970 行。
+- **提供商操作纳入回归**：`settings-dialog.test.ts` 增加「活动提供商切换」「删除前确认」两条，桌面用例 438 → 440。
+
 ## [1.3.37] - 2026-12-02
 
 ### 完善

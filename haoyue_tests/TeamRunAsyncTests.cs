@@ -7,6 +7,7 @@ using Haoyue.Runtime.Workspaces;
 namespace Haoyue.Tests;
 
 /// <summary>团体运行异步化、取消收敛与启动对账。</summary>
+[Collection(TeamRunCollection.Name)]
 public sealed class TeamRunAsyncTests : IDisposable
 {
     private readonly string _root = Path.Combine(

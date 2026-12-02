@@ -5,6 +5,7 @@ using Haoyue.Runtime.Workspaces;
 
 namespace Haoyue.Tests;
 
+[Collection(TeamRunCollection.Name)]
 public sealed class TeamRunnerTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "haoyue-team-run-" + Guid.NewGuid().ToString("N")[..8]);

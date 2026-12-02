@@ -2,6 +2,12 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [Unreleased]
+
+### 修复
+
+- **团体运行测试串行化**：`TeamRunIndex` 是进程级单文件，`ReconcileOnStartup` 会遍历整份索引再清空；`TeamRunAsyncTests` 与 `TeamRunnerTests` 并行执行时，一方的 `TeamRunner` 写入 running 条目会让另一方的对账计数多出 1（CI 出现过 expected 1 / actual 2），清空索引还会抹掉对方数据。两个类改用 `[Collection(TeamRunCollection.Name)]` 的禁并行集合，串行执行。
+
 ## [1.3.39] - 2026-12-03
 
 ### 重构

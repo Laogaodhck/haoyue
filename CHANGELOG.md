@@ -2,6 +2,13 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [Unreleased]
+
+### 重构
+
+- **MCP 面板拆分**：详情编辑（表单状态、凭据行、连接串识别与自动命名、保存/移除）下沉到 `use-mcp-editor.ts`，预设图标与 GitHub 品牌标移到 `mcp-preset-icons.ts`（图标统一 `markRaw`，消除 `<component :is>` 的响应式代理告警），653 行 scoped 样式迁到 `components/mcp-panel.css`（`<style scoped src>`）。`McpPanel.vue` 1432 → 487 行，模板里的 `(detail as McpServerSummary)` 强转改为 `editingServer` 计算属性。
+- **MCP 面板纳入组件回归**：新增 `mcp-panel.test.ts` 五条——列表状态行与计数、启停走 `mcp.upsert` 切换载荷、打开服务器后名称锁定并保存、确认后 `mcp.remove`、自定义服务器按命令自动推断名称；桌面用例 442 → 447（48 → 49 个文件）。
+
 ## [1.3.38] - 2026-12-02
 
 ### 重构

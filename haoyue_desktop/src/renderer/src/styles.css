@@ -1,3 +1,22 @@
+/* ============================================================================
+ * 样式总表 · 分层索引
+ * 单文件 8.5k 行，按下面的层次从上到下排列；每层开头有 `===== 层 N` 标记，
+ * 拆分时以标记为准，不要依赖行号（行号随编辑漂移）。
+ *
+ *   层 1  设计令牌：亮/暗色、材质、动效                      → `:root`
+ *   层 2  基础元素：按钮 / 表单控件 / 焦点环                  → `button, textarea, input, select`
+ *   层 3  应用骨架：外壳、标题栏、侧栏、状态栏                 → `.app-shell`
+ *   层 4  对话区：消息气泡、工具卡、Diff、代码块               → `.message`
+ *   层 5  输入区：输入卡、附件、@ 引用、slash、语音、回合提示    → `.composer-region`
+ *   层 6  设置与功能面板：设置、MCP、技能、进化、推理、任务监控  → `.settings-dialog`
+ *   层 7  右侧工作区：页签、Diff、浏览、后台任务                → `.work-dock`
+ *   层 8  适配层：窄窗、平台细节、零散补偿                     → 文件末尾
+ *
+ * 新增规则请放进对应层；跨层覆盖（暗色 / 窄窗）统一收在层 8，
+ * 避免同一个属性散落在多个层里，拆分时无从判断归属。
+ * ========================================================================== */
+
+/* ===== 层 1 · 设计令牌：亮/暗色、材质、动效 ===== */
 :root {
   color-scheme: light;
   font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -114,6 +133,7 @@ body {
   backdrop-filter: blur(34px) saturate(110%);
 }
 
+/* ===== 层 2 · 基础元素：按钮 / 表单控件 / 焦点环 ===== */
 button,
 textarea,
 input,
@@ -148,6 +168,7 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* ===== 层 3 · 应用骨架：外壳、标题栏、侧栏、状态栏 ===== */
 .app-shell {
   display: grid;
   grid-template-rows: 42px minmax(0, 1fr);
@@ -1452,6 +1473,7 @@ select:focus-visible {
   opacity: 0.6;
 }
 
+/* ===== 层 4 · 对话区：消息气泡、工具卡、Diff、代码块 ===== */
 .message {
   display: flex;
   width: 100%;
@@ -2244,6 +2266,7 @@ select:focus-visible {
   background: #38211f;
 }
 
+/* ===== 层 5 · 输入区：输入卡、附件、@ 引用、slash、语音、回合提示 ===== */
 /* 输入区固定底栏：.workspace-main 是三行网格 [标题 54px | 消息区 minmax(0,1fr) | 输入区 auto]，
    .conversation-scroll 在第二行独立滚动，本块独占第三行，消息多少都不会把它推离底部。
    空会话同样贴底（欢迎区仍在消息区里），不要把它移进滚动容器或改成绝对居中。 */
@@ -4142,6 +4165,7 @@ select:focus-visible {
   gap: 8px;
 }
 
+/* ===== 层 6 · 设置与功能面板：设置、MCP、技能、进化、推理、任务监控 ===== */
 .settings-dialog {
   width: min(980px, 100%);
   height: min(760px, calc(100vh - 44px));
@@ -8264,6 +8288,7 @@ select:focus-visible {
   background: var(--accent-soft, color-mix(in srgb, var(--accent) 12%, transparent));
 }
 
+/* ===== 层 7 · 右侧工作区：页签、Diff、浏览、后台任务 ===== */
 /* ============================================================
    统一工作区面板（WorkDock）：Git 更改 / 提交记录 / 工具活动 以
    页签切换，互不叠开；两个内容组件以 embedded 模式宿主，只渲染
@@ -8492,6 +8517,7 @@ select:focus-visible {
   background: var(--accent-soft, color-mix(in srgb, var(--accent) 12%, transparent));
 }
 
+/* ===== 层 8 · 适配层：窄窗、平台细节、零散补偿 ===== */
 /* --- 窄窗口：工作区面板浮层化，不再挤压对话区 --- */
 @media (max-width: 900px) {
   .work-dock {

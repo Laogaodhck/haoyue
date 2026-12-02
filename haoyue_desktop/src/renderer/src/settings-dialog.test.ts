@@ -2,6 +2,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsDialog from './components/SettingsDialog.vue'
+import { daemonRequest } from './daemon-rpc'
+
+vi.mock('./confirmation', () => ({
+  // 删除提供商走原生确认框；测试里直接放行，验证后续 RPC。
+  confirmAction: vi.fn(async () => true)
+}))
 
 vi.mock('./daemon-rpc', () => ({
   // 常规页内嵌 ToolPolicyPanel，必须给一份完整的策略视图，否则渲染会在 undefined 上取属性。
@@ -13,7 +19,29 @@ vi.mock('./daemon-rpc', () => ({
         inputTokens: 1000, totalInputTokens: 1000, cachedInputTokens: 500,
         outputTokens: 200, avgLatencyMs: 100, successRate: 0.75
       }],
-      'usage.timeline': []
+      'usage.timeline': [],
+      'provider.list': [
+        {
+          id: 'local-llama', name: '本地推理', kind: 'local', baseUrl: '', apiKeyConfigured: false,
+          models: ['qwen'], enabled: true, priority: 0, timeoutSeconds: 120, promptCaching: true,
+          active: true, defaultModelsDirectory: 'D:/models'
+        },
+        {
+          id: 'remote', name: '远端', kind: 'openai', baseUrl: 'https://api.example.com/v1',
+          apiKeyConfigured: true, models: ['gpt'], enabled: true, priority: 1,
+          timeoutSeconds: 60, promptCaching: true, active: false
+        }
+      ],
+      'model.catalog': [
+        {
+          ref: 'qwen', active: true, provider: 'local-llama', providerEnabled: true, id: 'qwen',
+          contextWindow: 32768, maxOutput: 4096, tags: [], capabilities: { vision: true }
+        },
+        {
+          ref: 'gpt', active: false, provider: 'remote', providerEnabled: true, id: 'gpt',
+          contextWindow: 128000, maxOutput: 8192, tags: [], capabilities: { vision: true }
+        }
+      ]
     }
     return {
       data: JSON.stringify(data[method] ?? {
@@ -33,10 +61,11 @@ vi.mock('./daemon-rpc', () => ({
 }))
 
 beforeEach(() => {
+  vi.mocked(daemonRequest).mockClear()
   // 设置页 onMounted 会订阅 daemon 事件；离线模式不再发任何请求。
   ;(window as unknown as { haoyue: unknown }).haoyue = {
     daemon: { onEvent: () => () => {}, onState: () => () => {} },
-    getAppInfo: async () => ({ version: '1.3.36', platform: 'win32', logDir: 'C:\\logs', daemonLogFile: '' }),
+    getAppInfo: async () => ({ version: '1.3.37', platform: 'win32', logDir: 'C:\\logs', daemonLogFile: '' }),
     readDaemonLogTail: async () => ({ text: '', totalBytes: 0, skippedBytes: 0 }),
     showItemInFolder: () => {},
     saveTextFile: async () => null
@@ -53,8 +82,13 @@ function mountDialog(overrides: Record<string, unknown> = {}) {
       ...overrides
     },
     global: {
-      // 连接器商店会按真实 payload 渲染，离线空响应下报错；导航测试只关心外壳。
-      stubs: { ConnectorsPanel: true, McpPanel: true }
+      // 连接器商店 / 路由面板会按真实 payload 渲染，这里只验证模型页骨架与事件。
+      stubs: {
+        ConnectorsPanel: true,
+        McpPanel: true,
+        SettingsRoutingPanel: true,
+        SettingsIntegrationsPanel: true
+      }
     }
   })
 }
@@ -108,6 +142,37 @@ describe('settings dialog', () => {
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('renders the provider catalog and switches the active provider', async () => {
+    const wrapper = mountDialog({ daemonConnected: true })
+    await navItems(wrapper).find((node) => node.text().includes('模型与提供商'))!.trigger('click')
+    await flushPromises()
+
+    const cards = wrapper.findAll('.provider-switch-card')
+    expect(cards).toHaveLength(2)
+    // 活动模型说明用原始上下文，参数卡按 K 取整。
+    expect(wrapper.text()).toContain('32,768 上下文')
+    expect(wrapper.text()).toContain('33K')
+    expect(cards[0]!.classes()).toContain('active')
+
+    // 点未激活的提供商卡片 = 切换活动提供商。
+    await cards[1]!.trigger('click')
+    await flushPromises()
+    expect(daemonRequest).toHaveBeenCalledWith('provider.use', { id: 'remote' })
+  })
+
+  it('deletes a provider only after the confirmation passes', async () => {
+    const wrapper = mountDialog({ daemonConnected: true })
+    await navItems(wrapper).find((node) => node.text().includes('模型与提供商'))!.trigger('click')
+    await flushPromises()
+
+    const remove = wrapper.findAll('[title="删除提供商"]')
+    expect(remove).toHaveLength(2)
+    await remove[1]!.trigger('click')
+    await flushPromises()
+
+    expect(daemonRequest).toHaveBeenCalledWith('provider.remove', { id: 'remote' })
   })
 
   it('loads the diagnostics panel on demand and aggregates usage', async () => {

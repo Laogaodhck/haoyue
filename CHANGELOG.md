@@ -8,6 +8,8 @@
 
 - **MCP 面板拆分**：详情编辑（表单状态、凭据行、连接串识别与自动命名、保存/移除）下沉到 `use-mcp-editor.ts`，预设图标与 GitHub 品牌标移到 `mcp-preset-icons.ts`（图标统一 `markRaw`，消除 `<component :is>` 的响应式代理告警），653 行 scoped 样式迁到 `components/mcp-panel.css`（`<style scoped src>`）。`McpPanel.vue` 1432 → 487 行，模板里的 `(detail as McpServerSummary)` 强转改为 `editingServer` 计算属性。
 - **MCP 面板纳入组件回归**：新增 `mcp-panel.test.ts` 五条——列表状态行与计数、启停走 `mcp.upsert` 切换载荷、打开服务器后名称锁定并保存、确认后 `mcp.remove`、自定义服务器按命令自动推断名称；桌面用例 442 → 447（48 → 49 个文件）。
+- **知识中心拆分**：数据形状与共享选项集中到 `knowledge-types.ts`；来源区（文本收录 / 网页抓取 / 文件导入、预览窗口化读取、刷新与删除）迁到 `use-knowledge-sources.ts`，笔记本侧栏迁到 `use-knowledge-notebooks.ts`，语义索引的批循环与取消标记迁到 `use-knowledge-semantic.ts`，同义词表迁到 `use-knowledge-synonyms.ts`。各区块经一个 `KnowledgeLinks` 通道共享范围参数、RPC 与消息，页面只保留条目搜索/排序/增删改、导出与 Esc 分层。`KnowledgeBaseDialog.vue` 1256 → 818 行。
+- **知识中心纳入组件回归**：新增 `knowledge-base.test.ts` 六条——笔记本/条目/语义状态加载、内联表单保存条目、输入后 350ms 防抖检索并高亮命中、选中笔记本限定条目与来源、标签精确筛选、Esc 先收表单再关页；桌面用例 447 → 453（49 → 50 个文件）。
 
 ## [1.3.38] - 2026-12-02
 

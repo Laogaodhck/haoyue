@@ -1,10 +1,47 @@
 <script setup lang="ts">
-import { daemonRequest } from '../daemon-rpc'
-import { ArrowLeft, BookMarked, BookOpen, ChevronDown, ChevronRight, Download, FileText, FileUp, FolderOpen, Link2, LoaderCircle, Pencil, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, X } from '@lucide/vue'
+import {
+  ArrowLeft,
+  BookMarked,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileText,
+  FileUp,
+  FolderOpen,
+  Link2,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Trash2,
+  X
+} from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import type { Component } from 'vue'
 import { confirmAction } from '../confirmation'
+import { daemonRequest } from '../daemon-rpc'
+import {
+  CONTENT_LIMIT,
+  SCOPE_OPTIONS,
+  SORT_OPTIONS,
+  errorText,
+  type ExportPayload,
+  type KnowledgeEntry,
+  type KnowledgeLinks,
+  type KnowledgePayload,
+  type TagCount,
+  type TagsPayload
+} from '../knowledge-types'
+import { useKnowledgeNotebooks } from '../use-knowledge-notebooks'
+import { useKnowledgeSemantic } from '../use-knowledge-semantic'
+import { useKnowledgeSources } from '../use-knowledge-sources'
+import { useKnowledgeSynonyms } from '../use-knowledge-synonyms'
 import SelectMenu from './SelectMenu.vue'
+
+/// 知识中心页面：笔记本侧栏（组合式）、来源区（组合式）、语义索引（组合式）之外，
+/// 这里保留条目本身的搜索、排序、增删改，以及同义词表与导出这两个工具栏动作。
 
 const props = defineProps<{
   open: boolean
@@ -14,162 +51,12 @@ const emit = defineEmits<{
   close: []
 }>()
 
-/** 知识条目（含笔记本/来源归属），由 daemon 的 knowledge.* 接口返回。 */
-interface KnowledgeEntry {
-  id: number
-  title: string
-  content: string
-  tags?: string | null
-  createdAt: string
-  updatedAt: string
-  notebookId?: number
-  notebookName?: string | null
-  sourceId?: number | null
-  sourceTitle?: string | null
-  sourceKind?: string | null
-  sourceLocator?: string | null
-  chunkOrdinal?: number | null
-}
-
-interface KnowledgePayload {
-  workspace: string
-  isGlobal: boolean
-  count: number
-  entries: KnowledgeEntry[]
-  /** 仅 knowledge.retrieve 返回：本轮排序是否真的用上了语义通道。 */
-  semantic?: SemanticState
-}
-
-interface KnowledgeNotebook {
-  id: number
-  name: string
-  description?: string | null
-  isDefault: boolean
-  entryCount: number
-  sourceCount: number
-  createdAt: string
-  updatedAt: string
-}
-
-interface NotebooksPayload {
-  workspace: string
-  isGlobal: boolean
-  count: number
-  notebooks: KnowledgeNotebook[]
-}
-
-type SourceKind = 'text' | 'url' | 'file'
-
-interface KnowledgeSource {
-  id: number
-  notebookId: number
-  kind: SourceKind
-  title: string
-  locator?: string | null
-  chunkCount: number
-  charCount: number
-  createdAt: string
-  updatedAt: string
-  content?: string
-}
-
-interface SourcesPayload {
-  workspace: string
-  isGlobal: boolean
-  notebookId: number
-  count: number
-  sources: KnowledgeSource[]
-}
-
-interface SourceReadPayload {
-  workspace: string
-  isGlobal: boolean
-  source: KnowledgeSource
-}
-
-interface SourceActionPayload {
-  workspace: string
-  isGlobal: boolean
-  notebookId: number
-  source?: KnowledgeSource
-  entries: number
-}
-
-interface ImportPayload extends KnowledgePayload {
-  importedFiles: number
-  importedEntries: number
-}
-
-interface TagCount {
-  tag: string
-  count: number
-}
-
-interface TagsPayload {
-  workspace: string
-  isGlobal: boolean
-  total: number
-  tags: TagCount[]
-}
-
-interface ExportPayload {
-  workspace: string
-  isGlobal: boolean
-  count: number
-  markdown: string
-}
-
-interface SynonymsPayload {
-  path: string
-  exists: boolean
-  content: string
-}
-
-/**
- * 语义索引状态。`knowledge.semantic.status` 与检索响应里的 `semantic` 节点共用这套字段，
- * 后者额外带 embeddedNow/degraded/error（本次检索的实际降级原因）。
- */
-interface SemanticState {
-  enabled: boolean
-  model?: string | null
-  total: number
-  embedded: number
-  pending: number
-  embeddedNow?: number
-  degraded?: boolean
-  reason?: string | null
-  error?: string | null
-}
-
-interface SemanticBuildPayload {
-  embedded: number
-  failed: number
-  total: number
-  pending: number
-  model?: string | null
-  error?: string | null
-}
-
-const SCOPE_OPTIONS = [
-  { value: 'workspace', label: '当前工作区', description: '仅此工作区可用' },
-  { value: 'global', label: '全局', description: '跨工作区共享' }
-]
-
-const SORT_OPTIONS = [
-  { value: 'updated', label: '按更新时间' },
-  { value: 'created', label: '按创建时间' },
-  { value: 'title', label: '按标题' }
-]
-
-const CONTENT_LIMIT = 8000
-/** 来源预览最多取回的字符数；完整正文靠后续窗口化读取按需扩量。 */
-const SOURCE_PREVIEW_CHARS = 4000
+// ---------------------------------------------------------------- entry state
 
 const entries = ref<KnowledgeEntry[]>([])
 const workspaceLabel = ref('')
 const loading = ref(false)
 const saving = ref(false)
-const importing = ref(false)
 const error = ref('')
 const notice = ref('')
 const scope = ref<'workspace' | 'global'>('workspace')
@@ -187,40 +74,12 @@ const tagCounts = ref<TagCount[]>([])
 const activeTag = ref('')
 const exporting = ref(false)
 
-// 语义索引面板：状态来自 knowledge.semantic.status，建索引按批循环调用 knowledge.semantic.build。
-const semantic = ref<SemanticState | null>(null)
-const indexing = ref(false)
-const indexProgress = ref('')
-
 // 同义词表编辑器：读取/保存 ~/.haoyue/knowledge/synonyms.txt，保存后检索立即生效。
-const showSynonyms = ref(false)
-const synonymsPath = ref('')
-const synonymsContent = ref('')
-const synonymsBaseline = ref('')
-const savingSynonyms = ref(false)
 const searchInput = ref<HTMLInputElement | null>(null)
-
-// 知识中心三区：笔记本侧栏 → 来源 → 条目。
-const notebooks = ref<KnowledgeNotebook[]>([])
-const activeNotebookId = ref<number | null>(null)
-const sources = ref<KnowledgeSource[]>([])
-const expandedSourceIds = ref(new Set<number>())
-const sourcePreviews = ref(new Map<number, string>())
-const previewLoading = ref(new Set<number>())
-const showNotebookForm = ref(false)
-const notebookEditingId = ref<number | null>(null)
-const savingNotebook = ref(false)
-const notebookForm = reactive({ name: '', description: '' })
-const sourceMode = ref<'' | 'text' | 'url'>('')
-const addingSource = ref(false)
-const sourceForm = reactive({ title: '', content: '', url: '', tags: '' })
 
 const hasQuery = computed(() => query.value.trim().length > 0)
 const contentLength = computed(() => form.content.length)
 const formInvalid = computed(() => !form.title.trim() || !form.content.trim() || contentLength.value > CONTENT_LIMIT)
-const totalEntries = computed(() => notebooks.value.reduce((sum, notebook) => sum + notebook.entryCount, 0))
-const activeNotebook = computed(() =>
-  activeNotebookId.value === null ? null : notebooks.value.find((notebook) => notebook.id === activeNotebookId.value) ?? null)
 
 /** 搜索词列表（空格分词），用于结果高亮与本地兜底过滤。 */
 const searchTerms = computed(() => query.value.trim().toLowerCase().split(/\s+/).filter(Boolean))
@@ -236,6 +95,8 @@ const sortedEntries = computed(() => {
   }
   return list
 })
+
+// ---------------------------------------------------------------- transport
 
 async function requestJson<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   const response = await daemonRequest(method, params)
@@ -254,12 +115,102 @@ function scopeParams(): Record<string, unknown> {
   return scope.value === 'global' ? { global: true } : {}
 }
 
+// ---------------------------------------------------------------- shared links
+
+/** 各区块共用的通道；加载函数在组合式创建之后回填（下方 Object.assign）。 */
+const links: KnowledgeLinks = {
+  scopeParams,
+  requestJson,
+  requestJsonWithTimeout,
+  fail: (reason) => { error.value = reason === '' ? '' : errorText(reason) },
+  say: (message) => { notice.value = message },
+  loadEntries: async () => {},
+  loadTags: async () => {},
+  loadNotebooks: async () => {},
+  loadSources: async () => {},
+  loadSemantic: async () => {},
+  reloadAfterWrite: async () => {}
+}
+
+const {
+  notebooks,
+  activeNotebookId,
+  activeNotebook,
+  totalEntries,
+  showForm: showNotebookForm,
+  saving: savingNotebook,
+  form: notebookForm,
+  loadNotebooks,
+  startCreate: startCreateNotebook,
+  startRename: startRenameNotebook,
+  cancelForm: cancelNotebookForm,
+  saveForm: saveNotebookForm,
+  remove: removeNotebook,
+  setActive: setActiveNotebook,
+  reset: resetNotebooks
+} = useKnowledgeNotebooks(links, { onActiveRemoved: reloadAfterNotebookRemoved })
+
+const {
+  sources,
+  expandedSourceIds,
+  sourcePreviews,
+  previewLoading,
+  sourceMode,
+  addingSource,
+  importing,
+  sourceForm,
+  sourceIcon,
+  sourceKindLabel,
+  loadSources,
+  toggleSourceMode,
+  toggleSource,
+  addTextSource,
+  addUrlSource,
+  importFiles,
+  refreshSource,
+  removeSource,
+  collapseAll: collapseSources,
+  reset: resetSources
+} = useKnowledgeSources(links, activeNotebookId)
+
+const {
+  semantic,
+  indexing,
+  indexProgress,
+  semanticEnabled,
+  semanticLabel,
+  semanticDetail,
+  semanticBuildBlocked,
+  semanticBuildTitle,
+  loadSemantic,
+  buildIndex,
+  cancelBuild,
+  reset: resetSemantic
+} = useKnowledgeSemantic(links)
+
+const {
+  show: showSynonyms,
+  path: synonymsPath,
+  content: synonymsContent,
+  saving: savingSynonyms,
+  dirty: synonymsDirty,
+  toggle: toggleSynonyms,
+  close: closeSynonyms,
+  save: saveSynonyms,
+  openFolder: openSynonymsFolder,
+  reset: resetSynonyms
+} = useKnowledgeSynonyms(links)
+
+Object.assign(links, { loadEntries, loadTags, loadNotebooks, loadSources, loadSemantic, reloadAfterWrite })
+
 /** 当前检索/列取的笔记本限定参数：选中笔记本时只看它。 */
 function notebookParams(): Record<string, unknown> {
   return activeNotebookId.value !== null
     ? { notebookId: activeNotebookId.value, notebookIds: [activeNotebookId.value] }
     : {}
 }
+
+// ---------------------------------------------------------------- loading
 
 async function loadEntries(): Promise<void> {
   loading.value = true
@@ -276,123 +227,9 @@ async function loadEntries(): Promise<void> {
     // 检索响应自带的 semantic 节点比状态快照更准（含本次是否降级），有就覆盖。
     if (payload.semantic) semantic.value = payload.semantic
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    links.fail(reason)
   } finally {
     loading.value = false
-  }
-}
-
-/** 语义索引状态是辅助视图：读取失败静默降级为 null，不打断主列表（与 loadTags 一致）。 */
-async function loadSemantic(): Promise<void> {
-  try {
-    semantic.value = await requestJson<SemanticState>('knowledge.semantic.status', scopeParams())
-  } catch {
-    semantic.value = null
-  }
-}
-
-/**
- * 单批嵌入条数。取小值是因为一次 RPC 只嵌这一批：本地 GGUF 首次调用还要把权重读进内存，
- * 批次越小越不容易顶穿单次请求超时；整库靠下面这个循环逐批推进。
- */
-const BUILD_BATCH = 16
-const BUILD_TIMEOUT_MS = 300_000
-/** 防呆上限：正常库里 pending 会在远少于这个轮次内清零。 */
-const BUILD_MAX_ROUNDS = 2_000
-
-let buildCancelled = false
-
-const semanticEnabled = computed(() => semantic.value?.enabled === true)
-const semanticPending = computed(() => semantic.value?.pending ?? 0)
-
-/** 语义通道的可读写状态：未启用时直接给出原因，启用时给出覆盖进度。 */
-const semanticLabel = computed(() => {
-  const status = semantic.value
-  if (!status) return '语义索引状态未知'
-  if (!status.enabled) return '语义检索未启用'
-  if (status.pending > 0) return `语义检索已启用 · 已嵌入 ${status.embedded}/${status.total}，${status.pending} 条待建`
-  return `语义检索已启用 · ${status.total} 条已全部嵌入`
-})
-
-/** 为什么不是语义排序：未启用的原因（配置）优先，其次是本次检索的失败原因。 */
-const semanticDetail = computed(() => {
-  const status = semantic.value
-  if (!status) return ''
-  return status.error || (status.enabled ? '' : status.reason) || ''
-})
-
-/** 未启用或已全部嵌入时不给点：按钮亮着却必然失败，不如让用户先读原因。 */
-const semanticBuildBlocked = computed(() =>
-  indexing.value || !semanticEnabled.value || semanticPending.value === 0)
-
-const semanticBuildTitle = computed(() => {
-  if (indexing.value) return '正在分批建立语义索引'
-  if (!semanticEnabled.value) return semanticDetail.value || '语义检索未启用'
-  return '把剩余条目分批嵌入，直到待建数为 0'
-})
-
-async function buildIndex(): Promise<void> {
-  if (semanticBuildBlocked.value) return
-  indexing.value = true
-  buildCancelled = false
-  error.value = ''
-  notice.value = ''
-  const params = { ...scopeParams(), batch: BUILD_BATCH }
-  let embeddedThisRun = 0
-  try {
-    for (let round = 0; round < BUILD_MAX_ROUNDS; round++) {
-      const result = await requestJsonWithTimeout<SemanticBuildPayload>(
-        'knowledge.semantic.build', params, BUILD_TIMEOUT_MS)
-      embeddedThisRun += result.embedded
-      if (result.error) {
-        error.value = `语义索引中断（本次已嵌入 ${embeddedThisRun} 条）：${result.error}`
-        break
-      }
-      indexProgress.value = `已嵌入 ${result.total - result.pending} / ${result.total} 条`
-      if (result.pending <= 0) {
-        notice.value = embeddedThisRun > 0
-          ? `语义索引已建完，本次新增 ${embeddedThisRun} 条向量`
-          : '语义索引已是完整状态，无需重建'
-        break
-      }
-      if (result.embedded === 0) {
-        // 一批里一条都没嵌上、又没给出错误：继续循环只会原地打转。
-        error.value = `语义索引未能推进，仍有 ${result.pending} 条待建`
-        break
-      }
-      if (buildCancelled) break
-    }
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    indexProgress.value = ''
-    indexing.value = false
-    await loadSemantic()
-  }
-}
-
-async function loadNotebooks(): Promise<void> {
-  try {
-    const payload = await requestJson<NotebooksPayload>('knowledge.notebook.list', scopeParams())
-    notebooks.value = payload.notebooks
-    workspaceLabel.value = payload.workspace
-  } catch {
-    notebooks.value = []
-  }
-}
-
-async function loadSources(): Promise<void> {
-  if (activeNotebookId.value === null) {
-    sources.value = []
-    return
-  }
-  try {
-    const payload = await requestJson<SourcesPayload>('knowledge.source.list', {
-      ...scopeParams(), notebookId: activeNotebookId.value
-    })
-    sources.value = payload.sources
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
   }
 }
 
@@ -410,13 +247,25 @@ async function refreshAll(): Promise<void> {
   await Promise.all([loadEntries(), loadTags(), loadNotebooks(), loadSources(), loadSemantic()])
 }
 
-/** 选中笔记本：条目与标签按笔记本过滤，搜索词保留继续在该笔记本内检索。 */
+/** 写入后刷新列表：有搜索词时清空（watcher 会重载），否则直接重载。 */
+async function reloadAfterWrite(): Promise<void> {
+  if (query.value.trim()) query.value = ''
+  else await loadEntries()
+}
+
+/** 切换笔记本：条目与标签按笔记本过滤，搜索词保留继续在该笔记本内检索。 */
 async function selectNotebook(id: number | null): Promise<void> {
   if (activeNotebookId.value === id) return
-  activeNotebookId.value = id
+  setActiveNotebook(id)
   expandedIds.value = new Set()
-  expandedSourceIds.value = new Set()
-  sourcePreviews.value = new Map()
+  collapseSources()
+  await Promise.all([loadEntries(), loadSources(), loadTags()])
+}
+
+/** 删掉的笔记本正好是选中项：浏览状态复位并重载三个视图。 */
+async function reloadAfterNotebookRemoved(): Promise<void> {
+  expandedIds.value = new Set()
+  collapseSources()
   await Promise.all([loadEntries(), loadSources(), loadTags()])
 }
 
@@ -440,11 +289,9 @@ watch(scope, (next, previous) => {
   const hadQuery = query.value.trim().length > 0
   query.value = ''
   activeTag.value = ''
-  activeNotebookId.value = null
-  sources.value = []
+  setActiveNotebook(null)
+  collapseSources()
   expandedIds.value = new Set()
-  expandedSourceIds.value = new Set()
-  sourcePreviews.value = new Map()
   // 清空搜索词会触发 query watcher 重载列表；只有原本没有搜索词时才需要显式刷新。
   if (hadQuery) void Promise.all([loadTags(), loadNotebooks(), loadSemantic()])
   else void refreshAll()
@@ -466,6 +313,8 @@ function clearSearch(): void {
   query.value = ''
 }
 
+// ---------------------------------------------------------------- highlighting
+
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
@@ -485,6 +334,8 @@ function highlightHtml(text: string): string {
   }
   return result
 }
+
+// ---------------------------------------------------------------- entry form
 
 function startCreate(): void {
   editingId.value = null
@@ -508,235 +359,6 @@ function cancelEdit(): void {
   showForm.value = false
 }
 
-// ────────────────────────────── 笔记本 ──────────────────────────────
-
-function startCreateNotebook(): void {
-  notebookEditingId.value = null
-  showNotebookForm.value = true
-  notebookForm.name = ''
-  notebookForm.description = ''
-}
-
-function startRenameNotebook(notebook: KnowledgeNotebook): void {
-  notebookEditingId.value = notebook.id
-  showNotebookForm.value = true
-  notebookForm.name = notebook.name
-  notebookForm.description = notebook.description ?? ''
-}
-
-function cancelNotebookForm(): void {
-  showNotebookForm.value = false
-  notebookEditingId.value = null
-}
-
-async function saveNotebookForm(): Promise<void> {
-  if (savingNotebook.value || !notebookForm.name.trim()) return
-  savingNotebook.value = true
-  error.value = ''
-  try {
-    const payload = await requestJson<NotebooksPayload>('knowledge.notebook.save', {
-      ...scopeParams(),
-      name: notebookForm.name.trim(),
-      ...(notebookForm.description.trim() ? { description: notebookForm.description.trim() } : {}),
-      ...(notebookEditingId.value !== null ? { id: notebookEditingId.value } : {})
-    })
-    notebooks.value = payload.notebooks
-    workspaceLabel.value = payload.workspace
-    notice.value = notebookEditingId.value !== null ? '笔记本已更新' : `笔记本「${notebookForm.name.trim()}」已创建`
-    showNotebookForm.value = false
-    notebookEditingId.value = null
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    savingNotebook.value = false
-  }
-}
-
-async function removeNotebook(notebook: KnowledgeNotebook): Promise<void> {
-  const confirmed = await confirmAction({
-    title: '删除笔记本',
-    message: `确定删除「${notebook.name}」？其中的 ${notebook.sourceCount} 个来源与 ${notebook.entryCount} 条知识将一并删除。`,
-    confirmLabel: '删除',
-    danger: true
-  })
-  if (!confirmed) return
-  error.value = ''
-  try {
-    const payload = await requestJson<NotebooksPayload>('knowledge.notebook.delete', { ...scopeParams(), id: notebook.id })
-    notebooks.value = payload.notebooks
-    if (activeNotebookId.value === notebook.id) {
-      activeNotebookId.value = null
-      await Promise.all([loadEntries(), loadSources(), loadTags()])
-    }
-    notice.value = `笔记本「${notebook.name}」已删除`
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  }
-}
-
-// ────────────────────────────── 来源 ────────────────────────────────
-
-function sourceIcon(kind: string | null | undefined): Component {
-  if (kind === 'url') return Link2
-  if (kind === 'file') return FileUp
-  return FileText
-}
-
-function sourceKindLabel(kind: string): string {
-  if (kind === 'url') return '网页'
-  if (kind === 'file') return '文件'
-  return '文本'
-}
-
-function toggleSourceMode(mode: 'text' | 'url'): void {
-  sourceMode.value = sourceMode.value === mode ? '' : mode
-  sourceForm.title = ''
-  sourceForm.content = ''
-  sourceForm.url = ''
-  sourceForm.tags = ''
-}
-
-/** 展开来源时窗口化读取正文预览；收起仅折叠不重读。 */
-async function toggleSource(id: number): Promise<void> {
-  const next = new Set(expandedSourceIds.value)
-  if (next.has(id)) {
-    next.delete(id)
-    expandedSourceIds.value = next
-    return
-  }
-  next.add(id)
-  expandedSourceIds.value = next
-  if (sourcePreviews.value.has(id)) return
-  const loadingSet = new Set(previewLoading.value)
-  loadingSet.add(id)
-  previewLoading.value = loadingSet
-  try {
-    const payload = await requestJson<SourceReadPayload>('knowledge.source.read', {
-      ...scopeParams(), id, maxChars: SOURCE_PREVIEW_CHARS
-    })
-    const previews = new Map(sourcePreviews.value)
-    previews.set(id, payload.source.content ?? '')
-    sourcePreviews.value = previews
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    const settled = new Set(previewLoading.value)
-    settled.delete(id)
-    previewLoading.value = settled
-  }
-}
-
-async function addTextSource(): Promise<void> {
-  if (addingSource.value || activeNotebookId.value === null) return
-  addingSource.value = true
-  error.value = ''
-  try {
-    const payload = await requestJson<SourceActionPayload>('knowledge.source.add', {
-      ...scopeParams(),
-      kind: 'text',
-      notebookId: activeNotebookId.value,
-      title: sourceForm.title.trim(),
-      content: sourceForm.content.trim(),
-      ...(sourceForm.tags.trim() ? { tags: sourceForm.tags.trim() } : {})
-    })
-    notice.value = `已收录「${payload.source?.title ?? sourceForm.title.trim()}」，分块 ${payload.entries} 条入库`
-    toggleSourceMode('text')
-    await Promise.all([loadEntries(), loadSources(), loadNotebooks()])
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    addingSource.value = false
-  }
-}
-
-async function addUrlSource(): Promise<void> {
-  if (addingSource.value || activeNotebookId.value === null) return
-  addingSource.value = true
-  error.value = ''
-  try {
-    const payload = await requestJson<SourceActionPayload>('knowledge.source.add', {
-      ...scopeParams(),
-      kind: 'url',
-      notebookId: activeNotebookId.value,
-      url: sourceForm.url.trim()
-    })
-    notice.value = `已抓取「${payload.source?.title ?? sourceForm.url.trim()}」，分块 ${payload.entries} 条入库`
-    toggleSourceMode('url')
-    await Promise.all([loadEntries(), loadSources(), loadNotebooks()])
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    addingSource.value = false
-  }
-}
-
-async function importFiles(): Promise<void> {
-  if (importing.value) return
-  const paths = await window.haoyue.selectFiles()
-  if (paths.length === 0) return
-  importing.value = true
-  error.value = ''
-  notice.value = ''
-  try {
-    if (activeNotebookId.value !== null) {
-      const payload = await requestJson<SourceActionPayload>('knowledge.source.add', {
-        ...scopeParams(), kind: 'file', notebookId: activeNotebookId.value, paths
-      })
-      notice.value = `已导入 ${paths.length} 个文件，分块 ${payload.entries} 条入库`
-    } else {
-      await requestJson<ImportPayload>('knowledge.import', { ...scopeParams(), paths })
-      notice.value = `已从 ${paths.length} 个文件导入知识，Agent 即可检索到它们`
-    }
-    if (query.value.trim()) {
-      // 导入后回到完整列表，避免新条目被旧搜索词过滤掉。
-      query.value = ''
-    } else {
-      await loadEntries()
-    }
-    await Promise.all([loadTags(), loadNotebooks(), loadSources(), loadSemantic()])
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    importing.value = false
-  }
-}
-
-async function refreshSource(source: KnowledgeSource): Promise<void> {
-  error.value = ''
-  try {
-    const payload = await requestJson<SourceActionPayload>('knowledge.source.refresh', {
-      ...scopeParams(), id: source.id
-    })
-    notice.value = `已刷新「${payload.source?.title ?? source.title}」，重建 ${payload.entries} 条分块`
-    await Promise.all([loadEntries(), loadSources(), loadNotebooks()])
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  }
-}
-
-async function removeSource(source: KnowledgeSource): Promise<void> {
-  const confirmed = await confirmAction({
-    title: '删除来源',
-    message: `确定删除来源「${source.title}」？它派生的 ${source.chunkCount} 条分块知识将一并删除，手工添加的条目保留。`,
-    confirmLabel: '删除',
-    danger: true
-  })
-  if (!confirmed) return
-  error.value = ''
-  try {
-    await requestJson<SourcesPayload>('knowledge.source.delete', { ...scopeParams(), id: source.id })
-    const previews = new Map(sourcePreviews.value)
-    previews.delete(source.id)
-    sourcePreviews.value = previews
-    notice.value = `来源「${source.title}」已删除`
-    await Promise.all([loadEntries(), loadSources(), loadNotebooks()])
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  }
-}
-
-// ────────────────────────────── 条目 ────────────────────────────────
-
 async function saveForm(): Promise<void> {
   if (saving.value || formInvalid.value) return
   saving.value = true
@@ -752,17 +374,12 @@ async function saveForm(): Promise<void> {
       content: form.content.trim(),
       ...(form.tags.trim() ? { tags: form.tags.trim() } : {})
     })
-    if (query.value.trim()) {
-      // 保存后回到完整列表，避免新条目被旧搜索词过滤掉。
-      query.value = ''
-    } else {
-      await loadEntries()
-    }
+    await reloadAfterWrite()
     editingId.value = null
     showForm.value = false
     await Promise.all([loadTags(), loadNotebooks(), loadSemantic()])
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    links.fail(reason)
   } finally {
     saving.value = false
   }
@@ -780,8 +397,7 @@ async function removeEntry(entry: KnowledgeEntry): Promise<void> {
   try {
     await requestJson<KnowledgePayload>('knowledge.delete', { ...scopeParams(), id: entry.id })
     // 删除后统一重载：payload 是全量列表，不能覆盖当前可能的筛选视图。
-    if (query.value.trim()) query.value = ''
-    else await loadEntries()
+    await reloadAfterWrite()
     await loadTags()
     // 被筛标签的最后一条被删时，清掉失效的筛选避免留下空列表。
     if (activeTag.value && !tagCounts.value.some((item) => item.tag === activeTag.value)) {
@@ -790,7 +406,7 @@ async function removeEntry(entry: KnowledgeEntry): Promise<void> {
     }
     await Promise.all([loadNotebooks(), loadSemantic()])
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    links.fail(reason)
   }
 }
 
@@ -798,6 +414,8 @@ function formatTime(iso: string): string {
   const time = new Date(iso)
   return Number.isNaN(time.getTime()) ? iso : time.toLocaleString()
 }
+
+// ---------------------------------------------------------------- export & synonyms
 
 function exportFileName(): string {
   const now = new Date()
@@ -819,87 +437,31 @@ async function exportKnowledge(): Promise<void> {
     const path = await window.haoyue.saveTextFile(exportFileName(), payload.markdown)
     if (path) notice.value = `已导出 ${payload.count} 条知识到 ${path}`
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
+    links.fail(reason)
   } finally {
     exporting.value = false
   }
 }
 
-const synonymsDirty = computed(() => synonymsContent.value !== synonymsBaseline.value)
-
-async function toggleSynonyms(): Promise<void> {
-  if (showSynonyms.value) {
-    await closeSynonyms()
-    return
-  }
-  error.value = ''
-  try {
-    const payload = await requestJson<SynonymsPayload>('knowledge.synonyms.get')
-    synonymsPath.value = payload.path
-    synonymsContent.value = payload.content
-    synonymsBaseline.value = payload.content
-    showSynonyms.value = true
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  }
-}
-
-async function closeSynonyms(): Promise<void> {
-  if (!synonymsDirty.value) {
-    showSynonyms.value = false
-    return
-  }
-  const confirmed = await confirmAction({
-    title: '放弃同义词修改',
-    message: '同义词表有未保存的修改，关闭后将丢失这些改动。',
-    confirmLabel: '放弃修改'
-  })
-  if (confirmed) showSynonyms.value = false
-}
-
-async function saveSynonyms(): Promise<void> {
-  if (savingSynonyms.value) return
-  savingSynonyms.value = true
-  error.value = ''
-  try {
-    const payload = await requestJson<SynonymsPayload>('knowledge.synonyms.save', { content: synonymsContent.value })
-    synonymsContent.value = payload.content
-    synonymsBaseline.value = payload.content
-    notice.value = '同义词表已保存，检索立即生效（无需重启）'
-  } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    savingSynonyms.value = false
-  }
-}
-
-function openSynonymsFolder(): void {
-  if (synonymsPath.value) void window.haoyue.showItemInFolder(synonymsPath.value)
-}
+// ---------------------------------------------------------------- page lifecycle
 
 watch(() => props.open, (open) => {
   if (!open) {
     // 关页面即停掉在跑的建索引循环；daemon 那一批仍会跑完，但不再续下一批。
-    buildCancelled = true
+    cancelBuild()
     return
   }
   scope.value = 'workspace'
   query.value = ''
   activeTag.value = ''
   tagCounts.value = []
-  semantic.value = null
-  indexProgress.value = ''
+  resetSemantic()
   expandedIds.value = new Set()
   notice.value = ''
   showForm.value = false
-  showSynonyms.value = false
-  showNotebookForm.value = false
-  sourceMode.value = ''
-  activeNotebookId.value = null
-  notebooks.value = []
-  sources.value = []
-  expandedSourceIds.value = new Set()
-  sourcePreviews.value = new Map()
+  resetSynonyms()
+  resetNotebooks()
+  resetSources()
   editingId.value = null
   form.title = ''
   form.content = ''
@@ -944,6 +506,7 @@ function onKeydown(event: KeyboardEvent): void {
 onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 </script>
+
 
 <template>
   <section v-if="open" class="knowledge-dialog embedded-page" role="region" aria-labelledby="knowledge-title">

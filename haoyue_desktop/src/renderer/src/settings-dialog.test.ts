@@ -1,30 +1,45 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsDialog from './components/SettingsDialog.vue'
 
 vi.mock('./daemon-rpc', () => ({
   // 常规页内嵌 ToolPolicyPanel，必须给一份完整的策略视图，否则渲染会在 undefined 上取属性。
-  daemonRequest: vi.fn(async () => ({
-    data: JSON.stringify({
-      toolPolicy: {
-        enabled: true,
-        builtinBashGuard: true,
-        riskGating: true,
-        consentRiskTiers: [],
-        requireConsentFor: [],
-        allow: [],
-        deny: []
-      },
-      bashSandbox: { enabled: true, memoryLimitMb: 2048, maxProcesses: 32, uiRestrictions: true }
-    })
-  }))
+  daemonRequest: vi.fn(async (method: string) => {
+    const data: Record<string, unknown> = {
+      'doctor.run': [{ name: '运行时', ok: true, detail: '可达', kind: 'runtime' }],
+      'usage.get': [{
+        provider: 'local', model: 'qwen', calls: 4, failures: 1,
+        inputTokens: 1000, totalInputTokens: 1000, cachedInputTokens: 500,
+        outputTokens: 200, avgLatencyMs: 100, successRate: 0.75
+      }],
+      'usage.timeline': []
+    }
+    return {
+      data: JSON.stringify(data[method] ?? {
+        toolPolicy: {
+          enabled: true,
+          builtinBashGuard: true,
+          riskGating: true,
+          consentRiskTiers: [],
+          requireConsentFor: [],
+          allow: [],
+          deny: []
+        },
+        bashSandbox: { enabled: true, memoryLimitMb: 2048, maxProcesses: 32, uiRestrictions: true }
+      })
+    }
+  })
 }))
 
 beforeEach(() => {
   // 设置页 onMounted 会订阅 daemon 事件；离线模式不再发任何请求。
   ;(window as unknown as { haoyue: unknown }).haoyue = {
-    daemon: { onEvent: () => () => {}, onState: () => () => {} }
+    daemon: { onEvent: () => () => {}, onState: () => () => {} },
+    getAppInfo: async () => ({ version: '1.3.36', platform: 'win32', logDir: 'C:\\logs', daemonLogFile: '' }),
+    readDaemonLogTail: async () => ({ text: '', totalBytes: 0, skippedBytes: 0 }),
+    showItemInFolder: () => {},
+    saveTextFile: async () => null
   }
 })
 
@@ -93,5 +108,21 @@ describe('settings dialog', () => {
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(wrapper.emitted('close')).toHaveLength(1)
+  })
+
+  it('loads the diagnostics panel on demand and aggregates usage', async () => {
+    const wrapper = mountDialog({ daemonConnected: true })
+    const entry = navItems(wrapper).find((node) => node.text().includes('诊断与用量'))!
+    await entry.trigger('click')
+    await flushPromises()
+
+    // KPI 四张卡：总调用量 / Tokens / 缓存效率 / 平均延迟。
+    expect(wrapper.findAll('.kpi-card')).toHaveLength(4)
+    const kpis = wrapper.find('.usage-kpi-grid').text()
+    expect(kpis).toContain('4')
+    expect(kpis).toContain('75% 成功')
+    expect(wrapper.find('.check-status').text()).toContain('正常')
+    // 日志尚未生成时显示占位而不是空白。
+    expect(wrapper.find('.diagnostics-log-path').text()).toBe('尚未取得路径')
   })
 })

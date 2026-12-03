@@ -2,7 +2,7 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
-## [Unreleased]
+## [1.3.40] - 2026-12-03
 
 ### 重构
 

@@ -50,6 +50,7 @@ import { readScrollPosition, saveScrollPosition } from './scroll-memory'
 import { dropDraft, loadDrafts, persistDrafts as persistDraftsToStorage } from './thread-drafts'
 import { createViewHistory } from './view-history'
 import { createConversationSearch } from './conversation-search'
+import { useConversationScroll } from './use-conversation-scroll'
 import { openBackgroundTaskSession, openSessionHit, type SessionOpenerDeps } from './session-opener'
 import type { RuntimeModelCatalogItem, RuntimeProject, RuntimeSession, RuntimeWorkspace } from './app-helpers'
 import {
@@ -140,15 +141,10 @@ const taskNetworkEnabled = computed(() => activeThread.value?.networkEnabled ?? 
 /** 标题栏「后退 / 前进」的会话浏览历史。 */
 const viewHistory = createViewHistory()
 const busy = computed(() => Boolean(activeThread.value?.running))
-const scrollArea = ref<HTMLElement | null>(null)
 const composer = ref<InstanceType<typeof Composer> | null>(null)
-const autoFollowConversation = ref(true)
 const conversationLoading = ref(false)
 const conversationLoadError = ref('')
 const conversationQuery = ref('')
-const messageHeights = new Map<string, number>()
-const conversationScrollTop = ref(0)
-const conversationViewportHeight = ref(600)
 /** Per-task composer drafts (text + attachments), kept across task switches (H5).
  *  读写与落盘细节下沉到 thread-drafts.ts（App.vue 有行数预算，逻辑不带状态就不该留在这）。 */
 const composerDrafts = loadDrafts()
@@ -164,12 +160,6 @@ const conversationSearch = createConversationSearch(() => activeThread.value)
 const searchMatches = conversationSearch.matches
 const searchCursor = conversationSearch.cursor
 const jumpSearch = conversationSearch.jump
-
-/** H9: floating "back to latest" when the user scrolled up during streaming. */
-async function jumpToLatest(): Promise<void> {
-  autoFollowConversation.value = true
-  await scrollToBottom(true, true)
-}
 
 /** H11: global keyboard flow — Ctrl+K task search, Ctrl+F conversation search, Ctrl+./Esc stop. */
 function handleGlobalShortcuts(event: KeyboardEvent): void {
@@ -392,27 +382,6 @@ function applyTheme(value: AppearanceTheme): void {
   document.documentElement.dataset.theme = value
   localStorage.setItem('haoyue-theme', value)
   void window.haoyue.setTheme(value)
-}
-
-function isNearConversationBottom(element: HTMLElement, threshold = 48): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight <= threshold
-}
-
-function measureConversationViewport(): void {
-  if (scrollArea.value) conversationViewportHeight.value = scrollArea.value.clientHeight
-}
-
-function handleConversationScroll(): void {
-  if (scrollArea.value) conversationScrollTop.value = scrollArea.value.scrollTop
-  const element = scrollArea.value
-  if (element) autoFollowConversation.value = isNearConversationBottom(element)
-}
-
-async function scrollToBottom(smooth = false, force = false): Promise<void> {
-  await nextTick()
-  const element = scrollArea.value
-  if (!element || (!force && !autoFollowConversation.value)) return
-  element.scrollTo({ top: element.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
 }
 
 async function handleScheduleUpdated(): Promise<void> {
@@ -808,7 +777,7 @@ async function selectThread(id: string, fromHistory = false): Promise<void> {
   if (activeThread.value) saveComposerDraft(activeThread.value.id)
   // 1.6 切走前记住阅读位；任务切换同时释放虚拟列表高度缓存（否则内存单调增长）。
   if (activeThread.value) saveScrollPosition(activeThread.value.id, conversationScrollTop.value)
-  messageHeights.clear()
+  conversationScroll.clearHeights()
   const project = projects.value.find((item) => item.id === thread.projectId)
   if (thread.projectId && !project) return
   const selectionToken = ++conversationSelectionToken.value
@@ -973,48 +942,28 @@ const activeThreadTurnSteps = computed<TaskStep[]>(() => {
   })
 })
 
-const VIRTUAL_THRESHOLD = 60
-const VIRTUAL_OVERSCAN = 12
-const VIRTUAL_ESTIMATED_HEIGHT = 120
-
-/** Windowed rendering for very long conversations: only messages near the viewport are mounted. */
-const virtualWindow = computed(() => {
-  const items = conversationItems.value
-  const total = items.length
-  if (total <= VIRTUAL_THRESHOLD || conversationQuery.value.trim()) {
-    return { active: false, start: 0, end: total, topPad: 0, bottomPad: 0, items }
-  }
-  const heightOf = (index: number): number =>
-    messageHeights.get(items[index]?.message.id ?? '') ?? VIRTUAL_ESTIMATED_HEIGHT
-
-  const targetTop = Math.max(0, conversationScrollTop.value - VIRTUAL_OVERSCAN * VIRTUAL_ESTIMATED_HEIGHT)
-  let topPad = 0
-  let start = 0
-  for (; start < total; start++) {
-    const height = heightOf(start)
-    if (topPad + height >= targetTop) break
-    topPad += height
-  }
-
-  const targetBottom = conversationScrollTop.value + conversationViewportHeight.value
-    + VIRTUAL_OVERSCAN * VIRTUAL_ESTIMATED_HEIGHT
-  let end = start
-  let acc = topPad
-  while (end < total && acc < targetBottom) {
-    acc += heightOf(end)
-    end++
-  }
-
-  let bottomPad = 0
-  for (let i = end; i < total; i++) bottomPad += heightOf(i)
-  return { active: true, start, end, topPad, bottomPad, items: items.slice(start, end) }
+/**
+ * 1.6 / H9：阅读位、自动跟随与虚拟列表窗口全部下沉到 use-conversation-scroll.ts，
+ * 这里只保留同名别名，模板与既有调用点不变。
+ */
+const conversationScroll = useConversationScroll({
+  items: conversationItems,
+  query: conversationQuery
 })
+const scrollArea = conversationScroll.scrollArea
+const autoFollowConversation = conversationScroll.autoFollow
+const conversationScrollTop = conversationScroll.scrollTop
+const recordMessageHeight = conversationScroll.recordHeight
+const handleConversationScroll = conversationScroll.handleScroll
+const measureConversationViewport = conversationScroll.measureViewport
+const scrollToBottom = conversationScroll.scrollToBottom
+const jumpToLatest = conversationScroll.jumpToLatest
+const virtualWindow = conversationScroll.virtualWindow
 
 const vMeasure = {
   mounted(el: HTMLElement, binding: { value: string }): void {
     const report = (): void => {
-      const height = el.getBoundingClientRect().height
-      if (height > 0) messageHeights.set(binding.value, height)
+      recordMessageHeight(binding.value, el.getBoundingClientRect().height)
     }
     report()
     const observer = new ResizeObserver(report)

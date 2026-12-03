@@ -1,43 +1,12 @@
 <script setup lang="ts">
 import { daemonRequest } from '../daemon-rpc'
-import {
-  Activity,
-  ArrowLeft,
-  Blocks,
-  Bot,
-  Check,
-  Circle,
-  FolderOpen,
-  Gauge,
-  LoaderCircle,
-  Plug,
-  RefreshCw,
-  Search,
-  Settings2,
-  ShieldCheck,
-  SlidersHorizontal,
-  Sparkles,
-  ScrollText,
-  Telescope,
-  Trash2,
-  Upload,
-  Users,
-  Wifi,
-  Wrench,
-  X,
-  Monitor,
-  Webhook,
-  Code2
-} from '@lucide/vue'
+import { ArrowLeft, Check, Circle, LoaderCircle, RefreshCw, Search, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import ExpertsPanel from './ExpertsPanel.vue'
 import McpPanel from './McpPanel.vue'
 import ConnectorsPanel from './ConnectorsPanel.vue'
-import OfficialSkillsPanel from './OfficialSkillsPanel.vue'
 import SelectMenu from './SelectMenu.vue'
-import { readSendKeyPreference } from '../app-helpers'
 import { requestJson } from '../daemon-json'
-import ToolPolicyPanel from './ToolPolicyPanel.vue'
 import SettingsInferencePanel from './SettingsInferencePanel.vue'
 import SettingsSubAgentsPanel from './SettingsSubAgentsPanel.vue'
 import SettingsToolPermissionsPanel from './SettingsToolPermissionsPanel.vue'
@@ -52,20 +21,20 @@ import SettingsHooksPanel from './SettingsHooksPanel.vue'
 import SettingsCodingPanel from './SettingsCodingPanel.vue'
 import SettingsDiagnosticsPanel from './SettingsDiagnosticsPanel.vue'
 import SettingsModelsPanel from './SettingsModelsPanel.vue'
+import SettingsGeneralPanel from './SettingsGeneralPanel.vue'
+import SettingsSkillsPanel from './SettingsSkillsPanel.vue'
+import SettingsRulesMemoryPanel from './SettingsRulesMemoryPanel.vue'
 import { bindModelCatalog, loadModelCatalog, switchModel, useModelCatalog } from '../model-catalog'
 import { useEscapeClose } from '../use-escape-close'
+import { filterSections, normalizeSection, sectionsForPage, type SettingsSection } from '../settings-sections'
 
-type SettingsSection = 'general' | 'network' | 'models' | 'agent' | 'tool-permissions' | 'teams' | 'mcp' | 'skills' | 'experts' | 'rules-memory' | 'evolution' | 'diagnostics' | 'inference' | 'advanced' | 'monitor' | 'hooks' | 'coding'
-
-interface SkillInfo {
-  name: string
-  description?: string
-  version?: string
-  enabled: boolean
-  directory: string
-  scope: 'workspace' | 'global'
-}
-
+/**
+ * 设置工作台的外壳：左侧导航 + 分区路由 + 全局提示。
+ *
+ * 分区清单与搜索关键词在 settings-sections.ts；常规、技能、规则与记忆三页有独立组件，
+ * 其余分区直接挂载各自的 Settings*Panel。这里只留外壳自己的状态（当前分区、提示、
+ * 智能体页的模型与开关、进化面板的刷新句柄）。
+ */
 const props = defineProps<{
   open: boolean
   page?: 'settings' | 'extensions'
@@ -91,51 +60,10 @@ const evolutionPanel = ref<InstanceType<typeof SettingsEvolutionPanel> | null>(n
 const loading = ref(false)
 const networkEnabled = ref(true)
 const replyLanguage = ref<'auto' | 'zh' | 'en'>('auto')
-// 1.5 发送键偏好：localStorage 持久化，Composer 每次按键直读（改完立即生效）。
-const sendKey = ref<'enter' | 'ctrl-enter'>(readSendKeyPreference())
-function setSendKey(key: 'enter' | 'ctrl-enter'): void {
-  sendKey.value = key
-  try { localStorage.setItem('haoyue.sendKey', key) } catch { /* 隐私模式：仅本次会话生效 */ }
-}
-const rulesEnabled = ref(true)
-const memoryMode = ref<'auto' | 'manual'>('auto')
-
-const THEME_OPTIONS = [
-  { value: 'system', label: '跟随系统' },
-  { value: 'light', label: '浅色' },
-  { value: 'dark', label: '深色' }
-]
-const REPLY_LANGUAGE_OPTIONS = [
-  { value: 'auto', label: '自动（跟随系统）', triggerLabel: '自动', description: '中文系统默认中文，其它系统默认英文' },
-  { value: 'zh', label: '简体中文', triggerLabel: '中文' },
-  { value: 'en', label: 'English' }
-]
-const SEND_KEY_OPTIONS = [
-  { value: 'enter', label: 'Enter 发送', description: 'Shift+Enter 换行' },
-  { value: 'ctrl-enter', label: 'Ctrl+Enter 发送', description: '裸 Enter 换行，适合多行输入' }
-]
-const MEMORY_MODE_OPTIONS = [
-  { value: 'auto', label: '自动', description: 'Agent 可在会话中把长期事实沉淀到 MEMORY.md' },
-  { value: 'manual', label: '手动', description: 'Agent 把记忆视为只读上下文，仅你能在编辑器中维护' }
-]
-
-function changeTheme(value: string): void {
-  emit('changeTheme', value as 'system' | 'light' | 'dark')
-}
-function changeReplyLanguage(value: string): void {
-  void setReplyLanguage(value as 'auto' | 'zh' | 'en')
-}
-function changeSendKey(value: string): void {
-  setSendKey(value as 'enter' | 'ctrl-enter')
-}
-function changeMemoryMode(value: string): void {
-  void setRulesMemory({ memoryMode: value as 'auto' | 'manual' })
-}
 
 const action = ref('')
 const error = ref('')
 const notice = ref('')
-const skills = ref<SkillInfo[]>([])
 
 // 模型目录与提供商操作由共享 store 承担：智能体页的根模型 / 视觉模型下拉读同一份列表。
 const {
@@ -159,77 +87,10 @@ bindModelCatalog({
   runtimeChanged: () => emit('runtimeChanged')
 })
 
-const sections: Array<{ id: SettingsSection; label: string; icon: typeof Settings2 }> = [
-  { id: 'general', label: '常规', icon: Settings2 },
-  { id: 'network', label: '局域网连接', icon: Wifi },
-  { id: 'models', label: '模型与提供商', icon: Bot },
-  { id: 'agent', label: '智能体', icon: Sparkles },
-  { id: 'tool-permissions', label: '工具权限', icon: ShieldCheck },
-  { id: 'teams', label: '智能体团体', icon: Users },
-  { id: 'experts', label: '专家', icon: Users },
-  { id: 'mcp', label: 'MCP', icon: Blocks },
-  { id: 'skills', label: '技能', icon: Wrench },
-  { id: 'rules-memory', label: '规则与记忆', icon: ScrollText },
-  { id: 'evolution', label: '进化', icon: Telescope },
-  { id: 'diagnostics', label: '诊断与用量', icon: Activity },
-  { id: 'inference', label: '推理加速', icon: Gauge },
-  { id: 'monitor', label: '任务监控', icon: Monitor },
-  { id: 'hooks', label: '钩子', icon: Webhook },
-  { id: 'coding', label: '编码', icon: Code2 },
-  { id: 'advanced', label: '高级设置', icon: SlidersHorizontal }
-]
-
-/** 扩展中心（Qoder 式）：连接器 / 技能 / 专家三大类目。 */
-const extensionSections: Array<{ id: SettingsSection; label: string; icon: typeof Settings2 }> = [
-  { id: 'mcp', label: '连接器', icon: Plug },
-  { id: 'skills', label: '技能', icon: Wrench },
-  { id: 'experts', label: '专家', icon: Users }
-]
-
 const pageTitle = computed(() => props.page === 'extensions' ? '扩展' : '设置')
-const visibleSections = computed(() =>
-  props.page === 'extensions' ? extensionSections : sections)
-
-/**
- * 设置项搜索（2.8）：左侧导航原本只能靠记忆逐项点。
- * 搜的是分区名 + 该分区覆盖的关键词，命中后直接跳分区，不另做一套结果页。
- */
-const SECTION_KEYWORDS: Record<SettingsSection, string> = {
-  general: '外观 主题 语言 快捷键 发送 工具策略 权限 运行时 连接',
-  network: '局域网 远程 连接 lan 主机 端口 令牌 配对 共享 runtime',
-  models: '模型 提供商 provider api key base url 上下文 定价 路由链 活动模型',
-  agent: '智能体 网页搜索 联网 委派 子智能体 自动验证 视觉',
-  'tool-permissions': '工具权限 白名单 allowedTools 黑名单 disabledTools 降级 fallback 放权 mcp 服务器 工具',
-  teams: '智能体团体 团体 团队 team 小组 协作 顺序 并行 主管 调度 评审 协调者 成员 编排 轨迹',
-  mcp: 'mcp 连接器 服务器 connector 工具',
-  skills: '技能 skill 导入 市场 官方',
-  experts: '专家 expert 角色 子代理 参数 步数 思考预算 工具输出 bash 超时 自动修复 续写 委派 事实 会话保留 记忆固化 人格 系统提示词 可读目录 回调 json 原始配置 配置文档',
-  'rules-memory': '规则 记忆 AGENTS.md MEMORY.md 注入',
-  evolution: '进化 反思 缺陷 草稿 趋势',
-  diagnostics: '诊断 用量 日志 token 费用 健康检查 导出',
-  inference: '推理 加速 GPU 卸载 显存 KV 量化 flash attention 预热 卸载 驻留 基准 回合预算 token 费用 时长 上下文压缩 保留比例',
-  monitor: '任务监控 监控 固定 浮动 悬浮 默认展示 进度 上下文 回顾 目标 计划 执行 活动 子智能体 后台 进程 侧边 聊天 技能 mcp 产出 网页 来源 知识 记忆 更新 演示 画面 开关',
-  hooks: '钩子 hook webhook 命令 触发 事件 任务完成 定时 自动 执行 密钥 bearer 本地',
-  coding: '编码 git 分支 前缀 强制推送 force push lease 工作区 worktree 索引 安全 扫描 修复 提交',
-  advanced: '高级 网络 白名单 电脑操作 computer use 网络运维 故障转移 容灾 负载均衡 重试 出厂'
-}
 
 const search = ref('')
-const filteredSections = computed(() => {
-  const keyword = search.value.trim().toLowerCase()
-  if (!keyword) return visibleSections.value
-  return visibleSections.value.filter((item) =>
-    item.label.toLowerCase().includes(keyword)
-    || SECTION_KEYWORDS[item.id]?.toLowerCase().includes(keyword))
-})
-
-/** 离线时空列表不能写成「尚未配置」——那会被读成"配置丢了"。 */
-function emptyCopy(empty: string): string {
-  return props.daemonConnected ? empty : '运行时未连接，暂时读不到数据（离线 ≠ 没有配置）'
-}
-
-/** 扩展页技能类目内的二级视图：本地已安装 / 技能市场。 */
-const skillsView = ref<'installed' | 'market'>('installed')
+const filteredSections = computed(() => filterSections(sectionsForPage(props.page), search.value))
 
 /** 扩展页连接器类目内的二级视图：卡片商店 / MCP 高级配置。 */
 const connectorsView = ref<'store' | 'advanced'>('store')
@@ -262,14 +123,11 @@ function onPanelError(message: string): void {
   error.value = message
 }
 
-function showPath(path: string): void {
-  void window.haoyue.showItemInFolder(path)
-}
-
 async function loadCurrentSection(): Promise<void> {
   if (!props.open || !props.daemonConnected) return
-  // 专家目录与诊断看板自行加载，避免外壳再套一层 loading。
-  if (section.value === 'experts' || section.value === 'diagnostics') return
+  // 专家目录、诊断看板、技能与规则记忆各自加载，避免外壳再套一层 loading。
+  if (section.value === 'experts' || section.value === 'diagnostics'
+    || section.value === 'skills' || section.value === 'rules-memory') return
   loading.value = true
   error.value = ''
   notice.value = ''
@@ -277,8 +135,6 @@ async function loadCurrentSection(): Promise<void> {
     if (section.value === 'general') await loadGeneral()
     if (section.value === 'models') await loadModelCatalog()
     if (section.value === 'agent') await loadAgent()
-    if (section.value === 'skills') skills.value = await requestJson<SkillInfo[]>('skill.list')
-    if (section.value === 'rules-memory') await loadRulesMemory()
   } catch (reason) {
     fail(reason)
   } finally {
@@ -295,7 +151,7 @@ function normalizeReplyLanguage(value?: string): 'auto' | 'zh' | 'en' {
   return value === 'zh' || value === 'en' ? value : 'auto'
 }
 
-async function setReplyLanguage(value: 'auto' | 'zh' | 'en'): Promise<void> {
+async function changeReplyLanguage(value: 'auto' | 'zh' | 'en'): Promise<void> {
   if (replyLanguage.value === value) return
   const previous = replyLanguage.value
   replyLanguage.value = value
@@ -310,44 +166,6 @@ async function setReplyLanguage(value: 'auto' | 'zh' | 'en'): Promise<void> {
         : '回复语言已设为跟随系统：中文系统默认中文回复，其它系统默认英文回复'
   } catch (reason) {
     replyLanguage.value = previous
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-function normalizeMemoryMode(value?: string): 'auto' | 'manual' {
-  return value === 'manual' ? 'manual' : 'auto'
-}
-
-async function loadRulesMemory(): Promise<void> {
-  const config = await requestJson<{ rulesEnabled?: boolean; memoryMode?: string }>('advanced.get')
-  rulesEnabled.value = config.rulesEnabled ?? true
-  memoryMode.value = normalizeMemoryMode(config.memoryMode)
-}
-
-async function setRulesMemory(payload: { rulesEnabled?: boolean; memoryMode?: 'auto' | 'manual' }): Promise<void> {
-  const previousRules = rulesEnabled.value
-  const previousMode = memoryMode.value
-  if (payload.rulesEnabled !== undefined) rulesEnabled.value = payload.rulesEnabled
-  if (payload.memoryMode !== undefined) memoryMode.value = payload.memoryMode
-  beginAction('rulesMemory.set')
-  try {
-    const config = await requestJson<{ rulesEnabled: boolean; memoryMode: string }>(
-      'advanced.set',
-      { rulesEnabled: rulesEnabled.value, memoryMode: memoryMode.value }
-    )
-    rulesEnabled.value = config.rulesEnabled
-    memoryMode.value = normalizeMemoryMode(config.memoryMode)
-    if (!rulesEnabled.value)
-      notice.value = '规则注入已停用：Agent 不再读取 AGENTS.md，仅对话中的显式指令生效'
-    else if (memoryMode.value === 'manual')
-      notice.value = '记忆已切换为手动管理：Agent 把 MEMORY.md 视为只读，仅你能在编辑器中维护'
-    else
-      notice.value = '记忆已切换为自动管理：Agent 可在会话中沉淀长期事实到 MEMORY.md'
-  } catch (reason) {
-    rulesEnabled.value = previousRules
-    memoryMode.value = previousMode
     fail(reason)
   } finally {
     endAction()
@@ -455,80 +273,22 @@ async function setVisionModel(): Promise<void> {
   }
 }
 
-async function toggleSkill(skill: SkillInfo): Promise<void> {
-  beginAction(`skill.toggle:${skill.name}`)
-  try {
-    skills.value = await requestJson<SkillInfo[]>('skill.toggle', { name: skill.name, enabled: !skill.enabled })
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-// 删除技能：全局目录可删，工作区技能属于项目文件（后端会拒绝），这里直接隐藏入口。
-// 两段式确认——第一下变成「确认删除」，第二下才真正执行，避免误点丢技能。
-const pendingSkillDelete = ref<string | null>(null)
-
-async function deleteSkill(skill: SkillInfo): Promise<void> {
-  if (skill.scope === 'workspace') return
-  if (pendingSkillDelete.value !== skill.name) {
-    pendingSkillDelete.value = skill.name
-    return
-  }
-  beginAction(`skill.delete:${skill.name}`)
-  try {
-    skills.value = await requestJson<SkillInfo[]>('skill.delete', { name: skill.name })
-    notice.value = `已删除技能「${skill.name}」`
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    pendingSkillDelete.value = null
-    endAction()
-  }
-}
-
-async function importSkills(): Promise<void> {
-  if (!props.daemonConnected) return
-  const selection = await window.haoyue.selectSkillFiles()
-  if (selection.paths.length === 0) return
-
-  beginAction('skill.import')
-  try {
-    for (const path of selection.paths)
-      skills.value = await requestJson<SkillInfo[]>('skill.import', { path })
-    notice.value = `已导入 ${selection.paths.length} 个全局技能`
-  } catch (reason) {
-    fail(reason)
-  } finally {
-    endAction()
-  }
-}
-
-function normalizedSection(value?: SettingsSection): SettingsSection {
-  if (props.page === 'extensions') {
-    return value === 'skills' || value === 'experts' ? value : 'mcp'
-  }
-  return value ?? 'general'
-}
-
 watch(() => props.open, (open) => {
   if (!open) return
-  section.value = normalizedSection(props.initialSection)
+  section.value = normalizeSection(props.page, props.initialSection)
   void loadCurrentSection()
 }, { immediate: true })
 watch(() => props.initialSection, (value) => {
   if (!props.open || !value) return
-  section.value = normalizedSection(value)
+  section.value = normalizeSection(props.page, value)
   void loadCurrentSection()
 })
 watch(() => props.page, () => {
   if (!props.open) return
-  section.value = normalizedSection(props.initialSection)
+  section.value = normalizeSection(props.page, props.initialSection)
   void loadCurrentSection()
 })
 watch(section, (next) => {
-  if (next === 'skills') skillsView.value = 'installed'
   if (next === 'mcp') connectorsView.value = 'store'
   void loadCurrentSection()
 })
@@ -601,20 +361,6 @@ onBeforeUnmount(() => {
           没有匹配的设置项，试试「模型」「网络」「推理」
         </p>
       </div>
-
-      <!--
-      <div class="settings-nav-footer">
-        <span class="settings-connection" :class="{ online: daemonConnected }" :title="daemonEndpoint">
-          <Circle :size="8" fill="currentColor" />
-          <span>{{ daemonConnected ? '运行时已连接' : '运行时离线' }}</span>
-        </span>
-        <button v-if="!daemonConnected" class="icon-button compact reconnect-btn" title="重新连接"
-          @click="emit('reconnect')">
-          <RefreshCw :size="13" />
-        </button>
-      </div>
-      -->
-
     </nav>
 
     <main class="settings-main">
@@ -635,52 +381,9 @@ onBeforeUnmount(() => {
         </div>
 
         <template v-else-if="section === 'general'">
-          <div class="settings-section-heading">
-            <div>
-              <h3>常规</h3>
-            </div>
-          </div>
-
-          <section class="settings-group">
-            <div class="settings-row">
-              <div><strong>外观</strong><small>界面主题</small></div>
-              <SelectMenu :model-value="theme" class="settings-select select-compact" :options="THEME_OPTIONS"
-                label="外观" @update:model-value="changeTheme" />
-            </div>
-            <div class="settings-row">
-              <div>
-                <strong>回复语言</strong>
-                <small>模型先识别输入语言，再以目标语言回复；跟随系统 = 中文系统默认中文</small>
-              </div>
-              <SelectMenu :model-value="replyLanguage" class="settings-select select-compact"
-                :options="REPLY_LANGUAGE_OPTIONS" label="回复语言" :disabled="action === 'language.set'"
-                @update:model-value="changeReplyLanguage" />
-            </div>
-            <div class="settings-row">
-              <div>
-                <strong>发送快捷键</strong>
-                <small>Enter 直接发送（Shift+Enter 换行）；Ctrl+Enter 发送时裸 Enter 换行，适合多行输入</small>
-              </div>
-              <SelectMenu :model-value="sendKey" class="settings-select select-compact" :options="SEND_KEY_OPTIONS"
-                label="发送快捷键" @update:model-value="changeSendKey" />
-            </div>
-            <div class="settings-row">
-              <div><strong>运行时Runtime</strong><small>{{ daemonEndpoint }}</small></div>
-              <button class="secondary-button" @click="emit('reconnect')">
-                <RefreshCw :size="15" /> 重新连接
-              </button>
-            </div>
-          </section>
-
-          <section class="settings-group">
-            <div class="settings-section-heading">
-              <div>
-                <h3>工具执行策略</h3>
-              </div>
-            </div>
-            <ToolPolicyPanel />
-          </section>
-
+          <SettingsGeneralPanel :theme="theme" :reply-language="replyLanguage" :action="action"
+            :daemon-endpoint="daemonEndpoint" @change-theme="emit('changeTheme', $event)"
+            @change-reply-language="changeReplyLanguage" @reconnect="emit('reconnect')" />
         </template>
 
         <template v-else-if="section === 'network'">
@@ -714,65 +417,8 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'skills'">
-          <div class="settings-section-heading">
-            <div>
-              <h3>技能</h3>
-              <p v-if="page !== 'extensions' || skillsView === 'installed'">
-                {{ skills.filter((skill) => skill.enabled).length }} 已启用
-              </p>
-            </div>
-            <div class="row-actions">
-              <div v-if="page === 'extensions'" class="segmented-control">
-                <button :class="{ active: skillsView === 'installed' }" @click="skillsView = 'installed'">已安装</button>
-                <button :class="{ active: skillsView === 'market' }" @click="skillsView = 'market'">技能市场</button>
-              </div>
-              <button class="icon-button" title="刷新" @click="loadCurrentSection">
-                <RefreshCw :size="17" />
-              </button>
-              <button v-if="skillsView === 'installed' || page !== 'extensions'" class="secondary-button"
-                :disabled="action === 'skill.import'" @click="importSkills">
-                <LoaderCircle v-if="action === 'skill.import'" class="spin" :size="15" />
-                <Upload v-else :size="15" />导入技能
-              </button>
-            </div>
-          </div>
-
-          <OfficialSkillsPanel v-if="page === 'extensions' && skillsView === 'market'"
-            @changed="loadCurrentSection()" />
-
-          <template v-else>
-            <section class="settings-list">
-              <div v-if="skills.length === 0" class="empty-settings">{{ emptyCopy('尚未发现技能，可导入 .md 或 .zip 文件') }}</div>
-              <div v-for="skill in skills" :key="skill.name" class="settings-list-row skill-row">
-                <Wrench :size="17" />
-                <div class="list-main">
-                  <div>
-                    <strong :title="skill.name">{{ skill.name }}</strong>
-                    <span class="inline-badge">{{ skill.scope === 'workspace' ? '工作区' : '全局' }}</span>
-                    <span v-if="skill.version" class="version-text">v{{ skill.version }}</span>
-                  </div>
-                  <small>{{ skill.description || skill.directory }}</small>
-                </div>
-                <div class="row-controls">
-                  <button class="icon-button compact" title="打开位置" @click="showPath(skill.directory)">
-                    <FolderOpen :size="15" />
-                  </button>
-                  <button class="switch-control" :class="{ active: skill.enabled }"
-                    :aria-label="skill.enabled ? '禁用' : '启用'" @click="toggleSkill(skill)"><span /></button>
-                  <button v-if="skill.scope !== 'workspace'" class="icon-button compact danger-icon"
-                    :class="{ 'confirm-delete': pendingSkillDelete === skill.name }"
-                    :title="pendingSkillDelete === skill.name ? '再次点击确认删除' : '删除技能（仅全局安装副本）'"
-                    :aria-label="pendingSkillDelete === skill.name ? '确认删除技能' : '删除技能'"
-                    :disabled="action === `skill.delete:${skill.name}`"
-                    @click="deleteSkill(skill)">
-                    <LoaderCircle v-if="action === `skill.delete:${skill.name}`" class="spin" :size="15" />
-                    <template v-else-if="pendingSkillDelete === skill.name">确认</template>
-                    <Trash2 v-else :size="15" />
-                  </button>
-                </div>
-              </div>
-            </section>
-          </template>
+          <SettingsSkillsPanel :page="page" :connected="daemonConnected"
+            @notice="onPanelNotice" @error="onPanelError" />
         </template>
 
         <template v-else-if="section === 'experts'">
@@ -804,41 +450,8 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'rules-memory'">
-          <div class="settings-section-heading">
-            <div>
-              <h3>规则与记忆</h3>
-              <p>管理注入每次会话的工作区规则（AGENTS.md）与长期记忆（MEMORY.md）</p>
-            </div>
-            <div class="row-actions">
-              <button class="secondary-button" @click="emit('openRulesMemory')">
-                <ScrollText :size="15" /> 打开编辑器
-              </button>
-            </div>
-          </div>
-
-          <section class="settings-group">
-            <label class="provider-enabled-row">
-              <span>
-                <strong>工作区规则注入</strong>
-                <small>启用后，Agent 在每次会话开始时读取层级规则文件（AGENTS.md），子目录规则在涉及该目录的文件时优先；停用后仅对话中的显式指令生效，已保存的规则内容不受影响，重新开启即恢复。</small>
-              </span>
-              <input v-model="rulesEnabled" class="sr-only" type="checkbox"
-                :disabled="action === 'rulesMemory.set'" @change="setRulesMemory({ rulesEnabled })" />
-              <span class="toggle-switch" aria-hidden="true"><span /></span>
-            </label>
-          </section>
-
-          <section class="settings-group">
-            <div class="settings-row">
-              <div>
-                <strong>记忆管理方式</strong>
-                <small>自动：Agent 可在会话中把长期事实沉淀到 MEMORY.md；手动：Agent 把记忆视为只读上下文，仅你能在编辑器中维护</small>
-              </div>
-              <SelectMenu :model-value="memoryMode" class="settings-select select-compact"
-                :options="MEMORY_MODE_OPTIONS" label="记忆管理方式" :disabled="action === 'rulesMemory.set'"
-                @update:model-value="changeMemoryMode" />
-            </div>
-          </section>
+          <SettingsRulesMemoryPanel :connected="daemonConnected"
+            @notice="onPanelNotice" @error="onPanelError" @open-rules-memory="emit('openRulesMemory')" />
         </template>
 
         <template v-else-if="section === 'evolution'">

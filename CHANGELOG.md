@@ -2,6 +2,13 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [Unreleased]
+
+### 重构
+
+- **设置外壳瘦身**：分区清单、扩展中心类目、搜索关键词与命中规则、分区归一化下沉到 `settings-sections.ts`；常规页（外观/回复语言/发送快捷键/运行时连接/工具执行策略）拆为 `SettingsGeneralPanel.vue`，技能页（启停、导入、打开位置、两段式删除、技能市场二级视图）拆为 `SettingsSkillsPanel.vue` 并自行加载列表，规则与记忆页拆为 `SettingsRulesMemoryPanel.vue`。外壳只留导航、分区路由、离线横幅、提示条与智能体页状态，`SettingsDialog.vue` 970 → 583 行。
+- **设置页纳入组件回归**：新增 `settings-sections.test.ts` 六条（id 唯一且关键词齐全、扩展中心目录、按标签与关键词命中、空结果与空串、分区归一化）与 `settings-skills-panel.test.ts` 五条（列表与启用计数、启停载荷取反、工作区技能隐藏删除且全局技能两段式确认、多文件导入逐个上报、离线空态文案）；桌面用例 488 → 499（55 → 57 个文件）。
+
 ## [1.3.41] - 2026-12-03
 
 ### 重构

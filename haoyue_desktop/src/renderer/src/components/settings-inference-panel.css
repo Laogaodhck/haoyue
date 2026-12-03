@@ -1,0 +1,223 @@
+.inference-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inference-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.inference-note.is-ok { color: var(--accent); }
+.inference-note.is-error { color: var(--danger); }
+
+.inference-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inference-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.inference-head small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.inference-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.inference-param {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--surface-hover) 55%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.inference-param-label { color: var(--text-muted); }
+.inference-param-value { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.inference-param-source,
+.inference-param-measured {
+  margin-left: auto;
+  padding: 1px 6px;
+  color: var(--text-muted);
+  font-size: 10px;
+  background: var(--surface);
+  border-radius: 999px;
+}
+
+.inference-param-measured { color: var(--accent); }
+
+.inference-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.55;
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
+  border-radius: 8px;
+}
+
+.inference-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inference-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inference-inline-field input {
+  width: 68px;
+  padding: 5px 7px;
+  color: var(--text);
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+}
+
+.inference-bench {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 10px;
+  padding: 9px 11px;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.inference-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.inference-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.inference-grid input {
+  width: 100%;
+  padding: 7px 9px;
+  color: var(--text);
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.inference-resident {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-radius: 8px;
+}
+
+.inference-disclosure {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.inference-disclosure small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.inference-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+
+.inference-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.inference-preset-chip .preset-apply,
+.inference-preset-chip .preset-remove {
+  padding: 4px 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.inference-preset-chip .preset-apply:hover { color: var(--text); background: var(--surface-hover); }
+.inference-preset-chip .preset-remove { padding: 4px 7px; border-left: 1px solid var(--border); }
+.inference-preset-chip .preset-remove:hover { color: var(--danger); }
+
+.inference-preset-save {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.inference-preset-save input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 9px;
+  color: var(--text);
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}

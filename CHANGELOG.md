@@ -6,6 +6,9 @@
 
 ### 重构
 
+- **项目属性面板拆分**：工作区覆盖项的选项表、表单默认值、表单 → 规范化快照（缺失记 null，便于 diff）、配置回填与模型目录转下拉项下沉到 `project-agent-config.ts`；「读配置 → 填表」「表单 → diff → 保存 → 回读」两段异步流程与保存提示移到 `use-project-agent-config.ts`；462 行 scoped 样式迁到 `components/project-properties.css`。`ProjectPropertiesDialog.vue` 1010 → 443 行，模板绑定保持不变。
+- **推理加速面板拆分**：本地模型看板、显存治理、回合预算、上下文压缩比例、提供商级默认、预热/卸载/基准测试与参数预设的全部状态和动作移到 `use-inference-panel.ts`；预设的 localStorage 读写与命名规则独立成 `inference-presets.ts`；223 行样式迁到 `components/settings-inference-panel.css`。`SettingsInferencePanel.vue` 1009 → 268 行，组件只保留排版与文档注释里的写入口约定。
+- **两组面板纳入组件回归**：新增 `project-agent-config.test.ts` 六条（空表单全 null、验证链裁行、非数字温度不入库、三态自动验证、配置回填与快照往返、模型下拉首项继承）与 `inference-panel.test.ts` 七条（只读本地已启用模型、生效参数与来源/实测、模型级覆盖警告、驻留策略保存载荷、回合预算夹取、预设落盘与重名拦截、确认后删除预设）；桌面用例 475 → 488（53 → 55 个文件）。
 - **会话阅读位下沉组合式**：滚动跟随、视口测量、虚拟列表窗口与长会话测高缓存从 `App.vue` 迁到 `use-conversation-scroll.ts`；窗口计算独立成纯函数 `computeVirtualWindow`（上下占位之和恒等于全文高度，检索时禁用裁剪）。测高仍然不触发重算（避免挂载 → 测量 → 换窗口自激），只在切任务清空缓存时用代次让窗口按估算高度重算一次。`App.vue` 1985 → 1933 行。
 - **阅读位纳入组件回归**：新增 `conversation-scroll.test.ts` 十条——短会话全量挂载、长会话按视口开窗且占位补齐总高、检索时禁用裁剪、未测高行用估算值且负高度被忽略、测高/清空切换、滚出底部取消跟随、回到底部恢复跟随、非跟随时不自动滚底（`force` 强制）、`jumpToLatest` 平滑回底、未挂载元素与视口测量；桌面用例 465 → 475（52 → 53 个文件）。
 

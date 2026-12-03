@@ -2,6 +2,14 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [1.3.46] - 2026-12-03
+
+### 重构
+
+- **计划任务页拆分**：列表加载、新建/编辑草稿、保存校验、启停、立即运行、删除与运行结果摘要下沉到 `use-scheduled-tasks.ts`（任务域不含页面生命周期）；385 行 scoped 样式迁到 `components/scheduled-tasks.css`（`<style scoped src>`）。`ScheduledTasksDialog.vue` 789 → 243 行，模板绑定未改。
+- **提供商编辑器拆分**：回填、模型列表增删、cURL/Python 导入、本地 GGUF 扫描与注册、高级选项默认值、保存载荷（未展开高级区时压回默认）下沉到 `use-provider-editor.ts`；模型列表与扫描结果拆为 `ProviderModelsSection.vue`（变更全部以事件抛回父级）。`ProviderEditorDialog.vue` 752 → 351 行，弹窗骨架、快捷键与两个子弹窗留在组件里。
+- **两页纳入回归**：新增 `use-scheduled-tasks.test.ts` 十一条（未打开不请求、列表加载、新建/编辑草稿与自定义 cron、预设写入、空值拦截、create/update 分派、启停与运行 action、工作目录映射、时间/状态/摘要格式化）与 `use-provider-editor.test.ts` 十条（回填与高级区判定、批量加模型、cURL 导入与失败提示、本地 GGUF 与 mmproj 拦截、未开高级压回默认、删除密钥优先、扫描目录缺失、协议切换补地址）；另有 `ProviderModelsSection.test.ts` 四条（数量与空态、输入与添加事件、配置/删除与本地加载入口、扫描注册）。桌面用例 550 → 575（64 → 67 个文件）。
+
 ## [1.3.45] - 2026-12-03
 
 ### 重构

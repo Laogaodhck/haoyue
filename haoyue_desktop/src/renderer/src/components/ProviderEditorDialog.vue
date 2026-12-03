@@ -1,54 +1,17 @@
 <script setup lang="ts">
-import { daemonRequest } from '../daemon-rpc'
-import { ClipboardPaste, Eye, EyeOff, FolderOpen, Gauge, Plus, RefreshCw, Save, Settings2, Trash2, Wand2, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { ClipboardPaste, Eye, EyeOff, FolderOpen, RefreshCw, Save, Wand2, X } from '@lucide/vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import FieldLabel from './FieldLabel.vue'
 import SelectMenu from './SelectMenu.vue'
 import ModelConfigModal, { type ModelDetailConfig } from './ModelConfigModal.vue'
-import type { LocalModelLoadSettings } from '../model-load-settings'
 import ModelLoadSettingsDialog from './ModelLoadSettingsDialog.vue'
-import { formatTokenCount } from '../app-helpers'
-import { PROVIDER_PROTOCOLS, providerProtocol, type ProviderKind } from '../provider-presets'
-import { parseProviderImport } from '../provider-import'
+import ProviderModelsSection from './ProviderModelsSection.vue'
+import { PROVIDER_PROTOCOLS, providerProtocol } from '../provider-presets'
+import type { LocalModelLoadSettings } from '../model-load-settings'
+import { useProviderEditor, type ProviderFormValue } from '../use-provider-editor'
 
-export interface ProviderFormValue {
-  id: string
-  name: string
-  kind: ProviderKind
-  baseUrl: string
-  modelListUrl: string
-  apiKey: string
-  clearApiKey: boolean
-  models: string
-  modelsDirectory: string
-  modelDetails?: ModelDetailConfig[]
-  enabled: boolean
-  priority: number
-  timeoutSeconds: number
-  proxy: string
-  promptCaching: boolean
-  organization: string
-  /** 本地推理线程数；null = 交给 llama.cpp 自选。 */
-  threads: number | null
-  localPrefixReuse: boolean
-  /** 自定义请求头，一行一条 `Name: Value`（密钥类头的值不回传，留空即保持原值）。 */
-  headersText: string
-  /** 思考档位映射，一行一条 `level=wire`。 */
-  reasoningEffortMapText: string
-}
-
-export interface ScannedLocalModel {
-  id: string
-  path: string
-  sizeBytes: number
-  displayName: string
-  architecture?: string | null
-  trainedContext?: number | null
-  contextWindow: number
-  maxOutput: number
-  /** 2.6 量化引导：低效档位（Q8/FP16 级）才有值。 */
-  quantization?: { label: string; bitsPerWeight?: number | null; advice: string } | null
-}
+/// 提供商编辑器：表单域（回填 / 模型 / 导入 / 扫描 / 保存载荷）在 `use-provider-editor`，
+/// 模型列表在 `ProviderModelsSection`；这里只留弹窗骨架、滚动区、快捷键与两个子弹窗。
 
 const props = defineProps<{
   open: boolean
@@ -65,245 +28,56 @@ const emit = defineEmits<{
   save: [value: ProviderFormValue]
 }>()
 
-const form = reactive<ProviderFormValue>({
-  id: '', name: '', kind: 'openai', baseUrl: '', modelListUrl: '', apiKey: '', clearApiKey: false, models: '', modelsDirectory: '',
-  enabled: true, priority: 0, timeoutSeconds: 120, proxy: '', promptCaching: true,
-  organization: '', threads: null, localPrefixReuse: true, headersText: '', reasoningEffortMapText: ''
-})
-const modelList = ref<ModelDetailConfig[]>([])
-const newModelInput = ref('')
+const protocolOptions = PROVIDER_PROTOCOLS
+const firstInput = ref<HTMLInputElement | null>(null)
 const modelConfigModalOpen = ref(false)
 const selectedModelConfig = ref<ModelDetailConfig | null>(null)
 const loadSettingsOpen = ref(false)
 const loadSettingsModel = ref<ModelDetailConfig | null>(null)
-const firstInput = ref<HTMLInputElement | null>(null)
-const revealKey = ref(false)
-const protocolOptions = PROVIDER_PROTOCOLS
 
-const showAdvanced = ref(false)
-/** 打开编辑时回填表单会改写 kind；此间不应用协议预设，避免覆盖已存 Base URL。 */
-const hydrating = ref(false)
-
-const importOpen = ref(false)
-const importText = ref('')
-const importError = ref('')
-const importNote = ref('')
-
-const apiKeyPlaceholder = computed((): string =>
-  props.keyConfigured
-    ? '已保存 · 留空保持不变'
-    : (providerProtocol(form.kind)?.keyHint ?? 'sk-…')
-)
-
-const modelInputPlaceholder = computed((): string => {
-  if (form.kind === 'local') {
-    return '也可手动输入 GGUF 文件名，如 DeepSeek-R1-0528-Qwen3-8B-Q4_K_M.gguf'
-  }
-  const hint = providerProtocol(form.kind)?.modelHint
-  return hint
-    ? `输入模型 ID，如 ${hint}，支持逗号或换行粘贴批量输入`
-    : '输入模型 ID，如 gpt-5，支持逗号或换行粘贴批量输入'
+const {
+  form,
+  modelList,
+  newModelInput,
+  revealKey,
+  showAdvanced,
+  importOpen,
+  importText,
+  importError,
+  importNote,
+  scannedModels,
+  scanningModels,
+  scanError,
+  scanDirectory,
+  localSaveError,
+  apiKeyPlaceholder,
+  modelInputPlaceholder,
+  loadSettingsProviderId,
+  isLocalKind,
+  formatSize,
+  onAdvancedToggle,
+  addModel,
+  removeModel,
+  applyImport,
+  scanLocalModels,
+  browseModelsDirectory,
+  registerScanned,
+  registerAllScanned,
+  applyLoadSettings,
+  hydrate,
+  save
+} = useProviderEditor({
+  open: () => props.open,
+  editingId: () => props.editingId,
+  value: () => props.value,
+  saving: () => props.saving === true,
+  keyConfigured: () => props.keyConfigured === true,
+  defaultModelsDirectory: () => props.defaultModelsDirectory,
+  onSave: (value) => emit('save', value)
 })
 
-const scannedModels = ref<ScannedLocalModel[]>([])
-const scanningModels = ref(false)
-const scanError = ref('')
-const scanDirectory = ref('')
-const localSaveError = ref('')
-
-function hasCustomAdvancedSettings(val: ProviderFormValue): boolean {
-  return (
-    (val.timeoutSeconds !== undefined && val.timeoutSeconds !== 120) ||
-    (val.priority !== undefined && val.priority !== 0) ||
-    Boolean(val.proxy && val.proxy.trim() !== '') ||
-    val.enabled === false ||
-    val.promptCaching === false ||
-    (val.organization ?? '').trim() !== '' ||
-    Boolean(val.threads) ||
-    val.localPrefixReuse === false ||
-    (val.headersText ?? '').trim() !== '' ||
-    (val.reasoningEffortMapText ?? '').trim() !== ''
-  )
-}
-
-function resetAdvancedToDefaults(): void {
-  form.timeoutSeconds = 120
-  form.priority = 0
-  form.proxy = ''
-  form.enabled = true
-  form.promptCaching = true
-  form.organization = ''
-  form.threads = null
-  form.localPrefixReuse = true
-  form.headersText = ''
-  form.reasoningEffortMapText = ''
-}
-
-function onAdvancedToggle(): void {
-  if (!showAdvanced.value) {
-    resetAdvancedToDefaults()
-  }
-}
-
-function syncModelsFromProps(): void {
-  if (props.value.modelDetails && props.value.modelDetails.length > 0) {
-    modelList.value = props.value.modelDetails.map((m) => ({ ...m }))
-  } else if (props.value.models) {
-    const ids = props.value.models
-      .split(/[\n,]/)
-      .map((s) => s.trim())
-      .filter(Boolean)
-    modelList.value = ids.map((id) => ({
-      id,
-      alias: undefined,
-      contextWindow: 1000000,
-      maxOutput: 128000,
-      vision: false
-    }))
-  } else {
-    modelList.value = []
-  }
-}
-
-function addModel(): void {
-  const raw = newModelInput.value.trim()
-  if (!raw) return
-  const ids = raw.split(/[\n,]/).map((s) => s.trim()).filter(Boolean)
-  for (const id of ids) {
-    if (!modelList.value.some((m) => m.id.toLowerCase() === id.toLowerCase())) {
-      modelList.value.push({
-        id,
-        alias: undefined,
-        contextWindow: 1000000,
-        maxOutput: 128000,
-        vision: false
-      })
-    }
-  }
-  newModelInput.value = ''
-}
-
-/**
- * 解析 cURL / Python 片段并回填。只填入识别到的字段，未识别项保留现状；
- * 粘贴内容解析后立即清空，避免密钥文本长期停留在输入框里。
- */
-function applyImport(): void {
-  importError.value = ''
-  importNote.value = ''
-  const result = parseProviderImport(importText.value)
-  if (!result.baseUrl && !result.apiKey && result.models.length === 0) {
-    importError.value = '未能识别出 API 地址、密钥或模型；请确认粘贴的是 cURL / Python 调用代码。'
-    return
-  }
-
-  if (result.baseUrl) {
-    if (form.kind !== result.kind) form.kind = result.kind
-    form.baseUrl = result.baseUrl
-  }
-  if (result.apiKey) {
-    form.apiKey = result.apiKey
-    form.clearApiKey = false
-    revealKey.value = false
-  }
-  for (const id of result.models) {
-    if (!modelList.value.some((model) => model.id.toLowerCase() === id.toLowerCase())) {
-      modelList.value.push({
-        id,
-        alias: undefined,
-        contextWindow: 1000000,
-        maxOutput: 128000,
-        vision: false
-      })
-    }
-  }
-  if (!props.editingId) {
-    if (!form.id.trim() && result.suggestedId) form.id = result.suggestedId
-    if (!form.name.trim() && result.suggestedName) form.name = result.suggestedName
-  }
-
-  const filled = [
-    result.baseUrl ? `API 地址 ${result.baseUrl}` : '',
-    result.apiKey ? 'API Key' : '',
-    result.models.length > 0 ? `${result.models.length} 个模型` : ''
-  ].filter(Boolean)
-  importNote.value = filled.length > 0 ? `已回填：${filled.join('、')}。` : ''
-  importError.value = result.warnings.join(' ')
-  importText.value = ''
-}
-
-function isLocalKind(): boolean {
-  return form.kind === 'local'
-}
-
-function isRegistered(model: ScannedLocalModel): boolean {
-  return modelList.value.some((m) => m.id.toLowerCase() === model.id.toLowerCase())
-}
-
-async function scanLocalModels(): Promise<void> {
-  scanningModels.value = true
-  scanError.value = ''
-  try {
-    const params: Record<string, unknown> = {}
-    const directory = scanDirectory.value.trim()
-    if (directory) params.directory = directory
-    const response = await daemonRequest('local.models', params)
-    const result = JSON.parse(response.data) as {
-      directory: string
-      exists: boolean
-      models: ScannedLocalModel[]
-    }
-    scannedModels.value = result.models
-    scanDirectory.value = result.directory
-    if (!result.exists) scanError.value = `模型目录不存在：${result.directory}`
-  } catch (reason) {
-    scanError.value = reason instanceof Error ? reason.message : String(reason)
-  } finally {
-    scanningModels.value = false
-  }
-}
-
-async function browseModelsDirectory(): Promise<void> {
-  const directory = await window.haoyue.selectModelDirectory()
-  if (!directory) return
-  form.modelsDirectory = directory
-  scanDirectory.value = directory
-  await scanLocalModels()
-}
-
-/** Local models must be GGUF files; anything else would fail at load time. */
-function localModelValidationError(): string {
-  if (!isLocalKind()) return ''
-  const invalid = modelList.value.find((m) => !m.id.trim().toLowerCase().endsWith('.gguf'))
-  if (invalid) return `本地模型必须为 .gguf 文件：${invalid.id}`
-  // mmproj 文件是视觉投影器，加载必然失败；主模型会自动识别同目录的投影器。
-  const projector = modelList.value.find((m) => m.id.toLowerCase().includes('mmproj'))
-  if (projector) return `mmproj 文件是视觉投影器，不能注册为聊天模型（主模型会自动识别）：${projector.id}`
-  return ''
-}
-
-function registerScanned(model: ScannedLocalModel): void {
-  if (isRegistered(model)) return
-  modelList.value.push({
-    id: model.id,
-    alias: model.displayName,
-    contextWindow: model.contextWindow,
-    maxOutput: model.maxOutput,
-    vision: false,
-    localPath: model.path
-  })
-}
-
-function registerAllScanned(): void {
-  for (const model of scannedModels.value) registerScanned(model)
-}
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
-  return `${Math.round(bytes / 1024 ** 2)} MB`
-}
-
-function removeModel(index: number): void {
-  modelList.value.splice(index, 1)
+function close(): void {
+  if (!props.saving) emit('close')
 }
 
 function openModelConfig(model: ModelDetailConfig): void {
@@ -312,7 +86,7 @@ function openModelConfig(model: ModelDetailConfig): void {
 }
 
 function handleModelConfigSave(updated: ModelDetailConfig): void {
-  const index = modelList.value.findIndex((m) => m.id === updated.id)
+  const index = modelList.value.findIndex((item) => item.id === updated.id)
   if (index !== -1) {
     modelList.value[index] = { ...updated }
   }
@@ -326,66 +100,9 @@ function openLoadSettings(model: ModelDetailConfig): void {
   loadSettingsOpen.value = true
 }
 
-const loadSettingsProviderId = computed((): string | null =>
-  props.editingId?.trim() || form.id.trim() || null
-)
-
-/** 加载配置保存成功后同步到本地模型列表，随提供商保存一起 round-trip。 */
 function handleLoadSettingsSaved(load: LocalModelLoadSettings | null): void {
-  const model = loadSettingsModel.value
-  if (!model) return
-  const index = modelList.value.findIndex((m) => m.id === model.id)
-  if (index !== -1) {
-    const entry = modelList.value[index]
-    if (entry) {
-      const updated: ModelDetailConfig = { ...entry, load }
-      modelList.value[index] = updated
-      loadSettingsModel.value = updated
-    }
-  }
-}
-
-function close(): void {
-  if (!props.saving) emit('close')
-}
-
-function save(): void {
-  if (!form.id.trim() || props.saving) return
-  if (isLocalKind()) {
-    localSaveError.value = localModelValidationError()
-    if (localSaveError.value) return
-  } else {
-    localSaveError.value = ''
-  }
-  if (!showAdvanced.value) {
-    resetAdvancedToDefaults()
-  }
-  const currentModels = modelList.value.map((m) => m.id).filter(Boolean)
-  emit('save', {
-    ...form,
-    id: form.id.trim(),
-    name: form.name.trim(),
-    baseUrl: form.baseUrl.trim(),
-    // 「删除已存密钥」优先于本次输入，二者不会同时生效。
-    apiKey: form.clearApiKey ? '' : form.apiKey.trim(),
-    models: currentModels.join('\n'),
-    modelsDirectory: form.modelsDirectory.trim(),
-    modelDetails: modelList.value.map((m) => ({ ...m })),
-    timeoutSeconds: showAdvanced.value
-      ? (Number.isFinite(form.timeoutSeconds) && form.timeoutSeconds >= 5 ? form.timeoutSeconds : 120)
-      : 120,
-    priority: showAdvanced.value
-      ? (Number.isFinite(form.priority) ? form.priority : 0)
-      : 0,
-    proxy: showAdvanced.value ? form.proxy.trim() : '',
-    enabled: showAdvanced.value ? form.enabled : true,
-    promptCaching: showAdvanced.value ? form.promptCaching : true,
-    organization: showAdvanced.value ? form.organization.trim() : '',
-    threads: showAdvanced.value && form.threads && form.threads > 0 ? Math.floor(form.threads) : null,
-    localPrefixReuse: showAdvanced.value ? form.localPrefixReuse : true,
-    headersText: showAdvanced.value ? form.headersText.trim() : '',
-    reasoningEffortMapText: showAdvanced.value ? form.reasoningEffortMapText.trim() : ''
-  })
+  const updated = applyLoadSettings(loadSettingsModel.value, load)
+  if (updated) loadSettingsModel.value = updated
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -396,55 +113,14 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-watch(() => props.open, (open) => {
-  if (!open) return
-  hydrating.value = true
-  Object.assign(form, props.value)
-  syncModelsFromProps()
-  newModelInput.value = ''
-  showAdvanced.value = Boolean(props.editingId && hasCustomAdvancedSettings(props.value))
-  if (!showAdvanced.value) {
-    resetAdvancedToDefaults()
-  }
-  revealKey.value = false
-  importOpen.value = false
-  importText.value = ''
-  importError.value = ''
-  importNote.value = ''
-  scannedModels.value = []
-  scanError.value = ''
-  localSaveError.value = ''
-  scanDirectory.value = isLocalKind()
-    ? (form.modelsDirectory.trim() || props.defaultModelsDirectory || '')
-    : ''
-  if (isLocalKind()) void scanLocalModels()
-  document.addEventListener('keydown', handleKeydown)
-  void nextTick(() => {
-    hydrating.value = false
-    firstInput.value?.focus()
-  })
-}, { immediate: true })
-
-watch(() => form.kind, (kind, previous) => {
-  // 用户切换协议时按预设补 Base URL：只在当前地址为空、或仍是上一份预设地址时覆盖，
-  // 手填过的地址（网关 / 代理）保持不变。打开编辑时的回填由 hydrating 挡住。
-  if (!hydrating.value && previous && previous !== kind) {
-    const current = form.baseUrl.trim()
-    const previousBase = providerProtocol(previous)?.baseUrl ?? ''
-    if (!current || current === previousBase) {
-      form.baseUrl = providerProtocol(kind)?.baseUrl ?? ''
-    }
-  }
-  if (kind !== 'local') return
-  scannedModels.value = []
-  scanError.value = ''
-  scanDirectory.value = form.modelsDirectory.trim() || props.defaultModelsDirectory || ''
-  void scanLocalModels()
-})
-
 watch(() => props.open, (open, previous) => {
-  if (!open && previous) document.removeEventListener('keydown', handleKeydown)
-})
+  if (open) {
+    void hydrate().then(() => nextTick(() => firstInput.value?.focus()))
+    document.addEventListener('keydown', handleKeydown)
+    return
+  }
+  if (previous) document.removeEventListener('keydown', handleKeydown)
+}, { immediate: true })
 
 onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
 </script>
@@ -557,88 +233,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
                     </label>
                   </div>
                 </div>
-                <div class="span-2 provider-models-block">
-                  <div class="provider-models-header">
-                    <FieldLabel en="Models" zh="模型列表" help="此模型提供商可用的模型。可点击每行右侧设置按钮配置多模态/视觉支持与上下文参数。" required />
-                    <small class="models-count-badge">{{ modelList.length }} 个模型</small>
-                  </div>
-
-                  <div class="model-add-bar">
-                    <input v-model="newModelInput" class="model-add-input"
-                      :placeholder="modelInputPlaceholder"
-                      @keydown.enter.prevent="addModel" />
-                    <button type="button" class="secondary-button compact-button add-model-btn"
-                      :disabled="!newModelInput.trim()" @click="addModel">
-                      <Plus :size="14" /> 添加模型
-                    </button>
-                  </div>
-
-                  <div v-if="form.kind === 'local' && scannedModels.length > 0" class="local-scan-block">
-                    <div class="local-scan-header">
-                      <small>模型目录中的 GGUF 文件（{{ scannedModels.length }}）</small>
-                      <button type="button" class="secondary-button compact-button" @click="registerAllScanned">
-                        <Plus :size="13" /> 注册全部
-                      </button>
-                    </div>
-                    <div class="local-scan-list">
-                      <div v-for="model in scannedModels" :key="model.id" class="model-table-row">
-                        <div class="model-row-left">
-                          <span class="model-row-id" :title="model.path">{{ model.displayName }}</span>
-                          <span v-if="model.architecture" class="model-badge" :title="`架构：${model.architecture}`">{{ model.architecture }}</span>
-                          <span class="model-badge context-badge">{{ formatSize(model.sizeBytes) }}</span>
-                          <span class="model-badge context-badge" :title="`训练上下文：${model.trainedContext ?? '未知'} Tokens`">
-                            {{ formatTokenCount(model.contextWindow) }}
-                          </span>
-                          <span v-if="model.quantization?.advice" class="model-badge quant-hint-badge" :title="model.quantization.advice">
-                            {{ model.quantization.label || '低效量化' }} · 建议换 Q4_K_M
-                          </span>
-                        </div>
-                        <div class="model-row-actions">
-                          <button type="button" class="secondary-button compact-button" :disabled="isRegistered(model)"
-                            @click="registerScanned(model)">
-                            {{ isRegistered(model) ? '已注册' : '注册' }}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div v-if="modelList.length === 0" class="models-empty-tip">
-                    {{ form.kind === 'local' ? '暂未注册模型；填写模型目录后点击「扫描模型」一键注册' : '暂未添加模型，请在上方输入框添加模型 ID' }}
-                  </div>
-
-                  <div v-else class="provider-models-table">
-                    <div v-for="(model, idx) in modelList" :key="model.id" class="model-table-row">
-                      <div class="model-row-left">
-                        <span class="model-row-id">{{ model.id }}</span>
-                        <span v-if="model.vision" class="model-badge vision-badge" title="支持多模态 / 视觉">
-                          <Eye :size="11" /> 多模态
-                        </span>
-                        <span v-if="model.alias" class="model-badge alias-badge" :title="`别名: ${model.alias}`">
-                          {{ model.alias }}
-                        </span>
-                        <span class="model-badge context-badge"
-                          :title="`上下文窗口: ${(model.contextWindow || 1000000).toLocaleString()} Tokens`">
-                          {{ formatTokenCount(model.contextWindow) }}
-                        </span>
-                      </div>
-                      <div class="model-row-actions">
-                        <button type="button" class="icon-button compact" title="配置模型参数与多模态"
-                          @click="openModelConfig(model)">
-                          <Settings2 :size="15" />
-                        </button>
-                        <button v-if="isLocalKind()" type="button" class="icon-button compact"
-                          title="模型加载配置（上下文 / 性能 / 内存 / 采样）" @click="openLoadSettings(model)">
-                          <Gauge :size="15" />
-                        </button>
-                        <button type="button" class="icon-button compact danger-icon" title="删除模型"
-                          @click="removeModel(idx)">
-                          <Trash2 :size="15" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                <ProviderModelsSection :kind="form.kind" :models="modelList" :scanned="scannedModels"
+                  :new-input="newModelInput" :input-placeholder="modelInputPlaceholder" :format-size="formatSize"
+                  @update:new-input="newModelInput = $event" @add="addModel" @remove="removeModel"
+                  @configure="openModelConfig" @load-settings="openLoadSettings"
+                  @register="registerScanned" @register-all="registerAllScanned" />
               </div>
             </section>
 

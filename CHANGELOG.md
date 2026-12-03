@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 重构
+
+- **智能体团体面板拆分**：草稿模型、协作模式/失败策略/工具选项、保存前校验与提交载荷集中到 `agent-teams-model.ts`；编辑表单拆到 `AgentTeamEditor.vue`（组件内维护本地副本，保存时整份交回父面板，避免直接改 prop），运行面板拆到 `AgentTeamRunPanel.vue`，运行轨迹拆到 `AgentTeamRunsList.vue`，各带自己的 scoped 样式。`SettingsAgentTeamsPanel.vue` 1056 → 448 行。
+- **团体面板纳入组件回归**：新增 `agent-teams.test.ts` 六条——列表摘要徽章（只计启用成员）、编辑器创建并裁剪名称、空名称与无成员两条校验、成员行增删、运行面板发起 `team.run`、确认后 `team.delete`；桌面用例 453 → 459（50 → 51 个文件）。
+
 ### 修复
 
 - **团体运行测试串行化**：`TeamRunIndex` 是进程级单文件，`ReconcileOnStartup` 会遍历整份索引再清空；`TeamRunAsyncTests` 与 `TeamRunnerTests` 并行执行时，一方的 `TeamRunner` 写入 running 条目会让另一方的对账计数多出 1（CI 出现过 expected 1 / actual 2），清空索引还会抹掉对方数据。两个类改用 `[Collection(TeamRunCollection.Name)]` 的禁并行集合，串行执行。

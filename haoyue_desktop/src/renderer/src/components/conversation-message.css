@@ -1,0 +1,332 @@
+.dimmed {
+  opacity: .32;
+  transition: opacity 160ms ease;
+}
+
+.message-media {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.message-media-video {
+  width: min(100%, 520px);
+  max-height: 320px;
+  border-radius: 10px;
+  background: #000;
+}
+
+.message-media-audio {
+  width: min(100%, 420px);
+}
+
+.system-card {
+  margin: 2px 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.system-card-header {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  color: var(--text);
+  text-align: left;
+  background: var(--surface);
+}
+
+.system-card-header:hover {
+  background: var(--surface-hover);
+}
+
+.system-card-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+}
+
+.system-memory .system-card-icon {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.system-verify .system-card-icon {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.system-card-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.system-card-title strong,
+.system-card-title small {
+  display: block;
+}
+
+.system-card-title strong {
+  font-size: 13px;
+}
+
+.system-card-title small {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-card-header>.lucide-chevron-down {
+  flex: none;
+  color: var(--text-muted);
+  transition: transform 160ms ease;
+}
+
+.system-card-header>.lucide-chevron-down.rotated {
+  transform: rotate(180deg);
+}
+
+.system-card-body {
+  padding: 10px 14px;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border);
+}
+
+.system-card-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* 思考折叠的箭头旋转与工具行样式随 ConversationToolActivity 一起走全局 styles.css。 */
+
+.assistant-footer,
+.user-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  user-select: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.message:hover .assistant-footer,
+.assistant-message:hover .assistant-footer,
+.assistant-footer:focus-within,
+.assistant-footer.active,
+/* H7: the last bubble of the finished turn keeps its actions visible without hover. */
+.assistant-footer.always,
+.message:hover .user-footer,
+.user-message-stack:hover .user-footer,
+.user-footer:focus-within,
+.user-footer.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.assistant-actions,
+.user-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.action-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.action-btn.success {
+  color: var(--accent, #10b981);
+}
+
+.action-icon {
+  flex: none;
+}
+
+.message-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.interrupted-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--text-muted) 12%, transparent);
+  font-size: 11.5px;
+  user-select: none;
+}
+
+.incomplete-note {
+  color: var(--warning, #b36a20);
+  background: color-mix(in srgb, var(--warning, #b36a20) 12%, transparent);
+}
+
+.warning-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warning-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  color: var(--warning, #b36a20);
+  background: color-mix(in srgb, var(--warning, #b36a20) 10%, transparent);
+  font-size: 11.5px;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.warning-note > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.error-card {
+  overflow: hidden;
+  margin-top: 8px;
+  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 32%, var(--border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--danger, #ef4444) 6%, transparent);
+}
+
+.error-card-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.error-card-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--danger, #ef4444);
+  background: color-mix(in srgb, var(--danger, #ef4444) 14%, transparent);
+}
+
+.error-card-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.error-card-text strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.error-card-text small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.error-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger, #ef4444) 40%, transparent);
+  border-radius: 8px;
+  color: var(--danger, #ef4444);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.error-retry:hover {
+  color: #fff;
+  background: var(--danger, #ef4444);
+}
+
+.error-detail-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: none;
+  border-top: 1px solid color-mix(in srgb, var(--danger, #ef4444) 16%, transparent);
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.error-detail-toggle:hover {
+  color: var(--text);
+}
+
+.error-detail-toggle .chevron {
+  transition: transform 160ms ease;
+}
+
+.error-detail-toggle .chevron.rotated {
+  transform: rotate(180deg);
+}
+
+.error-detail {
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid color-mix(in srgb, var(--danger, #ef4444) 16%, transparent);
+  color: var(--text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

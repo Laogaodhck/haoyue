@@ -2,6 +2,13 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [Unreleased]
+
+### 重构
+
+- **消息气泡拆分**：工具活动区（思考折叠、工具行入参与结果、文件修改汇总卡）拆为 `ConversationToolActivity.vue`，附件区（用户文件、用户图片宫格、助手「已查看」图片）拆为 `ConversationAttachments.vue`；耗时/摘要/diff 统计/工具分组下沉 `conversation-tools.ts`，正文内联媒体路径识别下沉 `conversation-media.ts`（去重并最多取 4 条），朗读状态与音频元素收进 `use-speech-playback.ts`（卸载自动停播）；332 行 scoped 样式迁到 `components/conversation-message.css`。`ConversationMessage.vue` 944 → 393 行。
+- **消息组件纳入回归**：新增 `conversation-message.test.ts` 七条（用户文件与图片、工具行耗时与展开、修改卡统计与 `openDiff`、错误卡重试、复制反馈 1.5 秒复位、朗读合成与二次点击停止、压缩系统卡）与 `conversation-media.test.ts` 六条（媒体路径提取与分类、去重与上限、耗时格式、摘要优先级、diff 统计、工具分组）；桌面用例 499 → 512（57 → 59 个文件）。
+
 ## [1.3.42] - 2026-12-03
 
 ### 重构

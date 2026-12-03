@@ -3,7 +3,7 @@ import { FolderOpen, Save, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import ComboboxInput, { ComboboxOption } from './ComboboxInput.vue'
 import FieldLabel from './FieldLabel.vue'
-import type { LocalModelLoadSettings } from './ModelLoadSettingsDialog.vue'
+import type { LocalModelLoadSettings } from '../model-load-settings'
 
 const tokenPresets: ComboboxOption[] = [
   { value: 128000, label: '128K', description: '128,000 Tokens' },

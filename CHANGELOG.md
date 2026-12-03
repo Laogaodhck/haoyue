@@ -8,6 +8,8 @@
 
 - **智能体团体面板拆分**：草稿模型、协作模式/失败策略/工具选项、保存前校验与提交载荷集中到 `agent-teams-model.ts`；编辑表单拆到 `AgentTeamEditor.vue`（组件内维护本地副本，保存时整份交回父面板，避免直接改 prop），运行面板拆到 `AgentTeamRunPanel.vue`，运行轨迹拆到 `AgentTeamRunsList.vue`，各带自己的 scoped 样式。`SettingsAgentTeamsPanel.vue` 1056 → 448 行。
 - **团体面板纳入组件回归**：新增 `agent-teams.test.ts` 六条——列表摘要徽章（只计启用成员）、编辑器创建并裁剪名称、空名称与无成员两条校验、成员行增删、运行面板发起 `team.run`、确认后 `team.delete`；桌面用例 453 → 459（50 → 51 个文件）。
+- **模型加载配置拆分**：`LocalModelLoadSettings` 类型、表单默认值、`toLoad`/`applyLoad` 转换、`validateLoad` 校验与停用词增删下沉到 `model-load-settings.ts`（`ModelConfigModal` / `ProviderEditorDialog` 的导入随之改指向），311 行 scoped 样式迁到 `components/model-load-settings.css`。`ModelLoadSettingsDialog.vue` 1026 → 528 行。
+- **加载配置纳入组件回归**：新增 `model-load-settings.test.ts` 六条——按已存配置回填（自动优化关闭时上下文可编辑）、保存走 `model.update` 且空值还原为 null、温度越界阻止保存、`model.test` 验证通过并报耗时、停用词 chip 增删、Esc 关闭；桌面用例 459 → 465（51 → 52 个文件）。
 
 ### 修复
 

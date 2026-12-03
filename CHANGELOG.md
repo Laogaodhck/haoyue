@@ -2,6 +2,14 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [1.3.47] - 2026-12-03
+
+### 重构
+
+- **任务监控栏拆分**：四组开关配置、后台任务快照、记忆广播（只留最近 12 条）与 13 个区块的聚合计数下沉到 `use-task-monitor.ts`（内部只做数据域，不碰 DOM、不 emit）；355 行 scoped 样式迁到 `components/task-monitor.css`（`<style scoped src>`）。`TaskMonitorPanel.vue` 773 → 339 行，模板绑定与「打开会话 / 切换任务」事件未改。
+- **侧栏拆分**：跨会话检索（2 字阈值、300ms 防抖、按序号丢弃过期响应、已加载会话去重）下沉到 `use-sidebar-search.ts`；项目折叠与视图模式持久化、`task.list` 快照与行内取消、任务列表裁剪（关键词/归档/一屏 40 行）、时间视图分组下沉到 `use-sidebar-tasks.ts`。`Sidebar.vue` 769 → 577 行，行内重命名、右键菜单上下翻转判定与对外事件留在组件里；`task.updated` 与重连补拉的订阅改由组合式统一启停。
+- **两处纳入回归**：新增 `use-task-monitor.test.ts` 七条（配置与任务加载、未打开不请求、配置失败回落、列表失败清空、记忆广播截断、折叠态重置、时间/状态文案）、`TaskMonitorPanel.test.ts` 六条（分组渲染与 13 个区块、关闭不请求、task.updated 重拉、记忆区块只留 6 条、点击任务行抛 openSession、卸载退订）、`use-sidebar-search.test.ts` 四条（防抖检索与本地去重、单字不发请求、失败文案、dispose 取消定时器）、`use-sidebar-tasks.test.ts` 七条（折叠持久化、视图模式重置、后台任务状态与取消、取消交回父级、项目/全局分组、关键词裁剪与时间视图、事件订阅与解绑），侧栏组件测试补两条（远端命中渲染、行内取消走 task.cancel）。桌面用例 575 → 601（67 → 71 个文件）。
+
 ## [1.3.46] - 2026-12-03
 
 ### 重构

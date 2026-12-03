@@ -17,34 +17,17 @@ import {
   Target,
   Users
 } from '@lucide/vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { requestJson } from '../daemon-json'
-import { collectActivities, formatDuration, toolLabel } from '../tools-activity'
-import {
-  collectDemo,
-  collectGoal,
-  collectKnowledge,
-  collectMemoryUpdates,
-  collectOutputs,
-  collectPlan,
-  collectReview,
-  collectSideChat,
-  collectSources,
-  collectSubAgents,
-  collectWebVisits,
-  collectSkillMcp,
-  sortBackgroundTasks,
-  type MemoryUpdate
-} from '../task-monitor'
-import { defaultTaskMonitorConfig, type TaskMonitorConfig, type ThreadItem } from '../types'
+import { formatDuration, toolLabel } from '../tools-activity'
+import { shortIsoTime, shortMonitorTime, taskStatusLabel, useTaskMonitor, type BackgroundTask } from '../use-task-monitor'
+import type { ThreadItem } from '../types'
 
 /**
  * 右栏 → 任务监控。
  *
- * 按设置里的四组开关（进度与上下文 / 执行活动 / 结果与来源 / 辅助入口）聚合当前任务的
- * 实时上下文：回顾、目标、计划、委派、后台进程、其它会话、技能/MCP、产出、网页、来源、
- * 知识、记忆更新与演示画面。数据来自 thread / 工具活动 / task.list / memory.consolidated
- * 广播；固定模式嵌在 WorkDock 页签，浮动模式由 FloatingTaskMonitor 包一层外壳。
+ * 数据聚合（四组开关配置、后台任务、记忆广播、各区块计数）在 `use-task-monitor`；
+ * 这里只保留排版、折叠交互、事件订阅与「打开会话 / 切换任务」的对外事件。
  */
 const props = withDefaults(defineProps<{
   open: boolean
@@ -61,100 +44,42 @@ const emit = defineEmits<{
   selectThread: [threadId: string]
 }>()
 
-interface BackgroundTask {
-  id: string
-  prompt: string
-  status: 'running' | 'completed' | 'failed' | 'cancelled'
-  sessionId?: string
-  createdAt?: string
-  endedAt?: string
-  error?: string
-}
-
-const config = ref<TaskMonitorConfig>(defaultTaskMonitorConfig())
-const configLoaded = ref(false)
-const tasks = ref<BackgroundTask[]>([])
-const memoryBroadcasts = ref<MemoryUpdate[]>([])
-const expanded = ref<string[]>([])
-
-const activities = computed(() => collectActivities(props.thread?.messages ?? []))
-const review = computed(() => collectReview(props.thread))
-const goal = computed(() => collectGoal(props.thread))
-const plan = computed(() => collectPlan(props.thread))
-const subAgents = computed(() => collectSubAgents(activities.value))
-const sideChat = computed(() => collectSideChat(props.threads ?? [], props.thread?.id))
-const skillMcp = computed(() => collectSkillMcp(activities.value))
-const outputs = computed(() => collectOutputs(props.thread, activities.value))
-const webVisits = computed(() => collectWebVisits(activities.value))
-const sources = computed(() => collectSources(activities.value))
-const knowledge = computed(() => collectKnowledge(activities.value))
-const memoryUpdates = computed(() => collectMemoryUpdates(memoryBroadcasts.value, activities.value))
-const demo = computed(() => collectDemo(props.thread))
-const sortedTasks = computed(() => sortBackgroundTasks(tasks.value))
-const runningTasks = computed(() => tasks.value.filter((task) => task.status === 'running').length)
-const runningTools = computed(() => activities.value.filter((entry) => entry.state === 'running').length)
-
-const activeGroups = computed(() => {
-  const count: Array<{ icon: typeof Eye; label: string; count: number; on: boolean }> = []
-  if (config.value.progress.review) count.push({ icon: Eye, label: '任务回顾', count: review.value ? 1 : 0, on: true })
-  if (config.value.progress.goal) count.push({ icon: Target, label: '任务目标', count: goal.value ? 1 : 0, on: true })
-  if (config.value.progress.plan) count.push({ icon: ListChecks, label: '计划', count: plan.value?.length ?? 0, on: true })
-  if (config.value.activity.subAgents) count.push({ icon: Network, label: '子智能体', count: subAgents.value.length, on: true })
-  if (config.value.activity.backgroundProcesses) count.push({ icon: LoaderCircle, label: '后台进程', count: tasks.value.length, on: true })
-  if (config.value.activity.sideChat) count.push({ icon: MessagesSquare, label: '侧边聊天', count: sideChat.value.length, on: true })
-  if (config.value.activity.skillMcp) count.push({ icon: Blocks, label: 'Skill 与 MCP', count: skillMcp.value.length, on: true })
-  if (config.value.results.outputs) count.push({ icon: FileText, label: '产出', count: outputs.value.length, on: true })
-  if (config.value.results.webVisits) count.push({ icon: Globe2, label: '网页查阅', count: webVisits.value.length, on: true })
-  if (config.value.results.sources) count.push({ icon: Link2, label: '来源', count: sources.value.length, on: true })
-  if (config.value.results.knowledge) count.push({ icon: Brain, label: '知识', count: knowledge.value.length, on: true })
-  if (config.value.access.memoryUpdate) count.push({ icon: Database, label: '记忆更新', count: memoryUpdates.value.length, on: true })
-  if (config.value.access.demoScreen) count.push({ icon: MonitorPlay, label: '演示画面', count: demo.value ? demo.value.images.length + demo.value.files.length : 0, on: true })
-  return count
+const {
+  config,
+  configLoaded,
+  review,
+  goal,
+  plan,
+  subAgents,
+  sideChat,
+  skillMcp,
+  outputs,
+  webVisits,
+  sources,
+  knowledge,
+  memoryUpdates,
+  demo,
+  sortedTasks,
+  runningTasks,
+  runningTools,
+  activeGroups,
+  load,
+  isOpen,
+  toggle,
+  recordMemoryBroadcast,
+  resetExpanded
+} = useTaskMonitor({
+  open: () => props.open,
+  thread: () => props.thread,
+  threads: () => props.threads ?? [],
+  requestJson
 })
 
-async function load(): Promise<void> {
-  if (!props.open) return
-  try {
-    const advanced = await requestJson<{ taskMonitor?: TaskMonitorConfig }>('advanced.get')
-    config.value = { ...defaultTaskMonitorConfig(), ...advanced.taskMonitor }
-    configLoaded.value = true
-  } catch {
-    config.value = defaultTaskMonitorConfig()
-    configLoaded.value = true
-  }
-  try {
-    tasks.value = await requestJson<BackgroundTask[]>('task.list')
-  } catch {
-    tasks.value = []
-  }
-}
-
-function isOpen(id: string): boolean {
-  return expanded.value.includes(id)
-}
-
-function toggle(id: string): void {
-  expanded.value = isOpen(id) ? expanded.value.filter((item) => item !== id) : [...expanded.value, id]
-}
+const shortTime = shortMonitorTime
+const shortIso = shortIsoTime
 
 function openTaskSession(task: BackgroundTask): void {
   if (task.sessionId) emit('openSession', { sessionId: task.sessionId })
-}
-
-function shortTime(ms: number): string {
-  const date = new Date(ms)
-  if (Number.isNaN(date.getTime())) return '—'
-  const pad = (value: number): string => String(value).padStart(2, '0')
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-}
-
-function shortIso(iso?: string): string {
-  if (!iso) return '—'
-  return shortTime(new Date(iso).getTime())
-}
-
-function taskStatusLabel(status: BackgroundTask['status']): string {
-  return { running: '运行中', completed: '已完成', failed: '失败', cancelled: '已取消' }[status]
 }
 
 function fileKindIcon(path: string): typeof FileText {
@@ -169,15 +94,7 @@ onMounted(() => {
   unsubscribe = window.haoyue.daemon.onEvent((message) => {
     if (message.event === 'task.updated') void load()
     if (message.event === 'memory.consolidated') {
-      const details = message.details ?? {}
-      const factsAdded = Number(details.factsAdded) || 0
-      const memoryPromoted = Number(details.memoryPromoted) || 0
-      const note = typeof details.memoryNote === 'string' ? details.memoryNote : undefined
-      const error = typeof details.error === 'string' ? details.error : undefined
-      memoryBroadcasts.value = [
-        { at: Date.now(), factsAdded, memoryPromoted, note, error },
-        ...memoryBroadcasts.value
-      ].slice(0, 12)
+      recordMemoryBroadcast((message.details ?? {}) as Record<string, unknown>)
     }
   })
 })
@@ -188,7 +105,7 @@ onBeforeUnmount(() => {
 })
 
 watch(() => props.open, (open) => { if (open) void load() }, { immediate: true })
-watch(() => props.thread?.id, () => { expanded.value = [] })
+watch(() => props.thread?.id, () => resetExpanded())
 </script>
 
 <template>
@@ -416,357 +333,5 @@ watch(() => props.thread?.id, () => { expanded.value = [] })
   </div>
 </template>
 
-<style scoped>
-.task-monitor {
-  padding: 12px 14px 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  font-size: 13px;
-}
-.task-monitor-state {
-  color: var(--color-text-2, #8a8f98);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 24px 0;
-  justify-content: center;
-}
-.task-monitor-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.task-monitor-head > div:first-child {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.task-monitor-head strong {
-  font-size: 14px;
-}
-.task-monitor-head small {
-  color: var(--color-text-2, #8a8f98);
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.tm-running-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #2e9e44;
-  display: inline-block;
-}
-.task-monitor-groups {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.tm-group-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: var(--color-bg-2, rgba(0, 0, 0, 0.04));
-  color: var(--color-text-2, #8a8f98);
-  font-size: 11px;
-}
-.tm-section {
-  border: 1px solid var(--color-border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
-  overflow: hidden;
-}
-.tm-section-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  font-size: 12px;
-  padding: 8px 10px;
-  background: var(--color-bg-2, rgba(0, 0, 0, 0.03));
-  border-bottom: 1px solid var(--color-border, rgba(0, 0, 0, 0.06));
-}
-.tm-empty {
-  padding: 10px 12px;
-  color: var(--color-text-3, #b0b4bc);
-  font-size: 12px;
-}
-.tm-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 8px 12px;
-  color: var(--color-text-2, #8a8f98);
-  font-size: 12px;
-}
-.tm-stats strong {
-  color: var(--color-text-1, #1f2329);
-}
-.tm-timeline {
-  list-style: none;
-  margin: 0;
-  padding: 4px 12px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.tm-timeline li {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
-}
-.tm-timeline-time {
-  color: var(--color-text-3, #b0b4bc);
-  font-variant-numeric: tabular-nums;
-  flex-shrink: 0;
-}
-.tm-timeline-role {
-  flex-shrink: 0;
-  font-size: 11px;
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--color-bg-2, rgba(0, 0, 0, 0.05));
-}
-.tm-timeline-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-text-2, #5c6470);
-}
-.tm-goal {
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.tm-goal p {
-  margin: 0;
-  color: var(--color-text-2, #8a8f98);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.tm-plan {
-  list-style: none;
-  margin: 0;
-  padding: 6px 12px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.tm-plan li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-.tm-plan li[data-state='done'] .tm-plan-title {
-  color: var(--color-text-3, #b0b4bc);
-  text-decoration: line-through;
-}
-.tm-plan-state {
-  display: inline-flex;
-  width: 14px;
-  justify-content: center;
-  color: #2e9e44;
-}
-.tm-plan li[data-state='error'] .tm-plan-state {
-  color: #d93026;
-}
-.tm-plan li[data-state='running'] .tm-plan-state {
-  color: #2e9e44;
-}
-.tm-plan-pending {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  border: 1.5px solid var(--color-text-3, #b0b4bc);
-}
-.tm-tool-list,
-.tm-task-list,
-.tm-chat-list,
-.tm-file-list,
-.tm-source-list,
-.tm-memory-list {
-  list-style: none;
-  margin: 0;
-  padding: 6px 12px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.tm-tool-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--color-text-2, #5c6470);
-}
-.tm-tool-name {
-  font-weight: 600;
-  color: var(--color-text-1, #1f2329);
-  flex-shrink: 0;
-}
-.tm-tool-args {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-.tm-tool-state {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--color-text-3, #b0b4bc);
-}
-.tm-tool-state[data-state='running'] {
-  color: #2e9e44;
-}
-.tm-tool-state[data-state='error'] {
-  color: #d93026;
-}
-.tm-task-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-}
-.tm-task-status {
-  flex-shrink: 0;
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--color-bg-2, rgba(0, 0, 0, 0.05));
-  color: var(--color-text-2, #8a8f98);
-}
-.tm-task-status[data-status='running'] {
-  color: #2e9e44;
-  background: rgba(46, 158, 68, 0.1);
-}
-.tm-task-status[data-status='failed'] {
-  color: #d93026;
-  background: rgba(217, 48, 38, 0.1);
-}
-.tm-task-open {
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--color-accent, #3370ff);
-  cursor: pointer;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-.tm-task-prompt {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-}
-.tm-task-time {
-  flex-shrink: 0;
-  color: var(--color-text-3, #b0b4bc);
-  font-variant-numeric: tabular-nums;
-}
-.tm-chat-row {
-  border: none;
-  background: none;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 0;
-  cursor: pointer;
-  color: var(--color-text-1, #1f2329);
-  font-size: 12px;
-}
-.tm-chat-row:hover {
-  color: var(--color-accent, #3370ff);
-}
-.tm-chat-meta {
-  color: var(--color-text-3, #b0b4bc);
-  flex-shrink: 0;
-}
-.tm-file-row {
-  border: none;
-  background: none;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 3px 0;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--color-text-1, #1f2329);
-  text-align: left;
-}
-.tm-file-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-}
-.tm-file-diff {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: #2e9e44;
-}
-.tm-file-detail {
-  padding: 4px 8px 8px 24px;
-  color: var(--color-text-2, #8a8f98);
-  font-size: 11px;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.tm-source-url {
-  color: var(--color-accent, #3370ff);
-  text-decoration: none;
-  font-size: 12px;
-  word-break: break-all;
-}
-.tm-memory-list li {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
-  flex-wrap: wrap;
-}
-.tm-memory-time {
-  color: var(--color-text-3, #b0b4bc);
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-.tm-memory-error {
-  color: #d93026;
-}
-.tm-memory-text {
-  color: var(--color-text-2, #5c6470);
-}
-.tm-memory-note {
-  color: var(--color-text-3, #b0b4bc);
-}
-.tm-demo-images,
-.tm-demo-files {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 10px;
-}
-.tm-demo-item {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--color-text-2, #5c6470);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
+<style scoped src="./task-monitor.css"></style>
+

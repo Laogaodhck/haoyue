@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Sidebar from './components/Sidebar.vue'
+import { daemonRequest } from './daemon-rpc'
 import type { ProjectItem, ThreadItem } from './types'
 
 // 侧栏挂载时会拉后台任务列表；测试只关心分组渲染，返回空列表即可。
@@ -77,6 +78,76 @@ describe('sidebar search', () => {
     await wrapper.find('.project-empty .link-button').trigger('click')
     expect(wrapper.text()).not.toContain('没有匹配')
     expect((wrapper.find('.sidebar-search input').element as HTMLInputElement).value).toBe('')
+
+    wrapper.unmount()
+  })
+
+  it('shows remote hits for sessions that are not loaded locally', async () => {
+    vi.mocked(daemonRequest).mockImplementation((async (method: string) => {
+      if (method === 'session.search') {
+        return {
+          data: JSON.stringify([
+            { id: 'sess-remote', title: '上个月的发布说明', snippet: '12 附件核对', updatedAt: NOW },
+            { id: 'sess-loaded', title: '已加载会话', snippet: '本地有', updatedAt: NOW }
+          ])
+        }
+      }
+      return { data: '[]' }
+    }) as never)
+
+    const wrapper = mount(Sidebar, {
+      props: {
+        projects: [],
+        threads: [thread('local-loaded', { sessionId: 'sess-loaded' })],
+        activeThreadId: 'local-loaded',
+        version: '1.3.46'
+      },
+      attachTo: document.body
+    })
+    await wrapper.find('.sidebar-brand-row .icon-button').trigger('click')
+    await wrapper.find('.sidebar-search input').setValue('发布')
+    // 远端检索有 300ms 防抖，等结果渲染出来再断言。
+    await vi.waitFor(() => {
+      expect(wrapper.find('.search-results-section').text()).toContain('上个月的发布说明')
+    }, { timeout: 3000 })
+
+    const section = wrapper.find('.search-results-section')
+    expect(section.text()).not.toContain('已加载会话')
+    expect(daemonRequest).toHaveBeenCalledWith('session.search', expect.objectContaining({ query: '发布', all: true }))
+
+    wrapper.unmount()
+  })
+})
+
+describe('sidebar background tasks', () => {
+  it('cancels the running background task instead of the bare thread', async () => {
+    vi.mocked(daemonRequest).mockImplementation((async (method: string) => {
+      if (method === 'task.list') {
+        return {
+          data: JSON.stringify([
+            { id: 'task-9', status: 'running', sessionId: 'sess-live', createdAt: '2026-12-01T19:00:00+08:00' }
+          ])
+        }
+      }
+      return { data: '[]' }
+    }) as never)
+
+    const wrapper = mount(Sidebar, {
+      props: {
+        projects: [],
+        threads: [thread('live', { sessionId: 'sess-live', running: true })],
+        activeThreadId: 'live',
+        version: '1.3.46'
+      },
+      attachTo: document.body
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await wrapper.vm.$nextTick()
+
+    await vi.waitFor(() => { expect(wrapper.find('.row-cancel-button').exists()).toBe(true) }, { timeout: 3000 })
+    await wrapper.find('.row-cancel-button').trigger('click')
+    expect(daemonRequest).toHaveBeenCalledWith('task.cancel', { id: 'task-9' })
+    expect(wrapper.emitted('cancelTask')).toBeUndefined()
 
     wrapper.unmount()
   })

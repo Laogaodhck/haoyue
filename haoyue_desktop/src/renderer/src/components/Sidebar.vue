@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { daemonRequest } from '../daemon-rpc'
 import {
   Archive,
   Blocks,
@@ -22,22 +21,20 @@ import {
   Trash2,
   X
 } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import logoUrl from '../../../../resources/logo.png?url'
 import type { ProjectItem, SessionSearchHit, ThreadItem } from '../types'
-import { capTaskList, filterUnloadedHits, shouldSearchRemotely } from '../sidebar-search'
-import { groupThreadsByTime, type SessionGroup } from '../session-groups'
-import {
-  backgroundTaskFor,
-  projectThreads,
-  sidebarTaskStatus,
-  sidebarTaskStatusLabel,
-  taskRecentTime,
-  unboundThreads,
-  type SidebarBackgroundTask,
-  type SidebarTaskStatus
-} from '../sidebar-project-tasks'
+import { shouldSearchRemotely } from '../sidebar-search'
+import { useSidebarSearch } from '../use-sidebar-search'
+import { useSidebarTasks } from '../use-sidebar-tasks'
 
+/**
+ * 左侧栏（会话组织 + 后台上台状态 + 检索）。
+ *
+ * - `use-sidebar-tasks`：项目折叠/视图持久化、后台任务快照、任务列表裁剪；
+ * - `use-sidebar-search`：关键词与「补搜全部会话」的远端结果、防抖与过期响应丢弃；
+ * - 这里保留排版、行内重命名、右键菜单（含上下翻转判定）与对外事件。
+ */
 const props = defineProps<{
   projects: ProjectItem[]
   threads: ThreadItem[]
@@ -70,8 +67,15 @@ const emit = defineEmits<{
   openSettings: []
 }>()
 
-const searching = ref(false)
-const query = ref('')
+const {
+  searching,
+  query,
+  normalizedQuery,
+  remoteHits,
+  remoteSearching,
+  remoteError
+} = useSidebarSearch({ threads: () => props.threads })
+
 const searchInput = ref<HTMLInputElement | null>(null)
 
 // H11: autofocus inside a Transition is unreliable — focus programmatically instead.
@@ -81,117 +85,40 @@ function focusSearch(): void {
 }
 
 defineExpose({ focusSearch })
-const taskSectionExpanded = ref(true)
 
-// 项目折叠状态持久化（与 haoyue-sidebar-view 同一套 localStorage 方式）：
-// 只记录用户手动收起的项目；未记录 = 默认展开，新项目也默认展开。
-const COLLAPSED_PROJECTS_KEY = 'haoyue-sidebar-collapsed-projects'
-
-function loadCollapsedProjects(): Set<string> {
-  try {
-    const raw = localStorage.getItem(COLLAPSED_PROJECTS_KEY)
-    if (!raw) return new Set()
-    const parsed = JSON.parse(raw) as unknown
-    if (!Array.isArray(parsed)) return new Set()
-    return new Set(parsed.filter((item): item is string => typeof item === 'string'))
-  } catch {
-    return new Set()
-  }
-}
-
-const collapsedProjects = ref(loadCollapsedProjects())
-
-watch(collapsedProjects, (value) => {
-  try { localStorage.setItem(COLLAPSED_PROJECTS_KEY, JSON.stringify([...value])) } catch { /* 配额满不影响使用 */ }
-}, { deep: true })
-
-const expandedProjects = computed(() => new Set(
-  props.projects
-    .filter((project) => !collapsedProjects.value.has(project.id))
-    .map((project) => project.id)
-))
-
-// 后台任务状态（task.list）：按 sessionId 关联到会话行，提供权威的状态与结束时间。
-const backgroundTasks = ref<SidebarBackgroundTask[]>([])
-
-async function refreshBackgroundTasks(): Promise<void> {
-  try {
-    const response = await daemonRequest('task.list')
-    const parsed = JSON.parse(response.data) as SidebarBackgroundTask[]
-    backgroundTasks.value = Array.isArray(parsed) ? parsed : []
-  } catch { /* daemon 未就绪或旧版本：状态回退到会话自身推导 */ }
-}
-
-/** 行内取消：后台任务用 task.cancel；普通回合交给 App 走 agent.cancel。 */
-async function cancelThreadTask(thread: ThreadItem): Promise<void> {
-  const task = backgroundTaskFor(thread, backgroundTasks.value)
-  if (task && task.status === 'running') {
-    try { await daemonRequest('task.cancel', { id: task.id }) } catch { /* 终态由事件兜底 */ }
-    void refreshBackgroundTasks()
-    return
-  }
-  emit('cancelTask', thread)
-}
-
-function threadStatus(thread: ThreadItem): SidebarTaskStatus {
-  return sidebarTaskStatus(thread, backgroundTaskFor(thread, backgroundTasks.value))
-}
-
-function threadTime(thread: ThreadItem): string {
-  return taskRecentTime(thread, backgroundTaskFor(thread, backgroundTasks.value))
-}
-
-function canCancelThread(thread: ThreadItem): boolean {
-  return threadStatus(thread) === 'running'
-}
-
-/** 项目区在时间视图下默认折叠，但保留标题与加项目入口。 */
-const projectSectionExpanded = ref(true)
-const primaryTaskScopeHint = computed(() => props.activeProjectId
-  ? `在项目「${projectDisplayName(props.activeProjectId) || props.activeProjectId}」中新建任务`
-  : '新建任务（不绑定项目）')
-
-// ---------------------------------------------------------------- 豆包式「按时间」会话视图
-// 侧栏会话列表的两种组织轴：按项目（默认，工作区配置的组织单位）与按时间
-// （豆包式历史会话管理：今天/昨天/近 7 天/近 30 天/更早）。选择持久化到 localStorage。
-const SIDEBAR_VIEW_KEY = 'haoyue-sidebar-view'
-const viewMode = ref<'projects' | 'time'>(
-  localStorage.getItem(SIDEBAR_VIEW_KEY) === 'time' ? 'time' : 'projects')
-
-watch(viewMode, (value) => {
-  try { localStorage.setItem(SIDEBAR_VIEW_KEY, value) } catch { /* 配额满不影响使用 */ }
-  // 两种视图都保留项目区展开：时间视图里项目任务只存在于项目文件夹内，
-  // 收起后这些任务会看起来「消失」，与「项目任务归到项目文件夹下」的预期相悖。
-  projectSectionExpanded.value = true
-}, { immediate: true })
-
-function projectDisplayName(projectId?: string): string {
-  if (!projectId) return ''
-  return props.projects.find((project) => project.id === projectId)?.name ?? ''
-}
-
-/** 豆包式对话摘要：取首条用户消息正文（压缩空白、单行截断 46 字）；无用户消息返回空串。 */
-function threadSummary(thread: ThreadItem): string {
-  const first = thread.messages.find((msg) => msg.role === 'user' && msg.content.trim())
-  if (!first) return ''
-  const text = first.content.replace(/\s+/g, ' ').trim()
-  return text.length > 46 ? `${text.slice(0, 46)}…` : text
-}
-
-// 时间视图只平铺「不绑定项目」的任务：绑定项目的任务统一收在下方「项目」文件夹里，
-// 否则同一个任务会同时出现在时间分组和项目节点下（2026-12-01 反馈截图里的重复行）。
-const timeGroups = computed<Array<SessionGroup & { list: { rows: ThreadItem[]; hidden: number } }>>(() => {
-  if (viewMode.value !== 'time') return []
-  const unbound = unboundThreads(props.threads)
-  return groupThreadsByTime(unbound).map((group) => ({
-    ...group,
-    list: buildTaskList(`time:${group.key}`, group.rows)
-  }))
+const {
+  taskSectionExpanded,
+  expandedProjects,
+  cancelThreadTask,
+  threadStatus,
+  threadTime,
+  canCancelThread,
+  projectSectionExpanded,
+  primaryTaskScopeHint,
+  viewMode,
+  threadSummary,
+  timeGroups,
+  expandTimeGroup,
+  expandTaskList,
+  globalTaskList,
+  projectTaskLists,
+  visibleThreads,
+  projectHasRunningTask,
+  expandProject,
+  toggleProject,
+  taskStatusLabel
+} = useSidebarTasks({
+  projects: () => props.projects,
+  threads: () => props.threads,
+  activeThreadId: () => props.activeThreadId,
+  activeProjectId: () => props.activeProjectId,
+  query: () => normalizedQuery.value,
+  onCancelTask: (thread) => emit('cancelTask', thread)
 })
 
-function expandTimeGroup(key: string): void {
-  expandTaskList(`time:${key}`)
-}
+// 模板里历史称呼保持不变（`sidebarTaskStatusLabel(...)`）。
+const sidebarTaskStatusLabel = taskStatusLabel
+
 const menuKey = ref('')
 const menuPlacement = ref<'up' | 'down'>('down')
 const knownThreadIds = new Set<string>()
@@ -229,113 +156,10 @@ watch(() => props.threads.map((thread) => thread.id), (ids) => {
   current.forEach((id) => knownThreadIds.add(id))
 }, { immediate: true })
 
-const normalizedQuery = computed(() => query.value.trim().toLocaleLowerCase())
-
-// 跨会话全文检索：本地列表只覆盖已加载的项目/全局任务，键入 >=2 字且本地无匹配时
-// 调 session.search 补搜全部会话（含未加载项目与归档），命中已加载的本地过滤掉。
-const remoteHits = ref<SessionSearchHit[]>([])
-const remoteSearching = ref(false)
-const remoteError = ref('')
-let remoteSearchSeq = 0
-let remoteSearchTimer: ReturnType<typeof setTimeout> | undefined
-
-function clearRemoteSearch(): void {
-  remoteSearchSeq += 1
-  remoteHits.value = []
-  remoteSearching.value = false
-  remoteError.value = ''
-}
-
-async function runRemoteSearch(term: string): Promise<void> {
-  const seq = ++remoteSearchSeq
-  remoteSearching.value = true
-  remoteError.value = ''
-  try {
-    const response = await daemonRequest('session.search', {
-      query: term,
-      limit: 20,
-      includeArchived: true,
-      all: true
-    })
-    if (seq !== remoteSearchSeq) return
-    const hits = JSON.parse(response.data) as SessionSearchHit[]
-    const knownSessionIds = new Set(
-      props.threads.map((thread) => thread.sessionId).filter((id): id is string => Boolean(id))
-    )
-    remoteHits.value = filterUnloadedHits(hits, knownSessionIds)
-  } catch (error) {
-    if (seq !== remoteSearchSeq) return
-    remoteHits.value = []
-    remoteError.value = error instanceof Error ? error.message : String(error)
-  } finally {
-    if (seq === remoteSearchSeq) remoteSearching.value = false
-  }
-}
-
-watch(normalizedQuery, (value) => {
-  if (remoteSearchTimer) clearTimeout(remoteSearchTimer)
-  if (!shouldSearchRemotely(value)) {
-    clearRemoteSearch()
-    return
-  }
-  remoteSearchTimer = setTimeout(() => void runRemoteSearch(value), 300)
-})
-
-interface TaskList {
-  rows: ThreadItem[]
-  hidden: number
-}
-
-const openTaskLists = ref<Set<string>>(new Set())
-
-function buildTaskList(key: string, source: ThreadItem[]): TaskList {
-  return capTaskList(source, {
-    query: normalizedQuery.value,
-    expanded: openTaskLists.value.has(key),
-    activeThreadId: props.activeThreadId
-  })
-}
-
-function expandTaskList(key: string): void {
-  const next = new Set(openTaskLists.value)
-  next.add(key)
-  openTaskLists.value = next
-}
-
-const globalTaskList = computed(() => buildTaskList('global', props.threads.filter((thread) => !thread.projectId)))
-const projectTaskLists = computed(() => {
-  const lists = new Map<string, TaskList>()
-  for (const project of props.projects) {
-    lists.set(project.id, buildTaskList(`project:${project.id}`, projectThreads(props.threads, project.id)))
-  }
-  return lists
-})
-
-function visibleThreads(projectId: string): ThreadItem[] {
-  return projectTaskLists.value.get(projectId)?.rows ?? []
-}
-
-function projectHasRunningTask(projectId: string): boolean {
-  return props.threads.some((thread) => thread.projectId === projectId && !thread.archived
-    && threadStatus(thread) === 'running')
-}
-
 function createTask(projectId?: string): void {
-  if (projectId) {
-    const next = new Set(collapsedProjects.value)
-    next.delete(projectId)
-    collapsedProjects.value = next
-  } else {
-    taskSectionExpanded.value = true
-  }
+  if (projectId) expandProject(projectId)
+  else taskSectionExpanded.value = true
   emit('newTask', projectId)
-}
-
-function toggleProject(project: ProjectItem): void {
-  const next = new Set(collapsedProjects.value)
-  if (next.has(project.id)) next.delete(project.id)
-  else next.add(project.id)
-  collapsedProjects.value = next
 }
 
 function toggleMenu(key: string, event?: MouseEvent): void {
@@ -372,35 +196,19 @@ function closeMenuOnEscape(event: KeyboardEvent): void {
   if (event.key === 'Escape') menuKey.value = ''
 }
 
-let unsubscribeTaskEvents: (() => void) | undefined
-let unsubscribeDaemonState: (() => void) | undefined
-
 onMounted(() => {
   document.addEventListener('pointerdown', closeMenuWhenFocusLeaves)
   document.addEventListener('focusin', closeMenuWhenFocusLeaves)
   document.addEventListener('keydown', closeMenuOnEscape)
   window.addEventListener('blur', closeMenuWhenFocusLeaves)
-  void refreshBackgroundTasks()
-  // 后台任务状态变化（排队→运行→终态）会广播 task.updated，刷新即可保持侧栏行状态。
-  unsubscribeTaskEvents = window.haoyue.daemon.onEvent((message) => {
-    if (message.event === 'task.updated') void refreshBackgroundTasks()
-  })
-  // 重连后补拉一次：断连期间错过的终态事件不会重放，列表本身是权威快照。
-  unsubscribeDaemonState = window.haoyue.daemon.onState((state) => {
-    if (state.connected) void refreshBackgroundTasks()
-  })
 })
 
 onBeforeUnmount(() => {
-  if (remoteSearchTimer) clearTimeout(remoteSearchTimer)
-  unsubscribeTaskEvents?.()
-  unsubscribeDaemonState?.()
   document.removeEventListener('pointerdown', closeMenuWhenFocusLeaves)
   document.removeEventListener('focusin', closeMenuWhenFocusLeaves)
   document.removeEventListener('keydown', closeMenuOnEscape)
   window.removeEventListener('blur', closeMenuWhenFocusLeaves)
 })
-
 </script>
 
 <template>
@@ -767,3 +575,4 @@ onBeforeUnmount(() => {
     </footer>
   </aside>
 </template>
+

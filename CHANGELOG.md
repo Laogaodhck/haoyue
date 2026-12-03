@@ -2,6 +2,13 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [1.3.45] - 2026-12-03
+
+### 重构
+
+- **知识中心条目区拆分**：条目列表 / 检索 / 标签筛选 / 排序 / 增删改 / 导出与高亮下沉到 `use-knowledge-entries.ts`（组合式只做条目域，写入后的联动刷新仍走 `KnowledgeLinks`）；条目表单拆为 `KnowledgeEntryForm.vue`（本地草稿副本，提交整份交回页面），条目列表拆为 `KnowledgeEntryList.vue`（折叠展开、来源与标签徽章、编辑/删除入口，数据与动作全由页面传入）。`KnowledgeBaseDialog.vue` 818 → 535 行，模板绑定保持不变。
+- **条目区纳入回归**：新增 `use-knowledge-entries.test.ts` 九条（list / retrieve 分流与 limit、标签筛选往返、三种排序、草稿填充与清空、新增带 notebookId 与编辑带 id、空标题与超长拦截、删掉被筛标签最后一条后清筛选、转义后高亮、写入后清检索词）、`KnowledgeEntryForm.test.ts` 六条（新增/编辑标题、空值禁用保存、提交整份草稿、草稿换引用重置、取消不发保存、超限标红）与 `KnowledgeEntryList.test.ts` 五条（加载态与两种空态、标签筛选不触发展开、折叠/展开的元信息、编辑删除与行点击事件）；桌面用例 530 → 550（61 → 64 个文件）。
+
 ## [1.3.44] - 2026-12-03
 
 ### 重构

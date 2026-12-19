@@ -6,7 +6,8 @@
 
 ### 修复
 
-- **外部输出目录打包后产物被清理**：按 `RELEASING.md` 示例把 `HAOYUE_PUBLISH_DIR` 嵌在 `HAOYUE_BUILDER_OUTPUT` 之下（如 `C:/Temp/haoyue-out` + `C:/Temp/haoyue-out/publish`）时，`build.py` 结束清理会整树删除构建输出目录，把刚生成的便携版与安装包一并删掉。现在检测到嵌套时只清理产物目录之外的构建中间件，保留 publish 产物。
+- **外部输出目录打包后产物被清理**：按 `RELEASING.md` 示例把 `HAOYUE_PUBLISH_DIR` 嵌在 `HAOYUE_BUILDER_OUTPUT` 之下（如 `C:/Temp/haoyue-out` + `C:/Temp/haoyue-out/publish`）时，`build.py` 结束清理会整树删除构建输出目录，把刚生成的便携版与安装包一并删掉。现在检测到嵌套时只清理产物目录之外的构建中间件（目录递归删除、普通文件直接删除），保留 publish 产物。
+- **生产依赖高危公告**：`pnpm audit --prod` 报 `mermaid > dompurify < 3.5.0` 高危（GHSA-hrxw-jjj6-2g2j，嵌套 `<form>` 使模板表达式在净化后重组），CI 的 `Audit production dependencies` 步骤因此失败。`package.json` 的 `pnpm.overrides.dompurify` 由 `>=3.4.17` 提升为 `>=3.5.0`（锁文件解析到 3.5.1），审计恢复通过（仅剩 1 条 moderate，不阻塞 high 门槛）。
 
 ## [1.3.48] - 2026-12-19
 

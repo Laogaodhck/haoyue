@@ -2013,8 +2013,12 @@ def main() -> int:
             if publish_resolved != builder_resolved and publish_resolved.is_relative_to(builder_resolved):
                 for child in BUILDER_OUTPUT.iterdir():
                     child_resolved = child.resolve()
-                    if child_resolved != publish_resolved and not child_resolved.is_relative_to(publish_resolved):
+                    if child_resolved == publish_resolved or child_resolved.is_relative_to(publish_resolved):
+                        continue
+                    if child.is_dir() and not child.is_symlink():
                         remove_directory(child)
+                    elif child.is_file() or child.is_symlink():
+                        child.unlink()
             else:
                 remove_directory(BUILDER_OUTPUT)
 

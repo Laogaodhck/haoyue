@@ -2,6 +2,12 @@
 
 记录用户可见变化与工程护栏调整。版本号由 `version.py` 统一管理，发布流程见 [RELEASING.md](RELEASING.md)。更早版本的发布说明见 GitHub Releases；本文件自 2026-10-31 起维护。
 
+## [未发布]
+
+### 修复
+
+- **外部输出目录打包后产物被清理**：按 `RELEASING.md` 示例把 `HAOYUE_PUBLISH_DIR` 嵌在 `HAOYUE_BUILDER_OUTPUT` 之下（如 `C:/Temp/haoyue-out` + `C:/Temp/haoyue-out/publish`）时，`build.py` 结束清理会整树删除构建输出目录，把刚生成的便携版与安装包一并删掉。现在检测到嵌套时只清理产物目录之外的构建中间件，保留 publish 产物。
+
 ## [1.3.48] - 2026-12-19
 
 ### 修复

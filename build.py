@@ -2005,7 +2005,18 @@ def main() -> int:
             # 回退到 Debug 产物，原生后端不一致会让 doctor 初始化失败。
             if not build_succeeded:
                 remove_directory(DESKTOP_DIR / "runtime")
-            remove_directory(BUILDER_OUTPUT)
+            # PUBLISH_DIR 可能按 RELEASING.md 的示例嵌在 BUILDER_OUTPUT 之下
+            # （HAOYUE_BUILDER_OUTPUT=C:/Temp/haoyue-out + HAOYUE_PUBLISH_DIR=C:/Temp/haoyue-out/publish）。
+            # 整树清理会把刚产出的安装包一起删掉，此时只清掉产物目录之外的构建中间件。
+            publish_resolved = PUBLISH_DIR.resolve()
+            builder_resolved = BUILDER_OUTPUT.resolve()
+            if publish_resolved != builder_resolved and publish_resolved.is_relative_to(builder_resolved):
+                for child in BUILDER_OUTPUT.iterdir():
+                    child_resolved = child.resolve()
+                    if child_resolved != publish_resolved and not child_resolved.is_relative_to(publish_resolved):
+                        remove_directory(child)
+            else:
+                remove_directory(BUILDER_OUTPUT)
 
 
 if __name__ == "__main__":

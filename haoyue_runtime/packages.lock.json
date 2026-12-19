@@ -37,9 +37,9 @@
       },
       "LLamaSharp.Backend.Cpu": {
         "type": "Direct",
-        "requested": "[0.27.0, )",
-        "resolved": "0.27.0",
-        "contentHash": "fZOfnsWKx/kaOqCMSkZ2w5ww++/YGq56T8PWst0KjtmXQBthNAuE11HIaxMK5TBD0EWqoCxqlC8oVCOssF4+MQ=="
+        "requested": "[1.1.1, )",
+        "resolved": "1.1.1",
+        "contentHash": "CqXBrq4/JQbd7NJVnuD6hKPxL7TnRfg4LD8RDpCvHiDTegYTi1jcoyGGg7xOTLNEYEHF9CPjlRBhP2qjjcVDhg=="
       },
       "Microsoft.Data.Sqlite": {
         "type": "Direct",

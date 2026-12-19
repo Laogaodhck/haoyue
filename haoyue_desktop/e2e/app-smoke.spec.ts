@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import { test, expect, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -29,11 +29,29 @@ let app: ElectronApplication
 let win: Page
 let userDataDir: string
 
+/** 离线时应用会弹出「Runtime 连接已中断」遮罩；点「取消」关闭后再继续点击，避免遮挡导致超时。 */
+async function clickPastReconnect(item: Locator): Promise<void> {
+  const backdrop = win.locator('.runtime-reconnect-backdrop')
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (await backdrop.isVisible().catch(() => false)) {
+      await backdrop.locator('button', { hasText: '取消' }).first().click().catch(() => undefined)
+      await expect(backdrop).toBeHidden()
+    }
+    try {
+      await item.click({ timeout: 5000 })
+      return
+    } catch (error) {
+      if (attempt === 2) throw error
+    }
+  }
+}
+
 test.beforeAll(async () => {
   userDataDir = mkdtempSync(join(tmpdir(), 'haoyue-e2e-'))
   app = await electron.launch({
     args: ['.', `--user-data-dir=${userDataDir}`],
     cwd: DESKTOP_DIR,
+    // HAOYUE_E2E=1：无 Runtime 可执行文件的环境（CI）跳过阻塞式错误弹窗，只渲染离线首屏。
     env: { ...process.env, HAOYUE_E2E: '1' }
   })
   win = await app.firstWindow()
@@ -51,7 +69,7 @@ test('首屏渲染：应用拉起并出现可交互的侧栏与输入区', async
 })
 
 test('设置工作台：打开并逐一切换全部 17 个分区', async () => {
-  await win.locator('.account-row').click()
+  await clickPastReconnect(win.locator('.account-row'))
   const dialog = win.locator('.settings-dialog')
   await expect(dialog).toBeVisible()
 
@@ -61,16 +79,25 @@ test('设置工作台：打开并逐一切换全部 17 个分区', async () => {
   for (let index = 0; index < SETTINGS_SECTIONS.length; index++) {
     const item = items.nth(index)
     await expect(item).toContainText(SETTINGS_SECTIONS[index])
-    await item.click()
+    await clickPastReconnect(item)
     await expect(item).toHaveClass(/active|selected|is-active/)
   }
 })
 
-test('模型与提供商：打开「新增提供商」弹窗并取消', async () => {
+test('模型与提供商：打开「新增提供商」弹窗并取消（离线时验证只读态）', async () => {
   if (!(await win.locator('.settings-dialog').isVisible())) {
-    await win.locator('.account-row').click()
+    await clickPastReconnect(win.locator('.account-row'))
   }
-  await win.locator('.settings-nav-item', { hasText: '模型与提供商' }).click()
+  await clickPastReconnect(win.locator('.settings-nav-item', { hasText: '模型与提供商' }))
+
+  // CI 没有 Runtime：设置页处于整页只读，写入类弹窗不可操作，只验证离线提示与只读标记。
+  const offlineBanner = win.locator('.settings-offline-banner')
+  if (await offlineBanner.isVisible()) {
+    await expect(offlineBanner).toContainText('运行时离线')
+    await expect(win.locator('.settings-content')).toHaveClass(/is-offline/)
+    return
+  }
+
   await win.locator('.settings-dialog').getByRole('button', { name: '模型提供商' }).click()
 
   const editor = win.locator('.provider-editor-dialog')

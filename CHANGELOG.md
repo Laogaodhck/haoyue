@@ -12,7 +12,7 @@
 ### 工程护栏
 
 - **供应链巡检自动化**：新增 `.github/dependabot.yml`（npm / NuGet / GitHub Actions 三生态每周分组升级 PR）与 `.github/workflows/security-audit.yml`（每周一跑 `pnpm audit --prod --audit-level high --registry https://registry.npmjs.org` 与 `dotnet list package --vulnerable`，发现漏洞自动创建或追加 `security-audit` Issue 并让作业失败）；CI 的依赖审计步骤固定 npm 官方源（镜像源无 audit 端点）。
-- **桌面端 E2E 冒烟（Playwright Electron）**：新增 `haoyue_desktop/e2e/app-smoke.spec.ts` 与 `pnpm test:e2e`——首屏可交互、设置工作台 17 个分区逐一切换、「新增提供商」弹窗开/关；CI 桌面作业在 `pnpm build` 后真实拉起 Electron 主进程 + preload + 渲染进程（无 Runtime、daemon 未连接时同样通过）。
+- **桌面端 E2E 冒烟（Playwright Electron）**：新增 `haoyue_desktop/e2e/app-smoke.spec.ts` 与 `pnpm test:e2e`——首屏可交互、设置工作台 17 个分区逐一切换、「新增提供商」弹窗开/关；CI 桌面作业在 `pnpm build` 后真实拉起 Electron 主进程 + preload + 渲染进程；主进程在 `HAOYUE_E2E=1` 时跳过阻塞式 `showErrorBox`，无 Runtime 环境（CI）验证离线首屏、17 个设置分区切换与设置页只读态，本机有 Runtime 时额外覆盖「新增提供商」弹窗开/关。
 - **build.py 单测与输出治理**：抽出 `cleanup_builder_output` / `configure_output_dirs` 纯函数并新增 10 条单测（`tools/tests/test_repo_tools.py`，CI connectors 作业以 pytest 运行）；新增 `--output-dir` / `--publish-dir` CLI 参数（优先于环境变量）；`remove_directory` 对 Windows 临时文件锁指数退避重试；新增 `tools/prune_publish.py --keep N [--apply]` 预览/清理历史 publish 版本目录（默认保留最新 3 个）。
 - **双时区跑测**：CI 桌面端单测在 `TZ=Asia/Shanghai` 与 `TZ=UTC` 下各跑一遍，拦截忽略时区的日期断言。
 - **CodeQL 静态扫描**：新增 `.github/workflows/codeql.yml`（javascript-typescript + csharp，push / PR / 每周定时）。

@@ -807,6 +807,9 @@ if (!hasSingleInstanceLock) {
       await ensureDaemonRunning().catch((error) => {
         console.error('Unable to start Haoyue Runtime:', error)
         // 启动失败必须让用户看到，而不是永远停留在笼统的「连接失败」。
+        // E2E 冒烟（CI 无 Runtime 环境）跳过阻塞式模态框：showErrorBox 会卡住事件循环，
+        // 主窗口永远建不出来，只能验证离线首屏。
+        if (process.env.HAOYUE_E2E === '1') return
         dialog.showErrorBox(
           'Haoyue Runtime 启动失败',
           error instanceof Error ? error.message : String(error)

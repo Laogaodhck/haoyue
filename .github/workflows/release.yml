@@ -99,6 +99,16 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Build desktop installers
         run: python build.py --platform windows --target all --use-current-version --skip-install
+      - name: Verify Authenticode signature (when signing is configured)
+        # 配置了 WINDOWS_CSC_LINK 时校验 Setup 证书链有效；未配置（无签名构建）时跳过。
+        if: env.CSC_LINK != ''
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem publish/Haoyue-Setup-*.exe | Select-Object -First 1
+          if (-not $setup) { Write-Error "Setup executable not found in publish/" }
+          $sig = Get-AuthenticodeSignature $setup.FullName
+          if ($sig.Status -ne 'Valid') { Write-Error "Authenticode signature invalid: $($sig.Status) — $($sig.StatusMessage)"; exit 1 }
+          Write-Host "Authenticode signature valid: $($sig.SignerCertificate.Subject)"
       - name: Collect assets
         shell: bash
         run: |

@@ -150,19 +150,25 @@ SHA256SUMS 校验和默认随全部平台的产物统一生成，无需额外参
 
 ### 输出目录重定向（IDE / 监视器环境下必需）
 
-`build.py` 默认把 electron-builder 产物写到 `haoyue_desktop/release/`、最终归档写到仓库根 `publish/`。IDE 的文件监视器（如 Qoder）会对刚生成的 `app.asar` 等文件持续持有句柄，于是 electron-builder 的清理/改名步骤报 `EBUSY`（WinError 32），构建开头的 `reset_directory(publish/)` 同样会被挡住。两个环境变量可把产物整体移出监视范围：
+`build.py` 默认把 electron-builder 产物写到 `haoyue_desktop/release/`、最终归档写到仓库根 `publish/`。IDE 的文件监视器（如 Qoder）会对刚生成的 `app.asar` 等文件持续持有句柄，于是 electron-builder 的清理/改名步骤报 `EBUSY`（WinError 32），构建开头的 `reset_directory(publish/)` 同样会被挡住。用 `--output-dir` / `--publish-dir`（或等价环境变量，CLI 参数优先）可把产物整体移出监视范围：
 
 ```bash
-# Git Bash 里环境变量必须绑在解释器之前，写成 `VAR=x printf ... | py ...` 只作用于 printf
-printf '1\n1\n' | HAOYUE_BUILDER_OUTPUT=C:/Temp/haoyue-out HAOYUE_PUBLISH_DIR=C:/Temp/haoyue-out/publish py build.py
+py build.py --platform windows --target all --use-current-version --skip-install \
+  --output-dir C:/Temp/haoyue-out --publish-dir C:/Temp/haoyue-out/publish
 ```
 
-| 变量 | 作用 |
+| 参数 / 变量 | 作用 |
 | --- | --- |
-| `HAOYUE_BUILDER_OUTPUT` | electron-builder 输出目录（默认 `haoyue_desktop/release`） |
-| `HAOYUE_PUBLISH_DIR` | 最终产物目录（默认仓库根 `publish/`），`build-manifest.json` 一并落此处 |
+| `--output-dir` / `HAOYUE_BUILDER_OUTPUT` | electron-builder 输出目录（默认 `haoyue_desktop/release`） |
+| `--publish-dir` / `HAOYUE_PUBLISH_DIR` | 最终产物目录（默认仓库根 `publish/`），`build-manifest.json` 一并落此处 |
+
+`publish` 目录嵌在输出目录之下（如上面的示例）也没问题：构建结束清理时只清理产物目录之外的中间件，产物会保留。`remove_directory` 对 Windows 临时文件锁（IDE 监视器 / 杀软）带指数退避重试。
 
 产物完整性可在重定向后核对：目标目录应出现 `Haoyue-win-x64/`、`Haoyue-portable-*.zip`（安装包构建另有 `Haoyue-Setup-*.exe`）、本次产物清单 `build-manifest.json` 与全平台校验和 `SHA256SUMS`（`sha256sum -c SHA256SUMS` 逐个核对）。
+
+`publish/` 按版本目录（`v1.3.48/` 等）归档后会持续膨胀（每个 Windows 版本约 2 GB）；定期清理用 `python tools/prune_publish.py`（默认预览保留最新 3 个），确认后加 `--apply`。
+
+构建脚本的纯函数（清理、目录配置、版本号递增、发布目录保留策略）有单测：`python -m unittest discover -s tools/tests -v`（CI 的 connectors 作业用 pytest 跑同一批用例）。
 
 > Windows 下 Git Bash 无 `python` 别名，本手册所有 `python …` 命令在 Git Bash 中用 `py …` 执行（CI 用 `python`，无需改动）。
 

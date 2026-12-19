@@ -1,0 +1,112 @@
+name: Security audit
+
+# 每周流水线巡检（+手动触发）：把上游新发的依赖漏洞公告从「阻塞任意一次 CI」变成
+# 「主动巡检 + 自动登记 Issue」。修复路径：npm 侧改 haoyue_desktop/package.json 的
+# pnpm.overrides 后 pnpm install；NuGet 侧升级 Directory.Packages.props 对应包版本。
+on:
+  schedule:
+    - cron: "0 1 * * 1" # 每周一 09:00（Asia/Shanghai）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  audit:
+    name: Weekly dependency audit
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Audit npm production dependencies (pnpm audit --prod --audit-level high)
+        id: npm_audit
+        continue-on-error: true
+        working-directory: haoyue_desktop
+        shell: bash
+        run: |
+          set +e
+          # 固定 npm 官方源：镜像源不提供 audit 端点；失败输出自带 GHSA 链接与 Patched versions。
+          pnpm audit --prod --audit-level high --registry https://registry.npmjs.org > "$RUNNER_TEMP/npm-audit.txt" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/npm-audit.txt"
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Scan NuGet packages for known vulnerabilities
+        id: nuget_audit
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e
+          dotnet restore Haoyue.slnx --locked-mode > "$RUNNER_TEMP/nuget-restore.txt" 2>&1
+          dotnet list Haoyue.slnx package --vulnerable --include-transitive --format json > "$RUNNER_TEMP/nuget-vuln.json" 2> "$RUNNER_TEMP/nuget-vuln.err"
+          python tools/check_nuget_vulnerabilities.py < "$RUNNER_TEMP/nuget-vuln.json" > "$RUNNER_TEMP/nuget-audit.txt" 2>&1
+          code=$?
+          cat "$RUNNER_TEMP/nuget-audit.txt"
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update tracking issue
+        if: steps.npm_audit.outputs.exit_code != '0' || steps.nuget_audit.outputs.exit_code != '0'
+        uses: actions/github-script@v8
+        env:
+          NPM_EXIT: ${{ steps.npm_audit.outputs.exit_code }}
+          NUGET_EXIT: ${{ steps.nuget_audit.outputs.exit_code }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const tmp = process.env.RUNNER_TEMP;
+            const read = (name) => {
+              try { return fs.readFileSync(path.join(tmp, name), 'utf8').trim().slice(0, 12000); }
+              catch { return '(未生成)'; }
+            };
+            const sections = [];
+            if (process.env.NPM_EXIT !== '0') {
+              sections.push('### npm 生产依赖（pnpm audit --prod --audit-level high）\n```\n' + read('npm-audit.txt') + '\n```');
+            }
+            if (process.env.NUGET_EXIT !== '0') {
+              sections.push('### NuGet 依赖（dotnet list package --vulnerable）\n```\n' + read('nuget-audit.txt') + '\n```');
+            }
+            const body = [
+              '定时供应链巡检发现依赖漏洞公告，请按公告中的 Patched versions 升级：',
+              '- npm 侧：修改 `haoyue_desktop/package.json` 的 `pnpm.overrides`，再执行 `pnpm install` 同步锁文件；',
+              '- NuGet 侧：升级 `Directory.Packages.props` 对应包版本并还原锁文件。',
+              '',
+              ...sections,
+              '',
+              `运行记录：${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`
+            ].join('\n');
+            const title = '供应链告警：依赖存在已知漏洞（每周巡检）';
+            const { data: issues } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'security-audit',
+              per_page: 20
+            });
+            const existing = issues.find((issue) => issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner, repo: context.repo.repo, issue_number: existing.number, body
+              });
+              core.info(`已追加评论到既有告警 Issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo, title, body, labels: ['security-audit']
+              });
+              core.info(`已创建告警 Issue #${created.data.number}`);
+            }
+
+      - name: Fail job when audit failed
+        if: steps.npm_audit.outputs.exit_code != '0' || steps.nuget_audit.outputs.exit_code != '0'
+        shell: bash
+        run: |
+          echo "::error::依赖审计发现漏洞，已登记到 security-audit Issue。"
+          exit 1

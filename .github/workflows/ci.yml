@@ -147,6 +147,10 @@ jobs:
         # 改动 connectors/servers/*.py 或任一 connector.json 后必须重新生成清单，
         # 否则运行时 ConnectorIntegrity.Verify 会拒绝安装（哈希不一致）。
         run: python tools/generate_connector_checksums.py --check
+      - name: Test repository tooling scripts (build.py / prune_publish)
+        # 2000+ 行的 build.py 仅靠人肉验证已两次踩坑（外部 publish 嵌套目录被清理误删、
+        # 清理把普通文件当目录删），这里用 pytest 锁住关键纯函数行为。
+        run: python -m pytest tools/tests -q
 
   desktop:
     name: Desktop test & build
@@ -168,15 +172,29 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Audit production dependencies
         # 只对生产依赖设 high 门槛（dev 链的告警不阻塞），发现高危即 CI 失败。
-        run: pnpm audit --prod --audit-level high
+        # 固定 npm 官方源（镜像源无 audit 端点）；pnpm 的失败输出已包含 GHSA 链接与
+        # Patched versions，按提示升级 pnpm.overrides 即可。每周巡检见 security-audit.yml。
+        run: pnpm audit --prod --audit-level high --registry https://registry.npmjs.org
       - name: Lint
         run: pnpm lint
       - name: Component size budget
         run: pnpm guard:components
-      - name: Test
+      - name: Test (TZ=Asia/Shanghai)
+        env:
+          TZ: Asia/Shanghai
+        run: pnpm test
+      - name: Test (TZ=UTC)
+        # 双时区跑测：拦截写死本地日期 / 忽略时区的断言（如「当天只显示 HH:mm」类格式断言）。
+        env:
+          TZ: UTC
         run: pnpm test
       - name: Typecheck & build
         run: pnpm build
+      - name: E2E smoke (Playwright Electron)
+        # 真实拉起 Electron 主进程 + preload + 渲染进程：验证首屏可交互、
+        # 设置工作台 17 个分区可切换、「新增提供商」弹窗可开可关。
+        # Playwright 只装 @playwright/test（不使用浏览器），无需 playwright install。
+        run: pnpm test:e2e
 
   desktop-package:
     # Release-time electron-builder configuration is validated on every push to

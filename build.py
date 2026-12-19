@@ -822,22 +822,79 @@ def remove_directory(path: Path) -> None:
     target = workspace_path(path)
     if not target.exists():
         return
-    try:
-        shutil.rmtree(target)
+    # Windows 下 IDE 文件监视器 / 杀毒软件会短暂持有句柄（EBUSY / EPERM / WinError 5/32）：
+    # 指数退避重试几次；仍失败则降级为逐文件删除。
+    for attempt in range(4):
+        try:
+            shutil.rmtree(target)
+            return
+        except PermissionError:
+            if attempt == 3:
+                break
+            time.sleep(0.5 * (2 ** attempt))
+        except Exception:
+            # 拦截异常不保证是 OSError（防护实现可能抛任意异常），一律降级处理。
+            break
+    # 运行环境的批量删除防护（SAFE_DELETE）会拦截一次删除超过阈值（50）个文件的
+    # 目录（典型触发点：publish 后清理 runtimes/ 下其它 RID 的原生库）。整树 rmtree 被拒时
+    # 退化为逐文件删除再自底向上移除空目录——清理语义不变，
+    # 每次系统调用只删一个文件，不会触发批量确认。
+    if not target.exists():
         return
-    except Exception:
-        # 拦截异常不保证是 OSError（防护实现可能抛任意异常），一律降级处理。
-        pass
-        # 运行环境的批量删除防护（SAFE_DELETE）会拦截一次删除超过阈值（50）个文件的
-        # 目录（典型触发点：publish 后清理 runtimes/ 下其它 RID 的原生库）。整树
-        # rmtree 被拒时退化为逐文件删除再自底向上移除空目录——清理语义不变，
-        # 每次系统调用只删一个文件，不会触发批量确认。
-        for item in sorted(target.rglob("*"), key=lambda p: len(p.parts), reverse=True):
-            if item.is_file() or item.is_symlink():
-                item.unlink()
-            elif item.is_dir() and not any(item.iterdir()):
-                item.rmdir()
+    for item in sorted(target.rglob("*"), key=lambda p: len(p.parts), reverse=True):
+        if item.is_file() or item.is_symlink():
+            item.unlink()
+        elif item.is_dir() and not any(item.iterdir()):
+            item.rmdir()
+    if target.exists():
         target.rmdir()
+
+
+def cleanup_builder_output(builder_output: Path, publish_dir: Path) -> None:
+    """清理 electron-builder 输出目录。
+
+    `publish_dir` 可能按 RELEASING.md 示例嵌在 `builder_output` 之下
+    （HAOYUE_BUILDER_OUTPUT=C:/Temp/haoyue-out + HAOYUE_PUBLISH_DIR=C:/Temp/haoyue-out/publish）。
+    此时整树清理会把刚产出的安装包一起删掉：只清理产物目录之外的构建中间件；
+    二者相同则什么都不删。
+    """
+    builder_resolved = builder_output.resolve()
+    publish_resolved = publish_dir.resolve()
+    if not builder_resolved.exists():
+        return
+    if publish_resolved == builder_resolved:
+        return
+    if not publish_resolved.is_relative_to(builder_resolved):
+        remove_directory(builder_output)
+        return
+    for child in builder_output.iterdir():
+        child_resolved = child.resolve()
+        if child_resolved == publish_resolved or child_resolved.is_relative_to(publish_resolved):
+            continue
+        if child.is_dir() and not child.is_symlink():
+            remove_directory(child)
+        elif child.is_file() or child.is_symlink():
+            child.unlink()
+
+
+def configure_output_dirs(builder_output: str | None, publish_dir: str | None) -> None:
+    """命令行 `--output-dir` / `--publish-dir` 覆盖输出目录（优先级高于环境变量）。"""
+    global BUILDER_OUTPUT, _BUILDER_OUTPUT_RESOLVED, _BUILDER_OUTPUT_EXTERNAL
+    global PUBLISH_DIR, _PUBLISH_DIR_RESOLVED, _PUBLISH_DIR_EXTERNAL
+    if builder_output:
+        BUILDER_OUTPUT = Path(builder_output)
+        _BUILDER_OUTPUT_RESOLVED = BUILDER_OUTPUT.resolve()
+        _BUILDER_OUTPUT_EXTERNAL = (
+            _BUILDER_OUTPUT_RESOLVED != Path(_BUILDER_OUTPUT_RESOLVED.anchor)
+            and not REPO_ROOT.is_relative_to(_BUILDER_OUTPUT_RESOLVED)
+        )
+    if publish_dir:
+        PUBLISH_DIR = Path(publish_dir)
+        _PUBLISH_DIR_RESOLVED = PUBLISH_DIR.resolve()
+        _PUBLISH_DIR_EXTERNAL = (
+            _PUBLISH_DIR_RESOLVED != Path(_PUBLISH_DIR_RESOLVED.anchor)
+            and not REPO_ROOT.is_relative_to(_PUBLISH_DIR_RESOLVED)
+        )
 
 
 def remove_file(path: Path) -> None:
@@ -1470,6 +1527,14 @@ def parse_arguments() -> argparse.Namespace:
         action="store_true",
         help="为 Linux 产物额外生成 SHA256SUMS 与 GPG 分离签名（默认关闭）。",
     )
+    parser.add_argument(
+        "--output-dir",
+        help="electron-builder 输出目录（等价于环境变量 HAOYUE_BUILDER_OUTPUT，优先级更高）。",
+    )
+    parser.add_argument(
+        "--publish-dir",
+        help="最终产物输出目录（等价于环境变量 HAOYUE_PUBLISH_DIR，优先级更高）。",
+    )
     return parser.parse_args()
 
 
@@ -1615,6 +1680,7 @@ def _prompt_build_target_stdlib(platform: str) -> str:
 
 def main() -> int:
     args = parse_arguments()
+    configure_output_dirs(args.output_dir, args.publish_dir)
 
     # 顶部 UI Banner 渲染
     console.clear()
@@ -2005,22 +2071,8 @@ def main() -> int:
             # 回退到 Debug 产物，原生后端不一致会让 doctor 初始化失败。
             if not build_succeeded:
                 remove_directory(DESKTOP_DIR / "runtime")
-            # PUBLISH_DIR 可能按 RELEASING.md 的示例嵌在 BUILDER_OUTPUT 之下
-            # （HAOYUE_BUILDER_OUTPUT=C:/Temp/haoyue-out + HAOYUE_PUBLISH_DIR=C:/Temp/haoyue-out/publish）。
-            # 整树清理会把刚产出的安装包一起删掉，此时只清掉产物目录之外的构建中间件。
-            publish_resolved = PUBLISH_DIR.resolve()
-            builder_resolved = BUILDER_OUTPUT.resolve()
-            if publish_resolved != builder_resolved and publish_resolved.is_relative_to(builder_resolved):
-                for child in BUILDER_OUTPUT.iterdir():
-                    child_resolved = child.resolve()
-                    if child_resolved == publish_resolved or child_resolved.is_relative_to(publish_resolved):
-                        continue
-                    if child.is_dir() and not child.is_symlink():
-                        remove_directory(child)
-                    elif child.is_file() or child.is_symlink():
-                        child.unlink()
-            else:
-                remove_directory(BUILDER_OUTPUT)
+            # publish 目录可能嵌在构建输出目录之下：只清理产物目录之外的构建中间件，保留 publish 产物。
+            cleanup_builder_output(BUILDER_OUTPUT, PUBLISH_DIR)
 
 
 if __name__ == "__main__":

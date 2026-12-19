@@ -190,6 +190,11 @@ models/*
 # Desktop packaging output (kept outside the repo via -c.directories.output)
 haoyue_desktop_release/
 
+# Desktop E2E (Playwright) run artifacts
+haoyue_desktop/test-results/
+haoyue_desktop/playwright-report/
+haoyue_desktop/blob-report/
+
 # Desktop resource backups (icon regeneration working copies)
 haoyue_desktop/resources/backup-*/
 

@@ -9,6 +9,15 @@
 - **外部输出目录打包后产物被清理**：按 `RELEASING.md` 示例把 `HAOYUE_PUBLISH_DIR` 嵌在 `HAOYUE_BUILDER_OUTPUT` 之下（如 `C:/Temp/haoyue-out` + `C:/Temp/haoyue-out/publish`）时，`build.py` 结束清理会整树删除构建输出目录，把刚生成的便携版与安装包一并删掉。现在检测到嵌套时只清理产物目录之外的构建中间件（目录递归删除、普通文件直接删除），保留 publish 产物。
 - **生产依赖高危公告**：`pnpm audit --prod` 报 `mermaid > dompurify < 3.5.0` 高危（GHSA-hrxw-jjj6-2g2j，嵌套 `<form>` 使模板表达式在净化后重组），CI 的 `Audit production dependencies` 步骤因此失败。`package.json` 的 `pnpm.overrides.dompurify` 由 `>=3.4.17` 提升为 `>=3.5.0`（锁文件解析到 3.5.1），审计恢复通过（仅剩 1 条 moderate，不阻塞 high 门槛）。
 
+### 工程护栏
+
+- **供应链巡检自动化**：新增 `.github/dependabot.yml`（npm / NuGet / GitHub Actions 三生态每周分组升级 PR）与 `.github/workflows/security-audit.yml`（每周一跑 `pnpm audit --prod --audit-level high --registry https://registry.npmjs.org` 与 `dotnet list package --vulnerable`，发现漏洞自动创建或追加 `security-audit` Issue 并让作业失败）；CI 的依赖审计步骤固定 npm 官方源（镜像源无 audit 端点）。
+- **桌面端 E2E 冒烟（Playwright Electron）**：新增 `haoyue_desktop/e2e/app-smoke.spec.ts` 与 `pnpm test:e2e`——首屏可交互、设置工作台 17 个分区逐一切换、「新增提供商」弹窗开/关；CI 桌面作业在 `pnpm build` 后真实拉起 Electron 主进程 + preload + 渲染进程（无 Runtime、daemon 未连接时同样通过）。
+- **build.py 单测与输出治理**：抽出 `cleanup_builder_output` / `configure_output_dirs` 纯函数并新增 10 条单测（`tools/tests/test_repo_tools.py`，CI connectors 作业以 pytest 运行）；新增 `--output-dir` / `--publish-dir` CLI 参数（优先于环境变量）；`remove_directory` 对 Windows 临时文件锁指数退避重试；新增 `tools/prune_publish.py --keep N [--apply]` 预览/清理历史 publish 版本目录（默认保留最新 3 个）。
+- **双时区跑测**：CI 桌面端单测在 `TZ=Asia/Shanghai` 与 `TZ=UTC` 下各跑一遍，拦截忽略时区的日期断言。
+- **CodeQL 静态扫描**：新增 `.github/workflows/codeql.yml`（javascript-typescript + csharp，push / PR / 每周定时）。
+- **发布签名校验与徽章**：Release 工作流在配置 `WINDOWS_CSC_LINK` 时用 `Get-AuthenticodeSignature` 校验 Setup 证书链有效（未配置时跳过）；中英文 README 增加 CI / Release / CodeQL 状态徽章。
+
 ## [1.3.48] - 2026-12-19
 
 ### 修复

@@ -1,0 +1,59 @@
+version: 2
+# 依赖自动升级（每周一组 PR）：
+# - npm：桌面端 pnpm 依赖（含 pnpm.overrides 的手动钉版，升级后需同步锁文件）
+# - nuget：中央包管理 Directory.Packages.props 管理的 .NET 依赖
+# - github-actions：工作流 action 版本
+# 供应链安全公告的被动巡检见 .github/workflows/security-audit.yml
+updates:
+  - package-ecosystem: "npm"
+    directory: "/haoyue_desktop"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    groups:
+      desktop-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    groups:
+      nuget-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Asia/Shanghai"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "chore(ci)"
+      include: "scope"

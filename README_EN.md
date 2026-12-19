@@ -325,7 +325,7 @@ Haoyue/
 ├── haoyue_tests/         # Runtime unit tests (1429 cases, coverage gates: line ≥70% / branch ≥55%)
 ├── haoyue_cli_tests/     # CLI tests
 ├── haoyue_doc/           # Design & review documents (see haoyue_doc/README.md index; includes adr/ and runbooks/)
-├── docs/                 # Full-chain closure review report (2026-11-03, with breakpoint-fix updates)
+├── docs/                 # Review & audit reports (full-chain closure 2026-11-03; desktop UI functions & buttons 2026-12-19)
 ├── contracts/            # daemon contract snapshot (exported from the DaemonContract single source, JSON Schema 2020-12)
 ├── connectors/           # Connector package catalog (schema + 12 official connectors + bundled local MCP servers, see connectors/README.md)
 ├── sdks/                 # Official embedding SDK (TypeScript client generated from the contract single source)
@@ -339,7 +339,7 @@ Haoyue/
 ├── .github/workflows/    # CI (build + test + coverage gates + supply-chain scans), scheduled agent-eval (weekly), Release (release artifacts), website (docs deploy)
 ├── Haoyue.slnx           # .NET solution (build and test entry point; CI runs `dotnet build/test Haoyue.slnx -c Release`)
 ├── build.py / build.cmd  # One-shot desktop packaging: bump patch version → run full tests → electron-builder, restoring the version sources on any failure
-├── version.py            # Unified version management (CLI banner / desktop package.json / npm snapshots, plus `check` validation)
+├── version.py            # Unified version management (CLI banner / desktop package.json / Runtime product version / npm snapshots, plus `check` validation)
 ├── publish_npm.py        # CLI → npm packaging and publishing (--rids for multi-platform, --release-assets for distribution archives)
 └── RELEASING.md          # Release handbook (tag-driven pipeline, artifact inventory, troubleshooting)
 ```
@@ -595,6 +595,7 @@ Architecture reviews, adjudications, and implementation plans are collected in [
 - Module callability verification report (registration → loading → invocation end-to-end evidence; 873+13+153 tests at that baseline, current baseline 1429+27+601, 123 verification checks, CLI / daemon live calls, incl. the http-api connector self-healing fix)
 - Desktop UI review — three-column layout & key bindings (22 findings across layout responsibility / dead keys / duplicate entries / capability gaps, ranked P1-P3, plus 14 batched recommendations and an item-by-item fix reconciliation: background task panel, local inference dashboard, routing & failover, workspace config, agent expert settings, settings search and offline read-only)
 - Full-chain closure review report (2026-11-03: 32 built-in tools + ComputerUse 8 / NetworkOps extensions + 60+ MCP tools, image generation, doc_render, and all 54 desktop components verified end-to-end across "config → registration → gating → call → artifact → delivery"; of 4 external breakpoints, the local model path and disabled MCP git were fixed as authorized, leaving ark account arrears, speech key, and video enablement pending external resources — see [`docs/审查报告-全链路闭环-20261103.md`](docs/审查报告-全链路闭环-20261103.md))
+- Desktop UI functions & buttons audit (2026-12-19: full static wiring check across 74 components / 467 buttons / 643 event bindings, plus emit consumption for 57 components, IPC channels and the 150-method daemon contract; typecheck, 601 desktop tests and the component line-budget guard all pass, and one date-dependent unit test was fixed — see [`docs/核查报告-UI功能与按键-20261219.md`](docs/核查报告-UI功能与按键-20261219.md), in Chinese)
 - Call-chain closure fixes (2026-11-13: contract `handshake` and dispatch alias, connector workspace overrides and `minRuntimeVersion` gate, extension partial-registration rollback, outbound-tool declarations for offline connectors, headless-browser endpoint fallback for newer Edge; verified with 1429 runtime / 27 CLI / 409 desktop cases — see [CHANGELOG.md](CHANGELOG.md))
 - Desktop Doubao-style visual layer (2026-12-01: accent, rail, canvas, conversation column, and composer rebuilt as one layer; welcome page plus extensions and settings share the same tokens; the layer is separately revertible and dark / follow-system derive from one token set — see the "Interface" section of CHANGELOG and [`haoyue_doc/桌面端豆包视觉层-2026-12-01.md`](haoyue_doc/桌面端豆包视觉层-2026-12-01.md))
 - Local-model no-output diagnosis & fix (three root causes behind "the desktop sends a message and gets no reply": memory consolidation stealing VRAM, a 152s cold load with no progress feedback, and multi-client broadcasts sharing one JSON node; adds the daemon.log observability channel and two-client packaged verification)
@@ -613,6 +614,3 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 
 **Haoyue** - A self-reflecting, local-first AI Agent platform.
-
-
-

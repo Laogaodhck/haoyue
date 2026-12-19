@@ -79,10 +79,13 @@ describe('useSidebarTasks', () => {
   })
 
   it('后台任务状态覆盖会话推导，行内取消走 task.cancel', async () => {
+    // 时间格式「当天只显示 HH:mm」依赖运行日期：用本地当天 09:00 构造数据，避免隔天跑挂。
+    const todayNine = new Date()
+    todayNine.setHours(9, 0, 0, 0)
     list = [thread('a-1', { sessionId: 'sess-1', running: true, updatedAt: Date.parse('2026-12-03T08:00:00') })]
     vi.mocked(daemonRequest).mockResolvedValue({
       data: JSON.stringify([
-        { id: 'task-1', status: 'running', sessionId: 'sess-1', createdAt: '2026-12-03T09:00:00' }
+        { id: 'task-1', status: 'running', sessionId: 'sess-1', createdAt: todayNine.toISOString() }
       ])
     } as never)
     const state = setup()

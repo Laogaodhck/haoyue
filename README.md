@@ -326,7 +326,7 @@ Haoyue/
 ├── haoyue_tests/         # 运行时单元测试（1429 用例，覆盖率门槛：行 ≥70% / 分支 ≥55%）
 ├── haoyue_cli_tests/     # CLI 测试
 ├── haoyue_doc/           # 设计与评审文档（见 haoyue_doc/README.md 索引，含 adr/ 与 runbooks/）
-├── docs/                 # 全链路闭环审查报告（2026-11-03，含断点修复更新）
+├── docs/                 # 审查与核查报告（全链路闭环 2026-11-03、桌面端 UI 功能与按键 2026-12-19）
 ├── contracts/            # daemon 契约快照（DaemonContract 单源导出，JSON Schema 2020-12）
 ├── connectors/           # 连接器包目录（schema + 12 个官方连接器 + 本地 MCP 服务器，见 connectors/README.md）
 ├── sdks/                 # 官方嵌入 SDK（TypeScript 客户端，由契约单源生成）
@@ -340,7 +340,7 @@ Haoyue/
 ├── .github/workflows/    # CI（构建 + 测试 + 覆盖率门槛 + 供应链扫描）、scheduled agent-eval（每周）、Release（发版产物）、website（文档站部署）
 ├── Haoyue.slnx           # .NET 解决方案（构建与测试入口，CI 用 `dotnet build/test Haoyue.slnx -c Release`）
 ├── build.py / build.cmd  # 桌面端一键全量打包：自增 patch 版本 → 跑全量测试 → electron-builder，任一环节失败回滚版本源
-├── version.py            # 统一版本号管理（CLI 横幅 / 桌面 package.json / npm 快照三处同步与 `check` 校验）
+├── version.py            # 统一版本号管理（CLI 横幅 / 桌面 package.json / Runtime 产品版本 / npm 快照四处同步与 `check` 校验）
 ├── publish_npm.py        # CLI → npm 打包与发布（--rids 多平台、--release-assets 生成分发归档）
 └── RELEASING.md          # 发布手册（tag 驱动流水线、产物清单、故障排查）
 ```
@@ -624,6 +624,7 @@ kit.parse("扫描件.pdf", ocr_fallback=True)          # 扫描件 PDF 逐页 OC
 - 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1429+27+601、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
 - 桌面端 UI 审查——三栏布局与按键绑定（布局职责 / 死键 / 重复入口 / 零入口能力面 22 项发现按 P1-P3 排序，附 14 条分批建议与逐条修复对账：后台任务面板、本地推理看板、路由容灾、工作区配置、专家参数、设置搜索与离线只读）
 - 全链路闭环审查报告（2026-11-03：32 内置工具 + ComputerUse 8 / NetworkOps 扩展 + MCP 60+ 工具、图片生成、doc_render、桌面端 54 组件全链路「配置 → 注册 → 门控 → 调用 → 产物 → 交付」闭环核对；4 处断点均为外部资源——本地模型路径与 MCP git 停用两处已按用户授权修复，剩余 ark 账户欠费、语音 Key、视频开通三项待外部资源到位，见 [`docs/审查报告-全链路闭环-20261103.md`](docs/审查报告-全链路闭环-20261103.md)）
+- 桌面端 UI 功能与按键核查报告（2026-12-19：74 个组件 / 467 个按钮 / 643 处事件绑定的静态接线全量核对 + 57 个组件 emit 消费、IPC 通道与 daemon 150 方法契约对账；类型检查、601 条桌面用例与组件预算护栏全过，修复 1 条随运行日期失效的单测，见 [`docs/核查报告-UI功能与按键-20261219.md`](docs/核查报告-UI功能与按键-20261219.md)）
 - 调用链闭环修复（2026-11-13：契约 `handshake` 与分发别名、连接器工作区覆盖与 `minRuntimeVersion` 门禁、扩展半注册回滚、离线连接器写工具声明、无头浏览器新版 Edge 端点回读；全量 1429 runtime / 27 CLI / 409 桌面用例验证，详见 [CHANGELOG.md](CHANGELOG.md)）
 - 桌面端豆包视觉层（2026-12-01：主色 / 侧栏 / 画布 / 对话列 / 输入卡整层重做，欢迎页与扩展、设置等面板统一到同一套令牌；视觉层独立可回退，深色与跟随系统同源，详见 CHANGELOG「界面」小节与 [`haoyue_doc/桌面端豆包视觉层-2026-12-01.md`](haoyue_doc/桌面端豆包视觉层-2026-12-01.md)）
 - 本地模型回合无输出诊断与修复（「桌面端发消息没有回复」三类根因：记忆固化抢占显存、冷加载 152s 无进度反馈、多客户端广播共用 JSON 节点；含 daemon 日志观测通道与打包版双客户端实证）
@@ -642,6 +643,3 @@ kit.parse("扫描件.pdf", ocr_fallback=True)          # 扫描件 PDF 逐页 OC
 ---
 
 **Haoyue** - 一个会自我反思的本地优先 AI Agent 平台。
-
-
-

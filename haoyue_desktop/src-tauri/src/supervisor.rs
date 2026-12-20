@@ -18,6 +18,46 @@ use crate::state::AppState;
 const MAX_DAEMON_RESTART_ATTEMPTS: u32 = 5;
 const HEALTHY_RUN_SECONDS: u64 = 30;
 const READY_ATTEMPTS: usize = 28;
+/// 优雅停止宽限：最多等 15 × 100ms = 1.5s 让 Runtime 自行退出，超时强制结束。
+const STOP_GRACE_TICKS: usize = 15;
+const STOP_POLL_MS: u64 = 100;
+
+/// Runtime 退出后的处置决策（纯函数抽出便于单测覆盖崩溃重启上限与健康重置）。
+#[derive(Debug, PartialEq, Eq)]
+enum ExitAction {
+    /// 主动停止 / 应用退出 / 非本机模式：不重启。
+    Stop,
+    /// 连续异常退出达到上限：放弃重启并通知用户。
+    Exhausted,
+    /// 按指数退避安排下一次重启。
+    Retry { next_attempt: u32, backoff_ms: u64 },
+}
+
+fn restart_backoff_ms(next_attempt: u32) -> u64 {
+    (1_000u64 << next_attempt.saturating_sub(1).min(5)).min(30_000)
+}
+
+fn plan_exit_restart(
+    shutting_down: bool,
+    quitting: bool,
+    local_mode: bool,
+    attempts_before: u32,
+    healthy: bool,
+) -> ExitAction {
+    if shutting_down || quitting || !local_mode {
+        return ExitAction::Stop;
+    }
+    // 稳定运行超过 HEALTHY_RUN_SECONDS 视为恢复健康，重启计数清零。
+    let attempts = if healthy { 0 } else { attempts_before };
+    if attempts >= MAX_DAEMON_RESTART_ATTEMPTS {
+        return ExitAction::Exhausted;
+    }
+    let next_attempt = attempts + 1;
+    ExitAction::Retry {
+        next_attempt,
+        backoff_ms: restart_backoff_ms(next_attempt),
+    }
+}
 
 #[derive(Default)]
 pub struct DaemonProc {
@@ -259,67 +299,70 @@ async fn watch_daemon_exit(app: AppHandle, spawn_id: u64) {
         }
 
         let state = app.state::<AppState>();
-        if shutting_down || state.is_quitting.load(std::sync::atomic::Ordering::SeqCst) {
-            return;
-        }
-        if state.connection.lock().unwrap().mode != "local" {
-            return;
-        }
-
-        let reason_line = last_non_empty_line(&stderr_tail.lock().unwrap());
-        let reason = if reason_line.is_empty() {
-            "未留下错误输出".to_string()
-        } else {
-            reason_line
-        };
-        let (attempts_after, healthy_reset) = {
-            let mut proc = state.daemon_proc.lock().unwrap();
+        let quitting = state.is_quitting.load(std::sync::atomic::Ordering::SeqCst);
+        let local_mode = state.connection.lock().unwrap().mode == "local";
+        let (attempts_before, healthy) = {
+            let proc = state.daemon_proc.lock().unwrap();
             let healthy = proc
                 .started_at
                 .map(|started| started.elapsed() >= Duration::from_secs(HEALTHY_RUN_SECONDS))
                 .unwrap_or(false);
-            if healthy {
-                proc.restart_attempts = 0;
-            }
             (proc.restart_attempts, healthy)
         };
-        let _ = healthy_reset;
-        if attempts_after >= MAX_DAEMON_RESTART_ATTEMPTS {
-            show_notification(
-                &app,
-                "Haoyue Runtime 已退出",
-                &format!("{reason}（自动重启多次失败，完整记录见 logs/daemon.log）"),
-            );
-            return;
-        }
-        let next_attempt = attempts_after + 1;
-        let backoff_ms = (1_000u64 << (next_attempt - 1).min(5)).min(30_000);
-        {
-            let mut proc = state.daemon_proc.lock().unwrap();
-            proc.restart_attempts = next_attempt;
-        }
-        eprintln!(
-            "[supervisor] {backoff_ms}ms 后尝试第 {next_attempt}/{MAX_DAEMON_RESTART_ATTEMPTS} 次自动重启 Haoyue Runtime"
-        );
-        let app_handle = app.clone();
-        let timer = tauri::async_runtime::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-            let state = app_handle.state::<AppState>();
-            if state.is_quitting.load(std::sync::atomic::Ordering::SeqCst) {
+        match plan_exit_restart(
+            shutting_down,
+            quitting,
+            local_mode,
+            attempts_before,
+            healthy,
+        ) {
+            ExitAction::Stop => return,
+            ExitAction::Exhausted => {
+                let reason_line = last_non_empty_line(&stderr_tail.lock().unwrap());
+                let reason = if reason_line.is_empty() {
+                    "未留下错误输出".to_string()
+                } else {
+                    reason_line
+                };
+                show_notification(
+                    &app,
+                    "Haoyue Runtime 已退出",
+                    &format!("{reason}（自动重启多次失败，完整记录见 logs/daemon.log）"),
+                );
                 return;
             }
-            if state.connection.lock().unwrap().mode != "local" {
+            ExitAction::Retry {
+                next_attempt,
+                backoff_ms,
+            } => {
+                {
+                    let mut proc = state.daemon_proc.lock().unwrap();
+                    proc.restart_attempts = next_attempt;
+                }
+                eprintln!(
+                    "[supervisor] {backoff_ms}ms 后尝试第 {next_attempt}/{MAX_DAEMON_RESTART_ATTEMPTS} 次自动重启 Haoyue Runtime"
+                );
+                let app_handle = app.clone();
+                let timer = tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    let state = app_handle.state::<AppState>();
+                    if state.is_quitting.load(std::sync::atomic::Ordering::SeqCst) {
+                        return;
+                    }
+                    if state.connection.lock().unwrap().mode != "local" {
+                        return;
+                    }
+                    if let Err(error) = ensure_daemon_running(&app_handle).await {
+                        show_notification(&app_handle, "Haoyue Runtime 重启失败", &error);
+                    }
+                });
+                let mut proc = state.daemon_proc.lock().unwrap();
+                if proc.spawn_id == spawn_id {
+                    proc.restart_timer = Some(timer);
+                }
                 return;
             }
-            if let Err(error) = ensure_daemon_running(&app_handle).await {
-                show_notification(&app_handle, "Haoyue Runtime 重启失败", &error);
-            }
-        });
-        let mut proc = state.daemon_proc.lock().unwrap();
-        if proc.spawn_id == spawn_id {
-            proc.restart_timer = Some(timer);
         }
-        return;
     }
 }
 
@@ -346,12 +389,13 @@ pub async fn stop_managed_daemon(app: &AppHandle) {
     .await;
     state.daemon.disconnect();
 
-    for _ in 0..15 {
+    // 宽限期轮询等待子进程自行退出；超时后强制结束（STOP_GRACE_TICKS × STOP_POLL_MS）。
+    for _ in 0..STOP_GRACE_TICKS {
         let alive = state.daemon_proc.lock().unwrap().child.is_some();
         if !alive {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(Duration::from_millis(STOP_POLL_MS)).await;
     }
     let leftover = {
         let mut proc = state.daemon_proc.lock().unwrap();
@@ -365,5 +409,91 @@ pub async fn stop_managed_daemon(app: &AppHandle) {
     if let Some(log) = log {
         log.write_marker("daemon stopped by desktop shutdown");
         log.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backoff_grows_exponentially_and_caps_at_30s() {
+        assert_eq!(restart_backoff_ms(1), 1_000);
+        assert_eq!(restart_backoff_ms(2), 2_000);
+        assert_eq!(restart_backoff_ms(3), 4_000);
+        assert_eq!(restart_backoff_ms(4), 8_000);
+        assert_eq!(restart_backoff_ms(5), 16_000);
+        // 第 6 次理论上 32s，被上限截到 30s
+        assert_eq!(restart_backoff_ms(6), 30_000);
+        assert_eq!(restart_backoff_ms(60), 30_000);
+        // 防御异常输入（0 不允许左移溢出，按第 1 次处理）
+        assert_eq!(restart_backoff_ms(0), 1_000);
+    }
+
+    #[test]
+    fn exit_plan_stops_when_shutting_down_quitting_or_remote() {
+        assert_eq!(
+            plan_exit_restart(true, false, true, 0, false),
+            ExitAction::Stop,
+            "主动停止不重启"
+        );
+        assert_eq!(
+            plan_exit_restart(false, true, true, 0, false),
+            ExitAction::Stop,
+            "应用退出中不重启"
+        );
+        assert_eq!(
+            plan_exit_restart(false, false, false, 0, false),
+            ExitAction::Stop,
+            "远程（局域网）模式不拉起本机 Runtime"
+        );
+    }
+
+    #[test]
+    fn exit_plan_retries_until_cap_then_exhausts() {
+        for (attempts_before, expected_next, expected_backoff) in
+            [(0, 1, 1_000), (1, 2, 2_000), (3, 4, 8_000), (4, 5, 16_000)]
+        {
+            assert_eq!(
+                plan_exit_restart(false, false, true, attempts_before, false),
+                ExitAction::Retry {
+                    next_attempt: expected_next,
+                    backoff_ms: expected_backoff,
+                }
+            );
+        }
+        assert_eq!(
+            plan_exit_restart(false, false, true, MAX_DAEMON_RESTART_ATTEMPTS, false),
+            ExitAction::Exhausted,
+            "达到 5 次上限后放弃重启并通知用户"
+        );
+    }
+
+    #[test]
+    fn healthy_run_resets_restart_attempts() {
+        // 已稳定运行超过 30s：即便此前已用满 5 次重启额度，也重新从第 1 次开始计数。
+        assert_eq!(
+            plan_exit_restart(false, false, true, MAX_DAEMON_RESTART_ATTEMPTS, true),
+            ExitAction::Retry {
+                next_attempt: 1,
+                backoff_ms: 1_000,
+            }
+        );
+        assert_eq!(
+            plan_exit_restart(false, false, true, 3, true),
+            ExitAction::Retry {
+                next_attempt: 1,
+                backoff_ms: 1_000,
+            }
+        );
+    }
+
+    #[test]
+    fn graceful_stop_grace_period_is_1_5_seconds() {
+        assert_eq!(
+            STOP_GRACE_TICKS as u64 * STOP_POLL_MS,
+            1_500,
+            "优雅停止等待 1.5s 后应强制结束子进程"
+        );
     }
 }

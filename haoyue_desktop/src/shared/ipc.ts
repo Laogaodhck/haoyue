@@ -261,6 +261,37 @@ export interface WebBlockedNotice {
   reason?: string
 }
 
+/** Tauri 壳原生子 WebView 的状态快照（由 Rust 侧 `browser:state` 事件推送）。 */
+export interface NativeBrowserState {
+  /** 当前顶层地址；尚未打开过页面时为空字符串。 */
+  url: string
+  loading: boolean
+  canBack: boolean
+  canForward: boolean
+  /** 最近一次被拦截或打开失败的原因。 */
+  error?: string
+}
+
+/**
+ * Tauri 壳内置浏览器的原生子 WebView 控制接口。
+ * 边界坐标均为物理像素（相对主窗口客户区），由渲染进程按占位元素测量后上报。
+ */
+export interface NativeBrowserApi {
+  /** 打开白名单内地址；首次调用创建子 WebView，参数为未规范化地址时抛错。 */
+  open(url: string): Promise<void>
+  /** 上报占位元素边界；宽高不足 1px 视为隐藏。 */
+  setBounds(x: number, y: number, width: number, height: number): Promise<void>
+  /** 仅隐藏（页签切走 / 面板收起，保留页面状态）。 */
+  hide(): Promise<void>
+  /** 销毁子 WebView 并清空历史（组件卸载）。 */
+  close(): Promise<void>
+  reload(): Promise<void>
+  stop(): Promise<void>
+  back(): Promise<void>
+  forward(): Promise<void>
+  onState(listener: (state: NativeBrowserState) => void): () => void
+}
+
 /** 桌面端新版本检查结果：只读 GitHub Releases 最新正式版。 */
 export interface UpdateCheckResult {
   status: 'update' | 'latest' | 'unavailable'
@@ -497,6 +528,11 @@ export interface DesktopApi {
     /** 在系统默认浏览器中打开（webview 内的 target=_blank 一律不弹新窗口）。 */
     openExternal(url: string): Promise<void>
     onBlocked(listener: (notice: WebBlockedNotice) => void): () => void
+    /**
+     * 仅 Tauri 壳提供：原生子 WebView 浏览器（Electron 版直接使用 `<webview>` 标签，无需该命名空间）。
+     * 所有导航在 Rust 侧 `on_navigation` 再按白名单兜底拦截，命中外部站点时通过 `onBlocked` 通知。
+     */
+    browser?: NativeBrowserApi
   }
   daemon: {
     connect(): Promise<DaemonState>

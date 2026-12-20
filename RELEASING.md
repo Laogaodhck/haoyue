@@ -95,7 +95,7 @@ git push origin main --tags
 | --- | --- |
 | `haoyue-cli-<版本>-<rid>.zip / .tar.gz` | CLI 自包含二进制 ×6（win/linux/macos × x64/arm64）；Windows 为 `.zip`，其余为 `.tar.gz` |
 | `Haoyue-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Electron 壳，**当前主推包**；配置签名证书后自动 Authenticode 签名；未配置则未签名，安装时有 SmartScreen 提示） |
-| `Haoyue-Rust-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Rust / Tauri 2 原生壳，灰度同发；内含同一份 `runtime\`，复用 `WINDOWS_CSC_LINK` 签名；不进入 `latest.yml` 自动更新链路，升级仍引导前往 Releases） |
+| `Haoyue-Rust-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Rust / Tauri 2 原生壳，灰度同发；内含同一份 `runtime\`，复用 `WINDOWS_CSC_LINK` 签名；不进入 `latest.yml` 自动更新链路，而是由 Rust 壳内置更新下载器直接读取本资产 + `SHA256SUMS.txt` 校验后应用内静默安装） |
 | `latest.yml` + `Haoyue-Setup-<版本>-win-x64.exe.blockmap` | 应用内自动更新元数据（electron-updater GitHub provider）：`latest.yml` 给出最新版本号 / 下载地址 / SHA-512，`.blockmap` 支持增量下载；两者与安装包一起随 Release 上传，`latest.yml` 的 `path` 必须与安装包文件名一致（由 `package.json` 的 `build.win.artifactName` 保证）。**每个正式版本的 Release 都不能省略这两个文件**，否则已安装桌面端检查更新会失败；只指向 Electron 安装器，切换主推包前不得改动 |
 | `Haoyue-portable-<版本>-win-x64.zip` | Windows 免安装便携版 |
 | `Haoyue-portable-<版本>-linux-x64.tar.gz` | Linux 免安装便携版 |
@@ -128,13 +128,13 @@ git push origin main --tags
 当前执行**双轨灰度**：`Haoyue-Setup`（Electron）为默认推荐与自动更新通道，`Haoyue-Rust-Setup`（Tauri 2 原生壳）同名发布供先行试用。公共说明与 Release Notes 按以下口径书写：
 
 - 默认下载 / 普通用户：选择 `Haoyue-Setup-<版本>-win-x64.exe`；`latest.yml` 与 `.blockmap` 只服务这套安装包。
-- 愿意尝鲜 / 关注体积与内存：选择 `Haoyue-Rust-Setup-<版本>-win-x64.exe`（安装器约 122 MiB、安装后约 626 MB，与 Electron 共用同一份 `runtime\` 与 `%APPDATA%\haoyue-desktop` 数据目录）；升级暂需手动前往 Releases，不接入 `electron-updater`。
+- 愿意尝鲜 / 关注体积与内存：选择 `Haoyue-Rust-Setup-<版本>-win-x64.exe`（安装器约 122 MiB、安装后约 626 MB，与 Electron 共用同一份 `runtime\` 与 `%APPDATA%\haoyue-desktop` 数据目录）；不接入 `electron-updater`，但 Rust 壳自带应用内更新下载器：检查到新版本后后台下载本资产，按同一 Release 的 `SHA256SUMS.txt` 做 SHA-256 校验，再拉起 NSIS 静默安装（`/S`）并重启。发布时这两个资产名（`Haoyue-Rust-Setup-<版本>-win-x64.exe`、`SHA256SUMS.txt`）必须保持原样，缺失时 Rust 壳自动降级为「前往 Releases 手动下载」。
 - 两套安装器使用不同安装目录（Electron 默认 `%LOCALAPPDATA%\Programs\haoyue-desktop`，Tauri `%LOCALAPPDATA%\Haoyue`），可并存但同一时刻只运行一个（单实例锁按数据目录生效，切换前请退出另一套）。
 
 **切换 Tauri 为 Windows 主推包的准入清单**（全部满足后再改 Release Notes 与下载入口）：
 
 1. 连续至少 2 个正式版本 `desktop-rust-package` 与 Release Tauri 步骤在 GitHub runner 全绿，且 `Haoyue-Rust-Setup` 进入 `SHA256SUMS.txt` 并签名 `Valid`。
-2. 自建更新下载器（`ureq` 下载 + 校验 + 拉起 NSIS 静默安装）落地并通过实机升级验证，取代「前往 Releases 手动下载」。
+2. 自建更新下载器（`ureq` 下载 + 校验 + 拉起 NSIS 静默安装）落地并通过实机升级验证，取代「前往 Releases 手动下载」。（代码已落地：下载 + `SHA256SUMS.txt` SHA-256 校验 + `/S` 静默安装 + 重启拉起，见 `docs/Rust桌面壳迁移说明-20261220.md` §7.4；待真实 Release 做一次端到端升级验证。）
 3. `applyUpdate` 等「重启并安装」相关路径在 Tauri 壳上与 Electron 行为对齐，且关于页/自动检查提示无误导。
 4. 关键用户路径（审批交互弹窗、BrowserPanel、托盘菜单、全局快捷键、拖放附件、截图、电脑操作浮层）在 Windows 10/11 实机完成回归。
 5. `latest.yml` / 安装器命名约定明确迁移方案（例如保留 `Haoyue-Setup` 命名或提供过渡期），并同步更新本文件与 README。

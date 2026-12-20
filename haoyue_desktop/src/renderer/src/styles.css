@@ -313,6 +313,43 @@ select:focus-visible {
   width: 142px;
 }
 
+/* Tauri 无边框窗口：自绘窗口按钮（与 Electron titleBarOverlay 同高同区，占满 142px 占位宽度）。 */
+.window-controls {
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  min-width: 138px;
+  margin-left: 4px;
+}
+
+.window-control-button {
+  display: grid;
+  width: 46px;
+  height: 100%;
+  place-items: center;
+  padding: 0;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.window-control-button:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface-hover) 80%, transparent);
+}
+
+.window-control-button:focus-visible {
+  outline: 1px solid #4c8dff;
+  outline-offset: -2px;
+}
+
+.window-control-button.is-close:hover {
+  color: #fff;
+  background: #c42b1c;
+}
+
 .app-body {
   display: grid;
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
@@ -8509,6 +8546,12 @@ select:focus-visible {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
+}
+
+/* Tauri：该节点只是测量边界的占位元素，真正的画面由覆盖其上的原生子 WebView 绘制。 */
+.browser-view-native {
+  background: transparent;
+  border-color: transparent;
 }
 
 /* --- header 工具按钮激活态（面板开着时对应按钮点亮） --- */

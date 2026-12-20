@@ -1,16 +1,21 @@
-//! 更新检查与更新状态机（对齐 `update-check.ts` / `update-manager.ts`）。
+//! 更新检查、后台下载与安装状态机（对齐 Electron 版 `update-manager.ts` 的状态字段）。
 //!
-//! Rust 壳不内置静默安装器（无 electron-updater）：
-//! 所有平台都采用「自动检查 GitHub Releases → 引导前往发布页下载」模式，
-//! 状态机字段（phase / channel / skippedVersion / manualDownload 等）与 Electron 版保持一致。
+//! Windows 打包版（Tauri 壳）：检查 GitHub Releases → 找到 `Haoyue-Rust-Setup-<版本>-win-x64.exe`
+//! 与 `SHA256SUMS.txt` 后自动后台下载 → 流式下载同时计算 SHA-256 并与清单比对 →
+//! `phase=downloaded / canInstall=true` → `updates.install()` 拉起 NSIS 静默安装（`/S`）并优雅退出，
+//! 安装结束后重新拉起应用。
+//!
+//! 其他平台或发布资产缺失时降级为「引导前往发布页手动下载」，`manualDownload=true`。
 
 use std::fs;
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use regex::Regex;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::models::{UpdateCheckResult, UpdateStatus};
@@ -22,7 +27,20 @@ pub const UPDATE_REPO: &str = "Laogaodhck/haoyue";
 pub const RELEASES_PAGE: &str = "https://github.com/Laogaodhck/haoyue/releases";
 const CHECK_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
+const CHECKSUMS_TIMEOUT: Duration = Duration::from_secs(15);
+/// 下载时单次网络读写的停滞超时（不是整包超时，避免大包被误杀）。
+const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(30);
 const AUTO_CHECK_DELAY_MS: u64 = 4_000;
+const MAX_RELEASE_JSON_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_CHECKSUM_FILE_BYTES: u64 = 1024 * 1024;
+const DOWNLOAD_BUFFER_BYTES: usize = 64 * 1024;
+const PROGRESS_UNKNOWN_TOTAL_STEP: u64 = 1024 * 1024;
+const MAX_RELEASE_NOTES_CHARS: usize = 4_000;
+
+/// Rust/Tauri 壳安装器在 Release 中的资产名前缀（与 `.github/workflows/release.yml` 保持一致）。
+pub const RUST_INSTALLER_PREFIX: &str = "Haoyue-Rust-Setup-";
+pub const CHECKSUMS_ASSET_NAME: &str = "SHA256SUMS.txt";
+const TRUSTED_DOWNLOAD_PREFIX: &str = "https://github.com/Laogaodhck/haoyue/releases/download/";
 
 #[derive(Debug, Clone)]
 pub struct UpdatePrefs {
@@ -39,16 +57,52 @@ impl Default for UpdatePrefs {
     }
 }
 
+/// 已下载并通过校验、等待安装的安装包。
+#[derive(Debug, Clone)]
+pub struct PendingInstaller {
+    pub version: String,
+    pub path: PathBuf,
+}
+
 pub struct UpdateManagerState {
     pub status: UpdateStatus,
     pub prefs: UpdatePrefs,
     pub checking: bool,
     pub current_version: String,
     pub enabled: bool,
+    /// 是否有后台下载任务在跑（跳版本 / 切换通道 / 重新检查前会先作废旧任务）。
+    pub downloading: bool,
+    /// 下载代次：作废旧任务时自增，旧任务在下次进度/结束回调时发现代次不匹配即安静退出。
+    pub download_generation: u64,
+    /// 已下载完成、可安装的安装包。
+    pub pending_installer: Option<PendingInstaller>,
+}
+
+/// 一次发布查询的完整结果（供状态机决定是否自动下载）。
+#[derive(Debug, Clone)]
+pub struct ReleaseInfo {
+    pub version: String,
+    pub release_url: String,
+    pub release_notes: Option<String>,
+    pub release_date: Option<String>,
+    pub installer_name: String,
+    pub installer_url: Option<String>,
+    pub checksums_url: Option<String>,
+}
+
+#[derive(Debug)]
+enum DownloadError {
+    /// 任务已被新的检查 / 跳版本 / 切换通道作废，不需要更新状态。
+    Cancelled,
+    Failed(String),
 }
 
 fn prefs_file() -> PathBuf {
     paths::user_data_dir().join("update-prefs.json")
+}
+
+fn updates_dir() -> PathBuf {
+    paths::user_data_dir().join("updates")
 }
 
 fn normalize_update_channel(value: Option<&str>) -> String {
@@ -59,7 +113,7 @@ fn normalize_update_channel(value: Option<&str>) -> String {
     }
 }
 
-pub fn read_update_prefs(file: &std::path::Path) -> UpdatePrefs {
+pub fn read_update_prefs(file: &Path) -> UpdatePrefs {
     let Ok(text) = fs::read_to_string(file) else {
         return UpdatePrefs::default();
     };
@@ -76,7 +130,7 @@ pub fn read_update_prefs(file: &std::path::Path) -> UpdatePrefs {
     }
 }
 
-pub fn write_update_prefs(file: &std::path::Path, prefs: &UpdatePrefs) {
+pub fn write_update_prefs(file: &Path, prefs: &UpdatePrefs) {
     if let Some(parent) = file.parent() {
         let _ = fs::create_dir_all(parent);
     }
@@ -120,7 +174,7 @@ pub fn initial_state() -> UpdateManagerState {
         transferred: None,
         total: None,
         can_install: false,
-        manual_download: Some(true),
+        manual_download: Some(!cfg!(target_os = "windows")),
         skipped_version: if prefs.skipped_version.is_empty() {
             None
         } else {
@@ -139,6 +193,9 @@ pub fn initial_state() -> UpdateManagerState {
         checking: false,
         current_version: APP_VERSION.to_string(),
         enabled,
+        downloading: false,
+        download_generation: 0,
+        pending_installer: None,
     }
 }
 
@@ -178,12 +235,44 @@ pub fn publish_status<F: FnOnce(&mut UpdateManagerState)>(
     status
 }
 
+/// 仅当 `generation` 仍是当前下载代次时应用变更并广播（旧下载任务的回调直接丢弃）。
+fn publish_if_current<F: FnOnce(&mut UpdateManagerState)>(
+    app: &AppHandle,
+    generation: u64,
+    apply: F,
+) -> bool {
+    let state = app.state::<AppState>();
+    let status = {
+        let mut guard = state.updates.lock().unwrap();
+        if !guard.downloading || guard.download_generation != generation {
+            return false;
+        }
+        apply(&mut guard);
+        guard.status.clone()
+    };
+    let _ = app.emit("updates:status-changed", &status);
+    true
+}
+
+/// 作废当前下载任务并取回待清理的安装包（调用方在释放锁后删除文件）。
+fn cancel_active_download(guard: &mut UpdateManagerState) -> Option<PendingInstaller> {
+    guard.download_generation = guard.download_generation.wrapping_add(1);
+    guard.downloading = false;
+    guard.pending_installer.take()
+}
+
+fn remove_pending_file(pending: Option<PendingInstaller>) {
+    if let Some(pending) = pending {
+        let _ = fs::remove_file(&pending.path);
+    }
+}
+
 /// 手动/自动检查更新。`manual=true` 时把此前跳过的版本重新纳入候选。
 pub async fn check(app: &AppHandle, manual: bool) -> UpdateStatus {
     let state = app.state::<AppState>();
     let current_version = {
         let mut guard = state.updates.lock().unwrap();
-        if !guard.enabled || guard.checking {
+        if !guard.enabled || guard.checking || guard.downloading {
             return guard.status.clone();
         }
         guard.checking = true;
@@ -193,135 +282,299 @@ pub async fn check(app: &AppHandle, manual: bool) -> UpdateStatus {
         manager.status.phase = "checking".into();
         manager.status.message = None;
         manager.status.progress = None;
+        manager.status.transferred = None;
+        manager.status.total = None;
         manager.status.can_install = false;
     });
     finish_check(app, manual, current_version).await
 }
 
-async fn finish_check(app: &AppHandle, manual: bool, current_version: String) -> UpdateStatus {
-    let result =
-        tauri::async_runtime::spawn_blocking(move || check_for_update_blocking(&current_version))
-            .await
-            .unwrap_or_else(|_| UpdateCheckResult {
-                status: "unavailable".into(),
-                version: None,
-                url: None,
-                error: Some("检查更新任务失败".into()),
-            });
+fn fail_check(app: &AppHandle, message: String) -> UpdateStatus {
+    publish_status(app, |manager| {
+        manager.checking = false;
+        manager.status.phase = "error".into();
+        manager.status.can_install = false;
+        manager.status.progress = None;
+        manager.status.transferred = None;
+        manager.status.total = None;
+        manager.status.message = Some(message);
+        manager.status.last_checked_at = Some(iso8601_now());
+    })
+}
 
-    match result.status.as_str() {
-        "update" => {
-            let version = result.version.unwrap_or_default();
-            let state = app.state::<AppState>();
-            let skipped = {
-                let guard = state.updates.lock().unwrap();
-                guard.prefs.skipped_version == version && !version.is_empty()
-            };
-            if skipped && !manual {
-                return publish_status(app, |manager| {
-                    manager.checking = false;
-                    manager.status.phase = "idle".into();
-                    manager.status.latest_version = Some(version.clone());
-                    manager.status.can_install = false;
-                    manager.status.manual_download = Some(true);
-                    manager.status.progress = None;
-                    manager.status.last_checked_at = Some(iso8601_now());
-                    manager.status.message = Some(format!("已跳过版本 v{version}"));
-                });
-            }
-            if skipped && manual {
-                let state = app.state::<AppState>();
-                {
-                    let mut guard = state.updates.lock().unwrap();
-                    if guard.prefs.skipped_version == version {
-                        guard.prefs.skipped_version.clear();
-                    }
-                    write_update_prefs(&prefs_file(), &guard.prefs);
-                }
-            }
-            publish_status(app, |manager| {
-                manager.checking = false;
-                manager.status.phase = "available".into();
-                manager.status.latest_version = Some(version.clone());
-                manager.status.skipped_version = if manager.prefs.skipped_version.is_empty() {
-                    None
-                } else {
-                    Some(manager.prefs.skipped_version.clone())
-                };
-                manager.status.can_install = false;
-                manager.status.manual_download = Some(true);
-                manager.status.progress = None;
-                manager.status.last_checked_at = Some(iso8601_now());
-                manager.status.message =
-                    Some(format!("发现新版本 v{version}，请前往 Releases 下载安装包"));
-            })
-        }
-        "latest" => publish_status(app, |manager| {
+async fn finish_check(app: &AppHandle, manual: bool, current_version: String) -> UpdateStatus {
+    let fetched = tauri::async_runtime::spawn_blocking(fetch_latest_release_blocking).await;
+    let release = match fetched {
+        Ok(Ok(release)) => release,
+        Ok(Err(error)) => return fail_check(app, error),
+        Err(_) => return fail_check(app, "检查更新任务失败".into()),
+    };
+
+    if !is_newer_version(&release.version, &current_version) {
+        return publish_status(app, |manager| {
             manager.checking = false;
             manager.status.phase = "not-available".into();
-            manager.status.latest_version = result.version.clone();
+            manager.status.latest_version = Some(release.version.clone());
+            manager.status.release_notes = None;
+            manager.status.release_date = None;
             manager.status.can_install = false;
             manager.status.progress = None;
+            manager.status.transferred = None;
+            manager.status.total = None;
             manager.status.last_checked_at = Some(iso8601_now());
             manager.status.message = None;
-        }),
-        _ => publish_status(app, |manager| {
-            manager.checking = false;
-            manager.status.phase = "error".into();
-            manager.status.message = Some(
-                result
-                    .error
-                    .clone()
-                    .unwrap_or_else(|| "检查更新失败".into()),
-            );
-            manager.status.last_checked_at = Some(iso8601_now());
-        }),
+        });
     }
+
+    let version = release.version.clone();
+    let state = app.state::<AppState>();
+    let skipped = {
+        let guard = state.updates.lock().unwrap();
+        guard.prefs.skipped_version == version && !version.is_empty()
+    };
+    if skipped && !manual {
+        return publish_status(app, |manager| {
+            manager.checking = false;
+            manager.status.phase = "idle".into();
+            manager.status.latest_version = Some(version.clone());
+            manager.status.can_install = false;
+            manager.status.manual_download = Some(!cfg!(target_os = "windows"));
+            manager.status.progress = None;
+            manager.status.transferred = None;
+            manager.status.total = None;
+            manager.status.last_checked_at = Some(iso8601_now());
+            manager.status.message = Some(format!("已跳过版本 v{version}"));
+        });
+    }
+    if skipped && manual {
+        let mut guard = state.updates.lock().unwrap();
+        if guard.prefs.skipped_version == version {
+            guard.prefs.skipped_version.clear();
+        }
+        write_update_prefs(&prefs_file(), &guard.prefs);
+    }
+
+    let auto_download = can_auto_install(&release);
+    publish_status(app, |manager| {
+        manager.checking = false;
+        manager.status.phase = "available".into();
+        manager.status.latest_version = Some(release.version.clone());
+        manager.status.release_notes = release.release_notes.clone();
+        manager.status.release_date = release.release_date.clone();
+        manager.status.skipped_version = if manager.prefs.skipped_version.is_empty() {
+            None
+        } else {
+            Some(manager.prefs.skipped_version.clone())
+        };
+        manager.status.can_install = false;
+        manager.status.manual_download = Some(!auto_download);
+        manager.status.progress = None;
+        manager.status.transferred = None;
+        manager.status.total = None;
+        manager.status.last_checked_at = Some(iso8601_now());
+        manager.status.message = Some(if auto_download {
+            format!("发现新版本 v{}，正在后台下载安装包…", release.version)
+        } else {
+            format!(
+                "发现新版本 v{}，请前往 Releases 下载安装包",
+                release.version
+            )
+        });
+    });
+
+    if auto_download {
+        let generation = {
+            let mut guard = state.updates.lock().unwrap();
+            let removed = cancel_active_download(&mut guard);
+            drop(guard);
+            remove_pending_file(removed);
+            let mut guard = state.updates.lock().unwrap();
+            guard.downloading = true;
+            guard.download_generation = guard.download_generation.wrapping_add(1);
+            guard.download_generation
+        };
+        spawn_download(app.clone(), generation, release);
+    }
+    get_status(app)
+}
+
+/// 只有 Windows 打包版且发布资产齐全（安装器 + SHA256SUMS.txt）时才启用应用内下载安装。
+fn can_auto_install(release: &ReleaseInfo) -> bool {
+    cfg!(target_os = "windows")
+        && release.installer_url.is_some()
+        && release.checksums_url.is_some()
+}
+
+fn spawn_download(app: AppHandle, generation: u64, release: ReleaseInfo) {
+    let (Some(installer_url), Some(checksums_url)) =
+        (release.installer_url.clone(), release.checksums_url.clone())
+    else {
+        publish_if_current(&app, generation, |manager| {
+            manager.downloading = false;
+            manager.status.manual_download = Some(true);
+            manager.status.message = Some(format!(
+                "发现新版本 v{}，请前往 Releases 下载安装包",
+                release.version
+            ));
+        });
+        return;
+    };
+    let version = release.version.clone();
+    let filename = release.installer_name.clone();
+    let dir = updates_dir();
+    let progress_app = app.clone();
+    let cancel_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // 先同步广播「开始下载」，让前端从 available 切到 downloading。
+        emit_download_progress(&app, generation, 0, None);
+        let downloaded = tauri::async_runtime::spawn_blocking(move || {
+            let mut last_percent: Option<u32> = None;
+            let mut last_emitted_bytes: u64 = 0;
+            let mut on_progress = |transferred: u64, total: Option<u64>| {
+                let percent = total
+                    .filter(|value| *value > 0)
+                    .map(|value| (transferred.min(value).saturating_mul(100) / value) as u32);
+                let should_emit = match (percent, last_percent) {
+                    (Some(current), Some(last)) => current != last,
+                    (Some(_), None) => true,
+                    (None, _) => {
+                        transferred == 0
+                            || transferred.saturating_sub(last_emitted_bytes)
+                                >= PROGRESS_UNKNOWN_TOTAL_STEP
+                    }
+                };
+                if !should_emit {
+                    return;
+                }
+                last_percent = percent;
+                last_emitted_bytes = transferred;
+                emit_download_progress(&progress_app, generation, transferred, total);
+            };
+            download_and_verify_blocking(
+                &installer_url,
+                &checksums_url,
+                &dir,
+                &filename,
+                &mut on_progress,
+                &|| is_download_cancelled(&cancel_app, generation),
+            )
+        })
+        .await;
+
+        let outcome = match downloaded {
+            Ok(result) => result,
+            Err(_) => Err(DownloadError::Failed("下载任务线程异常退出".into())),
+        };
+        match outcome {
+            Ok(path) => {
+                let size = fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0);
+                publish_if_current(&app, generation, |manager| {
+                    manager.downloading = false;
+                    manager.pending_installer = Some(PendingInstaller {
+                        version: version.clone(),
+                        path: path.clone(),
+                    });
+                    manager.status.phase = "downloaded".into();
+                    manager.status.progress = Some(100);
+                    manager.status.transferred = Some(size);
+                    manager.status.total = Some(size);
+                    manager.status.can_install = true;
+                    manager.status.manual_download = Some(false);
+                    manager.status.message = Some(format!(
+                        "新版本 v{version} 已下载并通过 SHA-256 校验，点击「重启并安装」完成升级"
+                    ));
+                });
+            }
+            Err(DownloadError::Cancelled) => {}
+            Err(DownloadError::Failed(message)) => {
+                publish_if_current(&app, generation, |manager| {
+                    manager.downloading = false;
+                    manager.pending_installer = None;
+                    manager.status.phase = "error".into();
+                    manager.status.can_install = false;
+                    manager.status.progress = None;
+                    manager.status.transferred = None;
+                    manager.status.total = None;
+                    manager.status.message = Some(format!("下载更新失败：{message}"));
+                });
+            }
+        }
+    });
+}
+
+fn is_download_cancelled(app: &AppHandle, generation: u64) -> bool {
+    let state = app.state::<AppState>();
+    let guard = state.updates.lock().unwrap();
+    !guard.downloading || guard.download_generation != generation
+}
+
+fn emit_download_progress(app: &AppHandle, generation: u64, transferred: u64, total: Option<u64>) {
+    let percent = total
+        .filter(|value| *value > 0)
+        .map(|value| (transferred.min(value).saturating_mul(100) / value).min(100) as u32);
+    publish_if_current(app, generation, |manager| {
+        let version = manager.status.latest_version.clone().unwrap_or_default();
+        manager.status.phase = "downloading".into();
+        manager.status.progress = percent;
+        manager.status.transferred = Some(transferred);
+        manager.status.total = total;
+        manager.status.can_install = false;
+        manager.status.manual_download = Some(false);
+        manager.status.message = Some(match percent {
+            Some(value) => format!("正在下载新版本 v{version}（{value}%）…"),
+            None => format!("正在下载新版本 v{version}…"),
+        });
+    });
 }
 
 pub fn skip_version(app: &AppHandle, version: Option<String>) -> UpdateStatus {
     let state = app.state::<AppState>();
-    let target = {
-        let guard = state.updates.lock().unwrap();
-        version
+    let (target, removed) = {
+        let mut guard = state.updates.lock().unwrap();
+        let target = version
             .filter(|value| !value.trim().is_empty())
             .unwrap_or_else(|| guard.status.latest_version.clone().unwrap_or_default())
             .trim()
-            .to_string()
-    };
-    if target.is_empty() {
-        return get_status(app);
-    }
-    {
-        let mut guard = state.updates.lock().unwrap();
+            .to_string();
+        if target.is_empty() {
+            return guard.status.clone();
+        }
         guard.prefs.skipped_version = target.clone();
         guard.checking = false;
         write_update_prefs(&prefs_file(), &guard.prefs);
-    }
+        let removed = cancel_active_download(&mut guard);
+        (target, removed)
+    };
+    remove_pending_file(removed);
     publish_status(app, |manager| {
         if matches!(manager.status.phase.as_str(), "downloaded" | "downloading") {
             manager.status.phase = "idle".into();
         }
         manager.status.skipped_version = Some(target.clone());
         manager.status.can_install = false;
+        manager.status.progress = None;
+        manager.status.transferred = None;
+        manager.status.total = None;
         manager.status.message = Some(format!("已跳过版本 v{target}"));
     })
 }
 
 pub fn set_channel(app: &AppHandle, channel: &str) -> UpdateStatus {
     let normalized = normalize_update_channel(Some(channel));
-    let (enabled, current_version) = {
+    let (enabled, current_version, removed) = {
         let state = app.state::<AppState>();
         let mut guard = state.updates.lock().unwrap();
         guard.prefs.channel = normalized.clone();
         write_update_prefs(&prefs_file(), &guard.prefs);
+        let removed = cancel_active_download(&mut guard);
         let enabled = guard.enabled;
         let current_version = guard.current_version.clone();
         if enabled && !guard.checking {
             guard.checking = true;
         }
-        (enabled, current_version)
+        (enabled, current_version, removed)
     };
+    remove_pending_file(removed);
     let status = publish_status(app, |manager| {
         manager.status.channel = normalized.clone();
         manager.status.phase = if enabled { "idle" } else { "disabled" }.into();
@@ -332,6 +585,8 @@ pub fn set_channel(app: &AppHandle, channel: &str) -> UpdateStatus {
         };
         manager.status.can_install = false;
         manager.status.progress = None;
+        manager.status.transferred = None;
+        manager.status.total = None;
         if enabled {
             // 与 Electron 版一致：切换通道后立刻开始一次静默检查。
             manager.status.phase = "checking".into();
@@ -346,11 +601,74 @@ pub fn set_channel(app: &AppHandle, channel: &str) -> UpdateStatus {
     status
 }
 
-/// 安装更新：Rust 壳采用引导下载模式，`canInstall` 始终为 false，这里安全空操作。
-pub fn install(_app: &AppHandle) {}
+/// 安装已下载并校验通过的更新（Windows：NSIS 静默安装 + 自动重启应用）。
+/// 没有待安装的安装包时安全空操作。
+pub fn install(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let pending = {
+        let mut guard = state.updates.lock().unwrap();
+        let latest = guard.status.latest_version.clone().unwrap_or_default();
+        match guard.pending_installer.take() {
+            Some(pending) if pending.version == latest && pending.path.is_file() => {
+                guard.status.can_install = false;
+                guard.status.message = Some(format!("正在退出并安装 v{}…", pending.version));
+                Some(pending)
+            }
+            _ => None,
+        }
+    };
+    let Some(pending) = pending else {
+        return;
+    };
+    let _ = app.emit("updates:status-changed", get_status(app));
+
+    #[cfg(target_os = "windows")]
+    let spawned = spawn_windows_installer(&pending.path);
+    #[cfg(not(target_os = "windows"))]
+    let spawned: Result<(), String> = Err("当前平台不支持应用内安装".into());
+
+    match spawned {
+        Ok(()) => crate::state::shutdown_and_exit(app.clone()),
+        Err(error) => {
+            publish_status(app, |manager| {
+                manager.pending_installer = Some(pending.clone());
+                manager.status.phase = "downloaded".into();
+                manager.status.can_install = true;
+                manager.status.message = Some(format!("启动安装程序失败：{error}"));
+            });
+        }
+    }
+}
+
+/// 组装 Windows 下由隐藏 `cmd.exe` 执行的安装脚本：
+/// 先短暂等待本进程退出（`ping` 充当无控制台延时），再 `/S` 静默安装，安装结束后拉起新版本。
+/// 若 Tauri NSIS 安装器自身已拉起应用，单实例插件会把重复实例折叠到已有窗口。
+fn build_windows_install_script(installer: &str, relaunch_exe: &str) -> String {
+    format!("ping -n 2 127.0.0.1 > nul & \"{installer}\" /S && start \"\" \"{relaunch_exe}\"")
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_windows_installer(installer: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let script = build_windows_install_script(&installer.to_string_lossy(), &exe.to_string_lossy());
+    Command::new("cmd.exe")
+        .args(["/C", &script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
 
 // ---------------------------------------------------------------------------
-// 版本比较与 GitHub Releases 查询（纯函数，便于单测）
+// 版本比较、发布信息解析与安装包下载（纯函数，便于单测）
 // ---------------------------------------------------------------------------
 
 pub fn normalize_version(raw: &str) -> String {
@@ -415,64 +733,311 @@ fn release_url_of(value: Option<&str>) -> String {
 
 fn version_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^\d+\.\d+\.\d+").unwrap())
+    // 严格 semver：只允许数字、点与 `-`/`+` 后的字母数字标识，杜绝带路径分隔符的 tag 进入文件名。
+    RE.get_or_init(|| Regex::new(r"^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$").unwrap())
 }
 
-/// 同步查询 GitHub Releases 最新正式版（不下载、不执行任何远端代码）。
-pub fn check_for_update_blocking(current_version: &str) -> UpdateCheckResult {
+/// Release 资产名是否为受信任的下载地址（仅本仓库 Releases 下的资产）。
+pub fn is_trusted_download_url(url: &str) -> bool {
+    url.starts_with(TRUSTED_DOWNLOAD_PREFIX)
+        && url.len() > TRUSTED_DOWNLOAD_PREFIX.len()
+        && !url.contains("..")
+        && !url.chars().any(|ch| ch.is_whitespace())
+        && !url.chars().any(|ch| ch.is_control())
+}
+
+/// Rust 壳安装器在 Release 中的资产文件名。
+pub fn rust_installer_name(version: &str) -> String {
+    format!("{RUST_INSTALLER_PREFIX}{version}-win-x64.exe")
+}
+
+/// 截断过长的发布说明（按字符截断，避免切坏 UTF-8）。
+pub fn normalize_release_notes(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= MAX_RELEASE_NOTES_CHARS {
+        return trimmed.to_string();
+    }
+    let mut out: String = trimmed.chars().take(MAX_RELEASE_NOTES_CHARS).collect();
+    out.push_str("\n…");
+    out
+}
+
+/// 从 GitHub `releases/latest` 响应解析发布信息（纯函数）。
+pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
+    let tag = release
+        .get("tag_name")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let version = normalize_version(tag);
+    if version.is_empty() || version.len() > 64 || !version_re().is_match(&version) {
+        return Err("版本号无法解析".into());
+    }
+    let release_url = release_url_of(release.get("html_url").and_then(Value::as_str));
+    let release_notes = release
+        .get("body")
+        .and_then(Value::as_str)
+        .map(normalize_release_notes)
+        .filter(|text| !text.is_empty());
+    let release_date = release
+        .get("published_at")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let installer_name = rust_installer_name(&version);
+    let asset_url = |name: &str| -> Option<String> {
+        release
+            .get("assets")
+            .and_then(Value::as_array)
+            .and_then(|assets| {
+                assets.iter().find_map(|asset| {
+                    let asset_name = asset.get("name").and_then(Value::as_str)?;
+                    if asset_name != name {
+                        return None;
+                    }
+                    let url = asset.get("browser_download_url").and_then(Value::as_str)?;
+                    is_trusted_download_url(url).then(|| url.to_string())
+                })
+            })
+    };
+    Ok(ReleaseInfo {
+        installer_url: asset_url(&installer_name),
+        checksums_url: asset_url(CHECKSUMS_ASSET_NAME),
+        installer_name,
+        version,
+        release_url,
+        release_notes,
+        release_date,
+    })
+}
+
+/// 同步查询 GitHub Releases 最新正式版的完整信息（不下载、不执行任何远端代码）。
+pub fn fetch_latest_release_blocking() -> Result<ReleaseInfo, String> {
     let url = format!("https://api.github.com/repos/{UPDATE_REPO}/releases/latest");
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(CHECK_TIMEOUT))
         .http_status_as_error(false)
         .build();
     let agent: ureq::Agent = config.into();
-    let unavailable = |error: String| UpdateCheckResult {
-        status: "unavailable".into(),
-        version: None,
-        url: None,
-        error: Some(error),
-    };
-
-    let mut response = match agent
+    let mut response = agent
         .get(&url)
         .header("Accept", "application/vnd.github+json")
         .header("User-Agent", "Haoyue-Desktop")
         .call()
-    {
-        Ok(response) => response,
-        Err(error) => return unavailable(error.to_string()),
-    };
+        .map_err(|error| error.to_string())?;
     let http_status = response.status().as_u16();
     if !(200..300).contains(&http_status) {
-        return unavailable(format!("HTTP {http_status}"));
+        return Err(format!("HTTP {http_status}"));
     }
-    let body = match response.body_mut().read_to_string() {
-        Ok(body) => body,
-        Err(error) => return unavailable(error.to_string()),
-    };
-    let Ok(release) = serde_json::from_str::<Value>(&body) else {
-        return unavailable("发布信息解析失败".into());
-    };
-    let tag = release
-        .get("tag_name")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    let version = normalize_version(tag);
-    if !version_re().is_match(&version) {
-        return unavailable("版本号无法解析".into());
-    }
-    let html_url = release.get("html_url").and_then(Value::as_str);
-    let release_url = release_url_of(html_url);
-    UpdateCheckResult {
-        status: if is_newer_version(&version, current_version) {
-            "update".into()
-        } else {
-            "latest".into()
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_RELEASE_JSON_BYTES)
+        .read_to_string()
+        .map_err(|error| error.to_string())?;
+    let release =
+        serde_json::from_str::<Value>(&body).map_err(|_| "发布信息解析失败".to_string())?;
+    extract_release_info(&release)
+}
+
+/// 同步查询 GitHub Releases 最新正式版（兼容旧调用：只返回状态/版本/发布页）。
+pub fn check_for_update_blocking(current_version: &str) -> UpdateCheckResult {
+    match fetch_latest_release_blocking() {
+        Ok(release) => UpdateCheckResult {
+            status: if is_newer_version(&release.version, current_version) {
+                "update".into()
+            } else {
+                "latest".into()
+            },
+            version: Some(release.version),
+            url: Some(release.release_url),
+            error: None,
         },
-        version: Some(version),
-        url: Some(release_url),
-        error: None,
+        Err(error) => UpdateCheckResult {
+            status: "unavailable".into(),
+            version: None,
+            url: None,
+            error: Some(error),
+        },
     }
+}
+
+/// 从 `SHA256SUMS.txt`（`sha256sum *` 格式：`<64位十六进制>  <文件名>`）中找出指定文件的摘要。
+pub fn parse_sha256sums(text: &str, filename: &str) -> Option<String> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.splitn(2, char::is_whitespace);
+        let hash = parts.next().unwrap_or("").trim().to_ascii_lowercase();
+        if hash.len() != 64 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            continue;
+        }
+        let raw_name = parts.next().unwrap_or("").trim_start();
+        let name = raw_name
+            .trim_start_matches('*')
+            .trim_start_matches("./")
+            .trim();
+        if name == filename {
+            return Some(hash);
+        }
+    }
+    None
+}
+
+/// 清理更新目录中过期的安装包残留，只保留本次目标文件及其 `.part`。
+fn cleanup_update_dir(dir: &Path, keep_filename: &str) {
+    let keep_part = format!("{keep_filename}.part");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == keep_filename || name == keep_part {
+            continue;
+        }
+        if entry
+            .file_type()
+            .map(|kind| kind.is_file())
+            .unwrap_or(false)
+        {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// 获取校验清单 → 流式下载安装包 → 同步计算 SHA-256 并核对 → 原子落盘。
+/// `on_progress(已下载字节, 总字节)`；`is_cancelled()` 返回 true 时尽快中止并返回 `Cancelled`。
+fn download_and_verify_blocking(
+    installer_url: &str,
+    checksums_url: &str,
+    dest_dir: &Path,
+    filename: &str,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<PathBuf, DownloadError> {
+    let failed = |message: String| DownloadError::Failed(message);
+    if is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
+
+    let checksums_agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(CHECKSUMS_TIMEOUT))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut response = checksums_agent
+        .get(checksums_url)
+        .header("User-Agent", "Haoyue-Desktop")
+        .call()
+        .map_err(|error| failed(format!("获取校验清单失败：{error}")))?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(failed(format!("获取校验清单失败：HTTP {status}")));
+    }
+    let sums_text = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_CHECKSUM_FILE_BYTES)
+        .read_to_string()
+        .map_err(|error| failed(format!("读取校验清单失败：{error}")))?;
+    let expected_hash = parse_sha256sums(&sums_text, filename)
+        .ok_or_else(|| failed(format!("校验清单中未找到 {filename} 的 SHA-256")))?;
+    if is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
+
+    fs::create_dir_all(dest_dir).map_err(|error| failed(format!("创建更新目录失败：{error}")))?;
+    cleanup_update_dir(dest_dir, filename);
+    let part_path = dest_dir.join(format!("{filename}.part"));
+    let final_path = dest_dir.join(filename);
+    let _ = fs::remove_file(&part_path);
+
+    let download_agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(None)
+        .timeout_per_call(Some(DOWNLOAD_STALL_TIMEOUT))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut response = download_agent
+        .get(installer_url)
+        .header("User-Agent", "Haoyue-Desktop")
+        .call()
+        .map_err(|error| failed(format!("下载安装包失败：{error}")))?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(failed(format!("下载安装包失败：HTTP {status}")));
+    }
+    let total = response.body().content_length();
+    let mut reader = response.body_mut().as_reader();
+    let mut file = match fs::File::create(&part_path) {
+        Ok(file) => std::io::BufWriter::new(file),
+        Err(error) => return Err(failed(format!("创建临时文件失败：{error}"))),
+    };
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
+    let mut transferred: u64 = 0;
+    on_progress(0, total);
+
+    let loop_result: Result<(), DownloadError> = loop {
+        if is_cancelled() {
+            break Err(DownloadError::Cancelled);
+        }
+        let read = match reader.read(&mut buffer) {
+            Ok(read) => read,
+            Err(error) => break Err(failed(format!("下载中断：{error}"))),
+        };
+        if read == 0 {
+            break Ok(());
+        }
+        transferred += read as u64;
+        if let Some(total) = total {
+            if transferred > total {
+                break Err(failed("下载数据超出预期大小".into()));
+            }
+        }
+        if let Err(error) = file.write_all(&buffer[..read]) {
+            break Err(failed(format!("写入安装包失败：{error}")));
+        }
+        hasher.update(&buffer[..read]);
+        on_progress(transferred, total);
+    };
+    let flush_result = loop_result.and_then(|_| {
+        file.flush()
+            .map_err(|error| failed(format!("写入安装包失败：{error}")))
+    });
+    drop(file);
+    if let Err(error) = flush_result {
+        let _ = fs::remove_file(&part_path);
+        return Err(error);
+    }
+    if transferred == 0 {
+        let _ = fs::remove_file(&part_path);
+        return Err(failed("下载到的安装包为空".into()));
+    }
+    if let Some(total) = total {
+        if transferred != total {
+            let _ = fs::remove_file(&part_path);
+            return Err(failed(format!(
+                "安装包不完整（{transferred}/{total} 字节）"
+            )));
+        }
+    }
+    let actual_hash = hex::encode(hasher.finalize().as_slice());
+    if actual_hash != expected_hash {
+        let _ = fs::remove_file(&part_path);
+        return Err(failed(format!(
+            "安装包 SHA-256 校验失败（期望 {expected_hash}，实际 {actual_hash}）"
+        )));
+    }
+    if final_path.exists() {
+        let _ = fs::remove_file(&final_path);
+    }
+    fs::rename(&part_path, &final_path).map_err(|error| {
+        let _ = fs::remove_file(&part_path);
+        failed(format!("保存安装包失败：{error}"))
+    })?;
+    Ok(final_path)
 }
 
 /// `app:check-update`：带 10 分钟缓存（手动刷新传 `force=true`）。
@@ -505,6 +1070,12 @@ pub async fn query_latest_version(app: &AppHandle, force: bool) -> UpdateCheckRe
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::thread;
 
     #[test]
     fn normalize_and_compare_versions_like_js() {
@@ -555,5 +1126,316 @@ mod tests {
         assert_eq!(fallback.channel, "stable");
         assert_eq!(fallback.skipped_version, "");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn installer_name_and_trusted_urls() {
+        assert_eq!(
+            rust_installer_name("1.4.0"),
+            "Haoyue-Rust-Setup-1.4.0-win-x64.exe"
+        );
+        assert!(is_trusted_download_url(
+            "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Rust-Setup-1.4.0-win-x64.exe"
+        ));
+        assert!(!is_trusted_download_url(
+            "https://github.com/evil/haoyue/releases/download/v1.4.0/x.exe"
+        ));
+        assert!(!is_trusted_download_url(
+            "https://github.com/Laogaodhck/haoyue/releases/download/../../../evil.exe"
+        ));
+        assert!(!is_trusted_download_url(
+            "http://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/x.exe"
+        ));
+        assert!(!is_trusted_download_url(
+            "https://github.com/Laogaodhck/haoyue/releases/download/"
+        ));
+    }
+
+    fn sample_release(tag: &str) -> Value {
+        json!({
+            "tag_name": tag,
+            "html_url": format!("https://github.com/Laogaodhck/haoyue/releases/tag/{tag}"),
+            "body": "  ## 更新\n- 修复若干问题  ",
+            "published_at": "2026-12-20T08:00:00Z",
+            "assets": [
+                { "name": "Haoyue-Setup-1.4.0.exe", "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Setup-1.4.0.exe" },
+                { "name": "Haoyue-Rust-Setup-1.4.0-win-x64.exe", "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Rust-Setup-1.4.0-win-x64.exe" },
+                { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/SHA256SUMS.txt" }
+            ]
+        })
+    }
+
+    #[test]
+    fn extract_release_info_picks_rust_installer_and_checksums() {
+        let info = extract_release_info(&sample_release("v1.4.0")).unwrap();
+        assert_eq!(info.version, "1.4.0");
+        assert_eq!(
+            info.release_url,
+            "https://github.com/Laogaodhck/haoyue/releases/tag/v1.4.0"
+        );
+        assert_eq!(
+            info.release_notes.as_deref(),
+            Some("## 更新\n- 修复若干问题")
+        );
+        assert_eq!(info.release_date.as_deref(), Some("2026-12-20T08:00:00Z"));
+        assert_eq!(
+            info.installer_url.as_deref(),
+            Some("https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Rust-Setup-1.4.0-win-x64.exe")
+        );
+        assert_eq!(
+            info.checksums_url.as_deref(),
+            Some("https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/SHA256SUMS.txt")
+        );
+    }
+
+    #[test]
+    fn extract_release_info_rejects_bad_tags_and_untrusted_assets() {
+        assert!(extract_release_info(&sample_release("nightly")).is_err());
+        assert!(extract_release_info(&sample_release("v1.4.0/../../evil")).is_err());
+        assert!(extract_release_info(&sample_release("")).is_err());
+        let mut release = sample_release("v1.4.0");
+        release["assets"][1]["browser_download_url"] =
+            json!("https://evil.example/Haoyue-Rust-Setup-1.4.0-win-x64.exe");
+        release["assets"][2]["browser_download_url"] = json!("https://evil.example/SHA256SUMS.txt");
+        let info = extract_release_info(&release).unwrap();
+        assert!(info.installer_url.is_none());
+        assert!(info.checksums_url.is_none());
+        // 缺资产（例如旧版本 Release 只有 Electron 包）时优雅降级为 None。
+        release["assets"] = json!([]);
+        let info = extract_release_info(&release).unwrap();
+        assert!(info.installer_url.is_none());
+        assert!(info.checksums_url.is_none());
+    }
+
+    #[test]
+    fn release_notes_truncate_by_chars() {
+        let long = "更".repeat(MAX_RELEASE_NOTES_CHARS + 10);
+        let notes = normalize_release_notes(&long);
+        assert_eq!(notes.chars().count(), MAX_RELEASE_NOTES_CHARS + 2);
+        assert!(notes.ends_with("\n…"));
+        assert_eq!(normalize_release_notes("  hi  "), "hi");
+    }
+
+    #[test]
+    fn parse_sha256sums_matches_gnu_format() {
+        let hash = "a".repeat(64);
+        let other = "b".repeat(64);
+        let text = format!(
+            "{other}  Haoyue-Setup-1.4.0.exe\n{hash} *Haoyue-Rust-Setup-1.4.0-win-x64.exe\n{other}  ./SHA256SUMS.txt\n"
+        );
+        assert_eq!(
+            parse_sha256sums(&text, "Haoyue-Rust-Setup-1.4.0-win-x64.exe"),
+            Some(hash.clone())
+        );
+        assert_eq!(parse_sha256sums(&text, "SHA256SUMS.txt"), Some(other));
+        assert_eq!(parse_sha256sums(&text, "missing.exe"), None);
+        // 非 64 位摘要的行被忽略
+        assert_eq!(
+            parse_sha256sums("deadbeef  target.exe\n", "target.exe"),
+            None
+        );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_install_script_is_silent_and_relaunches() {
+        let script = build_windows_install_script(
+            r"C:\Users\laogao\AppData\Local\Temp\Updates\Haoyue-Rust-Setup-1.4.0-win-x64.exe",
+            r"C:\Users\laogao\AppData\Local\Haoyue\haoyue-desktop.exe",
+        );
+        assert!(script.contains("\\Updates\\Haoyue-Rust-Setup-1.4.0-win-x64.exe\" /S"));
+        assert!(script.contains(
+            "&& start \"\" \"C:\\Users\\laogao\\AppData\\Local\\Haoyue\\haoyue-desktop.exe\""
+        ));
+        assert!(script.starts_with("ping -n 2 127.0.0.1 > nul & "));
+    }
+
+    /// 极简本地 HTTP 服务：按路径返回预设内容，每个连接只处理一次请求后关闭。
+    fn serve_once(routes: Vec<(String, Vec<u8>)>) -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{port}");
+        let handle = thread::spawn(move || {
+            for _ in 0..routes.len() {
+                let Ok((stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+                    continue;
+                }
+                // 读完请求头
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let path = request_line
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .to_string();
+                let mut writer = stream;
+                match routes.iter().find(|(route, _)| *route == path) {
+                    Some((_, body)) => {
+                        let header = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = writer.write_all(header.as_bytes());
+                        let _ = writer.write_all(body);
+                    }
+                    None => {
+                        let _ = writer.write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                    }
+                }
+                let _ = writer.flush();
+            }
+        });
+        (base, handle)
+    }
+
+    #[test]
+    fn download_verifies_checksum_and_reports_progress() {
+        let payload: Vec<u8> = (0..(300 * 1024u32)).map(|i| (i % 251) as u8).collect();
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let (base, server) = serve_once(vec![
+            ("/SHA256SUMS.txt".into(), sums),
+            (format!("/{filename}"), payload.clone()),
+        ]);
+        let dir = std::env::temp_dir().join(format!("haoyue-update-dl-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        // 预置一个过期残留文件，确认会被清理。
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("old-version.exe"), b"stale").unwrap();
+
+        let mut progress: Vec<(u64, Option<u64>)> = Vec::new();
+        let result = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |transferred, total| progress.push((transferred, total)),
+            &|| false,
+        )
+        .expect("校验通过应成功落盘");
+        assert_eq!(result, dir.join(filename));
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        assert!(!dir.join(format!("{filename}.part")).exists());
+        assert!(!dir.join("old-version.exe").exists(), "过期残留应被清理");
+        assert_eq!(progress.first(), Some(&(0, Some(payload.len() as u64))));
+        assert_eq!(
+            progress.last(),
+            Some(&(payload.len() as u64, Some(payload.len() as u64)))
+        );
+        assert!(progress.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn download_rejects_checksum_mismatch_and_missing_entry() {
+        let payload = b"tampered installer bytes".to_vec();
+        let wrong_digest = "0".repeat(64);
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let (base, server) = serve_once(vec![
+            (
+                "/SHA256SUMS.txt".into(),
+                format!("{wrong_digest}  {filename}\n").into_bytes(),
+            ),
+            (format!("/{filename}"), payload.clone()),
+        ]);
+        let dir = std::env::temp_dir().join(format!("haoyue-update-bad-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let error = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |_, _| {},
+            &|| false,
+        )
+        .unwrap_err();
+        match error {
+            DownloadError::Failed(message) => {
+                assert!(message.contains("SHA-256 校验失败"), "实际错误：{message}")
+            }
+            DownloadError::Cancelled => panic!("不应被取消"),
+        }
+        assert!(!dir.join(filename).exists(), "校验失败不得落盘安装包");
+        assert!(
+            !dir.join(format!("{filename}.part")).exists(),
+            "临时文件应被清理"
+        );
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+
+        // 清单里没有该文件名：在下载前就失败。
+        let (base, server) = serve_once(vec![(
+            "/SHA256SUMS.txt".into(),
+            format!("{wrong_digest}  other.exe\n").into_bytes(),
+        )]);
+        let error = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |_, _| {},
+            &|| false,
+        )
+        .unwrap_err();
+        match error {
+            DownloadError::Failed(message) => assert!(message.contains("未找到")),
+            DownloadError::Cancelled => panic!("不应被取消"),
+        }
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn download_can_be_cancelled_mid_flight() {
+        let payload = vec![7u8; 200 * 1024];
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let (base, server) = serve_once(vec![
+            (
+                "/SHA256SUMS.txt".into(),
+                format!("{digest}  {filename}\n").into_bytes(),
+            ),
+            (format!("/{filename}"), payload),
+        ]);
+        let dir = std::env::temp_dir().join(format!("haoyue-update-cancel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let flag = cancelled.clone();
+        let seen_progress = Arc::new(Mutex::new(0usize));
+        let counter = seen_progress.clone();
+        let result = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |transferred, _| {
+                if transferred > 0 {
+                    *counter.lock().unwrap() += 1;
+                    flag.store(true, Ordering::SeqCst);
+                }
+            },
+            &|| cancelled.load(Ordering::SeqCst),
+        );
+        assert!(matches!(result, Err(DownloadError::Cancelled)));
+        assert!(!dir.join(filename).exists(), "被取消的下载不得留下安装包");
+        assert!(
+            !dir.join(format!("{filename}.part")).exists(),
+            "被取消的下载应清理临时文件"
+        );
+        let _ = fs::remove_dir_all(&dir);
+        // 服务器可能仍在等第二次连接（取消发生在安装包下载中途，第二个请求已建立），直接丢弃即可。
+        drop(server);
     }
 }

@@ -37,6 +37,8 @@ pub struct AppState {
     pub overlay: Mutex<OverlayState>,
     /// 审批弹窗当前展示的待审批内容（无待处理时为 None）。
     pub approval: Mutex<Option<ApprovalPayload>>,
+    /// 内置浏览器的原生子 WebView 状态（历史栈 / 上报的边界）。
+    pub browser: Mutex<crate::browser::BrowserState>,
 }
 
 impl AppState {
@@ -64,6 +66,7 @@ impl AppState {
             web_rules: Mutex::new(Vec::new()),
             overlay: Mutex::new(OverlayState::default()),
             approval: Mutex::new(None),
+            browser: Mutex::new(crate::browser::BrowserState::default()),
         }
     }
 }

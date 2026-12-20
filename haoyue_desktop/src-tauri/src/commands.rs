@@ -18,7 +18,7 @@ use crate::daemon::{
 };
 use crate::models::*;
 use crate::state::{main_window, AppState};
-use crate::{assets, envdetect, paths, project, updates, web_guard};
+use crate::{assets, browser, envdetect, paths, project, updates, web_guard};
 
 const MAX_TOTAL_IMAGE_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_AUDIO_BYTES: u64 = 30 * 1024 * 1024;
@@ -602,6 +602,48 @@ pub fn web_open_external(url: String) {
     }
 }
 
+/// 在原生子 WebView 中打开地址（白名单校验 + 首次创建子视图）。
+#[tauri::command]
+pub async fn browser_open(app: AppHandle, url: String) -> Result<(), String> {
+    browser::open(&app, &url)
+}
+
+/// 渲染进程上报占位元素的物理像素边界（x / y / width / height）。
+#[tauri::command]
+pub fn browser_set_bounds(app: AppHandle, x: f64, y: f64, width: f64, height: f64) {
+    browser::set_bounds(&app, x, y, width, height);
+}
+
+#[tauri::command]
+pub fn browser_hide(app: AppHandle) {
+    browser::hide(&app);
+}
+
+#[tauri::command]
+pub fn browser_close(app: AppHandle) {
+    browser::close(&app);
+}
+
+#[tauri::command]
+pub fn browser_back(app: AppHandle) {
+    browser::go_back(&app);
+}
+
+#[tauri::command]
+pub fn browser_forward(app: AppHandle) {
+    browser::go_forward(&app);
+}
+
+#[tauri::command]
+pub fn browser_reload(app: AppHandle) {
+    browser::reload(&app);
+}
+
+#[tauri::command]
+pub fn browser_stop(app: AppHandle) {
+    browser::stop(&app);
+}
+
 // ---------------------------------------------------------------------------
 // Daemon / 连接设置
 // ---------------------------------------------------------------------------
@@ -772,4 +814,41 @@ pub async fn approval_respond(
 #[tauri::command]
 pub fn approval_open_main(app: AppHandle) {
     crate::approval::open_in_main(&app);
+}
+
+#[tauri::command]
+pub fn window_minimize(app: AppHandle) {
+    if let Some(window) = crate::state::main_window(&app) {
+        let _ = window.minimize();
+    }
+}
+
+/// 切换最大化并返回切换后的状态（true = 已最大化）。
+#[tauri::command]
+pub fn window_toggle_maximize(app: AppHandle) -> bool {
+    let Some(window) = crate::state::main_window(&app) else {
+        return false;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    let _ = if maximized {
+        window.unmaximize()
+    } else {
+        window.maximize()
+    };
+    !maximized
+}
+
+#[tauri::command]
+pub fn window_maximized(app: AppHandle) -> bool {
+    crate::state::main_window(&app)
+        .and_then(|window| window.is_maximized().ok())
+        .unwrap_or(false)
+}
+
+/// 自绘关闭按钮：走与系统关闭按钮相同的 CloseRequested 流程（最小化到托盘 / 退出提示）。
+#[tauri::command]
+pub fn window_close(app: AppHandle) {
+    if let Some(window) = crate::state::main_window(&app) {
+        let _ = window.close();
+    }
 }

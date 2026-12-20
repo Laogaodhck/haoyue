@@ -216,19 +216,58 @@ impl Inner {
     }
 }
 
-pub struct DaemonClient {
+/// 事件出口：生产环境把 daemon 状态与消息转发给 Tauri 窗口/托盘/审批；
+/// 测试环境可注入记录型 sink，在无 Tauri App 的情况下驱动完整异步链路。
+pub trait DaemonEventSink: Send + Sync + 'static {
+    fn emit_state(&self, state: &DaemonState);
+    fn on_connected(&self);
+    fn on_message(&self, message: &DaemonMessage);
+}
+
+struct TauriEventSink {
     app: AppHandle,
+}
+
+impl DaemonEventSink for TauriEventSink {
+    fn emit_state(&self, state: &DaemonState) {
+        let _ = self.app.emit("daemon:state", state);
+    }
+
+    fn on_connected(&self) {
+        crate::events::on_daemon_connected(&self.app);
+    }
+
+    fn on_message(&self, message: &DaemonMessage) {
+        crate::events::on_daemon_message(&self.app, message);
+    }
+}
+
+pub struct DaemonClient {
+    sink: Arc<dyn DaemonEventSink>,
     inner: Mutex<Inner>,
     connect_lock: tokio::sync::Mutex<()>,
 }
 
 impl DaemonClient {
     pub fn new(app: AppHandle) -> Self {
+        Self::with_sink(
+            Arc::new(TauriEventSink { app }),
+            default_local_target(),
+            DaemonAuth::Local,
+        )
+    }
+
+    /// 以指定事件出口 / 连接目标构造客户端（集成测试用，避免依赖 Tauri AppHandle）。
+    pub fn with_sink(
+        sink: Arc<dyn DaemonEventSink>,
+        target: DaemonTarget,
+        auth: DaemonAuth,
+    ) -> Self {
         Self {
-            app,
+            sink,
             inner: Mutex::new(Inner {
-                target: default_local_target(),
-                auth: DaemonAuth::Local,
+                target,
+                auth,
                 generation: 0,
                 conn: None,
                 next_id: 1,
@@ -259,7 +298,7 @@ impl DaemonClient {
     }
 
     fn emit_state(&self, state: &DaemonState) {
-        let _ = self.app.emit("daemon:state", state);
+        self.sink.emit_state(state);
     }
 
     /// 切换连接目标（本机 ⇄ 局域网）。有变化时立即断开旧连接并丢弃在途请求。
@@ -386,7 +425,7 @@ impl DaemonClient {
             protocol_version,
         };
         self.emit_state(&state);
-        crate::events::on_daemon_connected(&self.app);
+        self.sink.on_connected();
         state
     }
 
@@ -700,7 +739,7 @@ async fn reader_task(
             }
         }
 
-        crate::events::on_daemon_message(&client.app, &message);
+        client.sink.on_message(&message);
 
         if let Some((tx, method)) = resolve {
             if message.event == "error" {
@@ -750,6 +789,491 @@ pub async fn probe_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+
+    fn test_sink() -> Arc<TestSink> {
+        Arc::new(TestSink::default())
+    }
+
+    #[derive(Default)]
+    struct TestSink {
+        states: Mutex<Vec<DaemonState>>,
+        messages: Mutex<Vec<DaemonMessage>>,
+        connected_calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl DaemonEventSink for TestSink {
+        fn emit_state(&self, state: &DaemonState) {
+            self.states.lock().unwrap().push(state.clone());
+        }
+
+        fn on_connected(&self) {
+            self.connected_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        fn on_message(&self, message: &DaemonMessage) {
+            self.messages.lock().unwrap().push(message.clone());
+        }
+    }
+
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::TcpListener;
+
+    /// 启动一个本地假 daemon（TCP），按连接序号调用 `handler(conn_index, writer, reader)`。
+    async fn start_fake_daemon<F>(handler: F) -> (u16, tokio::task::JoinHandle<()>)
+    where
+        F: Fn(
+                usize,
+                tokio::net::tcp::OwnedWriteHalf,
+                BufReader<tokio::net::tcp::OwnedReadHalf>,
+            ) -> tokio::task::JoinHandle<()>
+            + Send
+            + Sync
+            + 'static,
+    {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handler = Arc::new(handler);
+        let server = tokio::spawn(async move {
+            let mut index = 0usize;
+            loop {
+                let (stream, _) = match listener.accept().await {
+                    Ok(pair) => pair,
+                    Err(_) => break,
+                };
+                stream.set_nodelay(true).ok();
+                index += 1;
+                let (read_half, write_half) = stream.into_split();
+                let reader = BufReader::new(read_half);
+                let task = handler(index, write_half, reader);
+                tokio::spawn(task);
+            }
+        });
+        (port, server)
+    }
+
+    async fn read_json_line<R: AsyncBufReadExt + Unpin>(reader: &mut R) -> Option<Value> {
+        let mut line = String::new();
+        match reader.read_line(&mut line).await {
+            Ok(0) | Err(_) => None,
+            Ok(_) => serde_json::from_str(line.trim()).ok(),
+        }
+    }
+
+    async fn write_json(writer: &mut tokio::net::tcp::OwnedWriteHalf, value: Value) {
+        let _ = writer.write_all(format!("{}\n", value).as_bytes()).await;
+    }
+
+    fn handshake_ok_response() -> Value {
+        let info = json!({ "version": DAEMON_PROTOCOL_VERSION }).to_string();
+        json!({ "id": 0, "event": "result", "data": info })
+    }
+
+    fn client(port: u16, sink: Arc<TestSink>) -> Arc<DaemonClient> {
+        Arc::new(DaemonClient::with_sink(
+            sink,
+            DaemonTarget::Tcp {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            DaemonAuth::Local,
+        ))
+    }
+
+    #[tokio::test]
+    async fn multiplexes_out_of_order_responses_and_streams_events() {
+        let (port, server) = start_fake_daemon(|_, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(&mut writer, handshake_ok_response()).await;
+                let first = read_json_line(&mut reader).await.unwrap();
+                let second = read_json_line(&mut reader).await.unwrap();
+                let id_a = first["id"].as_i64().unwrap();
+                let id_b = second["id"].as_i64().unwrap();
+                // 先给第一个请求推一条非终态流事件，再乱序回第二个、第一个终态。
+                write_json(
+                    &mut writer,
+                    json!({ "id": id_a, "event": "delta", "data": "part-1", "sessionId": "s-1" }),
+                )
+                .await;
+                write_json(
+                    &mut writer,
+                    json!({ "id": id_b, "event": "result", "data": "second" }),
+                )
+                .await;
+                write_json(
+                    &mut writer,
+                    json!({ "id": id_a, "event": "result", "data": "first" }),
+                )
+                .await;
+                // 保持连接直到客户端读完。
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = client(port, sink.clone());
+        let request_a = {
+            let daemon = daemon.clone();
+            tokio::spawn(async move {
+                daemon
+                    .request("alpha", json!({ "n": 1 }), Some(2_000))
+                    .await
+            })
+        };
+        let request_b = {
+            let daemon = daemon.clone();
+            tokio::spawn(async move { daemon.request("beta", Value::Null, Some(2_000)).await })
+        };
+        let (a, b) = tokio::join!(request_a, request_b);
+        let a = a.unwrap().unwrap();
+        let b = b.unwrap().unwrap();
+        assert_eq!(a.data, "first");
+        assert_eq!(a.request_method.as_deref(), Some("alpha"));
+        assert_eq!(b.data, "second");
+        assert_eq!(b.request_method.as_deref(), Some("beta"));
+        assert_ne!(a.id, b.id, "并发请求必须分配不同的 id");
+
+        // 流事件经 sink 转发给事件层（含 delta 与两条 result）。
+        let messages = sink.messages.lock().unwrap();
+        assert!(messages.iter().any(|m| m.event == "delta"
+            && m.data == "part-1"
+            && m.session_id.as_deref() == Some("s-1")));
+        assert_eq!(messages.iter().filter(|m| m.event == "result").count(), 2);
+        assert_eq!(
+            sink.connected_calls
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "并发请求只应建立一次连接并握手一次"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn error_event_maps_contract_code_and_keeps_connection_usable() {
+        let (port, server) = start_fake_daemon(|_, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(&mut writer, handshake_ok_response()).await;
+                let first = read_json_line(&mut reader).await.unwrap();
+                write_json(
+                    &mut writer,
+                    json!({
+                        "id": first["id"],
+                        "event": "error",
+                        "data": "参数非法",
+                        "details": { "code": "invalidParams" }
+                    }),
+                )
+                .await;
+                let second = read_json_line(&mut reader).await.unwrap();
+                write_json(
+                    &mut writer,
+                    json!({ "id": second["id"], "event": "result", "data": "ok" }),
+                )
+                .await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = client(port, sink);
+        let error = daemon
+            .request("bad", json!({}), Some(2_000))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "invalidParams");
+        assert_eq!(error.method.as_deref(), Some("bad"));
+        // 出错后连接保持可用，后续请求复用同一连接（不再握手）。
+        let ok = daemon
+            .request("good", json!({}), Some(2_000))
+            .await
+            .unwrap();
+        assert_eq!(ok.data, "ok");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn connection_drop_rejects_inflight_and_auto_reconnects() {
+        let (port, server) = start_fake_daemon(|index, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(&mut writer, handshake_ok_response()).await;
+                if index == 1 {
+                    // 第一连接：读到请求后直接断开，模拟 Runtime 崩溃/退出。
+                    let _pending = read_json_line(&mut reader).await;
+                    drop(writer);
+                } else {
+                    let request = read_json_line(&mut reader).await.unwrap();
+                    write_json(
+                        &mut writer,
+                        json!({ "id": request["id"], "event": "result", "data": "reconnected" }),
+                    )
+                    .await;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = client(port, sink.clone());
+        let error = daemon
+            .request("hold", json!({}), Some(5_000))
+            .await
+            .unwrap_err();
+        assert!(
+            error.message.contains("closed") || error.message.contains("连接"),
+            "断开后的在途请求应收到连接关闭错误，实际：{}",
+            error.message
+        );
+        // 连接中断后广播过 connected=false 状态。
+        let disconnected = sink
+            .states
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|state| !state.connected && state.error.is_none());
+        assert!(disconnected, "断线应广播 disconnected 状态");
+        // 下一次请求自动重连（假 daemon 第二连接），无需上层显式 connect。
+        let ok = daemon
+            .request("ping", json!({}), Some(5_000))
+            .await
+            .unwrap();
+        assert_eq!(ok.data, "reconnected");
+        assert_eq!(
+            sink.connected_calls
+                .load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "重连后 on_connected 应再次触发"
+        );
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn request_times_out_and_late_response_is_ignored() {
+        let (port, server) = start_fake_daemon(|_, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(&mut writer, handshake_ok_response()).await;
+                let request = read_json_line(&mut reader).await.unwrap();
+                // 故意超过客户端 1s 超时后才回复。
+                tokio::time::sleep(Duration::from_millis(1_400)).await;
+                write_json(
+                    &mut writer,
+                    json!({ "id": request["id"], "event": "result", "data": "late" }),
+                )
+                .await;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = client(port, sink.clone());
+        let started = std::time::Instant::now();
+        let error = daemon
+            .request("slow", json!({}), Some(1_000))
+            .await
+            .unwrap_err();
+        assert!(
+            error.message.contains("请求超时"),
+            "实际：{}",
+            error.message
+        );
+        assert!(started.elapsed() >= Duration::from_millis(900));
+        // 迟到回复只会作为普通事件转发（客户端已无 pending 条目），不会造成 panic/重复完成。
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert!(sink
+            .messages
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|m| m.event == "result" && m.data == "late"));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn configure_rejects_inflight_and_switches_generation() {
+        let (port, server) = start_fake_daemon(|index, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(&mut writer, handshake_ok_response()).await;
+                if index == 1 {
+                    let _pending = read_json_line(&mut reader).await;
+                    // 保持连接：由客户端 configure 主动掐断。
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                } else {
+                    let request = read_json_line(&mut reader).await.unwrap();
+                    write_json(
+                        &mut writer,
+                        json!({ "id": request["id"], "event": "result", "data": "after-switch" }),
+                    )
+                    .await;
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                }
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = client(port, sink.clone());
+        let inflight = {
+            let daemon = daemon.clone();
+            tokio::spawn(async move { daemon.request("hold", json!({}), Some(5_000)).await })
+        };
+        // 等请求真正挂起（连接已建立且 pending 已入表）。
+        for _ in 0..100 {
+            if !daemon.inner.lock().unwrap().pending.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        // 切换到另一个（不可达）目标：在途请求必须被立即拒绝，而不是等超时。
+        daemon.configure(
+            DaemonTarget::Tcp {
+                host: "127.0.0.1".into(),
+                port: 1,
+            },
+            DaemonAuth::Local,
+        );
+        let rejected = tokio::time::timeout(Duration::from_secs(1), inflight)
+            .await
+            .expect("configure 应立即拒绝在途请求")
+            .unwrap()
+            .unwrap_err();
+        assert!(rejected.message.contains("reconfigured"));
+        // 配置回可用端口后仍能重新连接并完成请求。
+        daemon.configure(
+            DaemonTarget::Tcp {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            DaemonAuth::Local,
+        );
+        let ok = daemon
+            .request("ping", json!({}), Some(3_000))
+            .await
+            .unwrap();
+        assert_eq!(ok.data, "after-switch");
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn handshake_rejects_incompatible_protocol_major() {
+        let (port, server) = start_fake_daemon(|_, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(
+                    &mut writer,
+                    json!({ "id": 0, "event": "result", "data": "{\"version\":\"999.0\"}" }),
+                )
+                .await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = client(port, sink.clone());
+        let state = daemon.connect().await;
+        assert!(!state.connected);
+        assert!(state
+            .error
+            .as_deref()
+            .unwrap_or("")
+            .contains("协议版本不兼容"));
+        assert!(sink
+            .states
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|s| s.error.is_some()));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn lan_proof_handshake_answers_challenge_with_hmac() {
+        let token = "lan-secret".to_string();
+        let expected = compute_lan_proof(&token, "nonce-abc");
+        let (expected_tx, expected_rx) = oneshot::channel::<String>();
+        let expected_tx = Arc::new(Mutex::new(Some(expected_tx)));
+        let expected_for_server = expected.clone();
+        let (port, server) = start_fake_daemon(move |_, mut writer, mut reader| {
+            let expected_tx = expected_tx.clone();
+            let expected = expected_for_server.clone();
+            tokio::spawn(async move {
+                write_json(
+                    &mut writer,
+                    json!({ "id": 0, "event": "challenge", "data": "nonce-abc" }),
+                )
+                .await;
+                let reply = read_json_line(&mut reader).await.unwrap();
+                let proof = reply["params"]["proof"].as_str().unwrap_or("").to_string();
+                if let Some(tx) = expected_tx.lock().unwrap().take() {
+                    let _ = tx.send(proof.clone());
+                }
+                if proof == expected {
+                    write_json(&mut writer, handshake_ok_response()).await;
+                } else {
+                    write_json(
+                        &mut writer,
+                        json!({ "id": 0, "event": "error", "data": "invalid proof" }),
+                    )
+                    .await;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            })
+        })
+        .await;
+
+        let sink = test_sink();
+        let daemon = Arc::new(DaemonClient::with_sink(
+            sink,
+            DaemonTarget::Tcp {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            DaemonAuth::Proof { token },
+        ));
+        let state = daemon.connect().await;
+        assert!(
+            state.connected,
+            "合法的局域网证明应完成握手：{:?}",
+            state.error
+        );
+        assert_eq!(expected_rx.await.unwrap(), expected);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn probe_connection_is_isolated_from_primary_client() {
+        let (port, server) = start_fake_daemon(|_, mut writer, mut reader| {
+            tokio::spawn(async move {
+                let _handshake = read_json_line(&mut reader).await;
+                write_json(&mut writer, handshake_ok_response()).await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            })
+        })
+        .await;
+
+        let target = DaemonTarget::Tcp {
+            host: "127.0.0.1".into(),
+            port,
+        };
+        let version = probe_connection(&target, &DaemonAuth::Local).await.unwrap();
+        assert_eq!(version.as_deref(), Some(DAEMON_PROTOCOL_VERSION));
+
+        let sink = test_sink();
+        let daemon = client(port, sink.clone());
+        // 探针不建立主客户端连接，也不广播状态。
+        assert!(!daemon.state().connected);
+        assert!(sink.states.lock().unwrap().is_empty());
+        server.abort();
+    }
 
     #[test]
     fn lan_proof_matches_known_hmac_vector() {

@@ -1,6 +1,13 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, PanelLeft } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, Copy, Minus, PanelLeft, Square, X } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  closeMainWindow,
+  hasTauriWindowControls,
+  minimizeWindow,
+  queryWindowMaximized,
+  toggleMaximizeWindow
+} from '../desktop/tauri-window'
 
 type MenuName = 'file' | 'edit' | 'view' | 'help'
 type MenuAction =
@@ -60,6 +67,32 @@ const emit = defineEmits<{
 
 const menuRoot = ref<HTMLElement | null>(null)
 const activeMenu = ref<MenuName | null>(null)
+
+// Tauri 壳为无边框窗口（decorations(false)）：由标题栏自绘最小化 / 最大化 / 关闭按钮，
+// 并用 data-tauri-drag-region 启用原生拖动与双击最大化。Electron 版保持系统标题栏覆盖层。
+const tauriControls = hasTauriWindowControls()
+const maximized = ref(false)
+
+async function handleMinimize(): Promise<void> {
+  await minimizeWindow()
+}
+
+async function handleToggleMaximize(): Promise<void> {
+  maximized.value = await toggleMaximizeWindow()
+}
+
+async function handleClose(): Promise<void> {
+  await closeMainWindow()
+}
+
+async function syncMaximized(): Promise<void> {
+  if (!tauriControls) return
+  maximized.value = await queryWindowMaximized()
+}
+
+function handleWindowResize(): void {
+  void syncMaximized()
+}
 const menus: Array<{ id: MenuName; label: string; items: MenuItem[] }> = [
   {
     id: 'file',
@@ -182,17 +215,22 @@ function handleKeydown(event: KeyboardEvent): void {
 onMounted(() => {
   document.addEventListener('pointerdown', handlePointerDown)
   document.addEventListener('keydown', handleKeydown)
+  if (tauriControls) {
+    window.addEventListener('resize', handleWindowResize)
+    void syncMaximized()
+  }
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', handlePointerDown)
   document.removeEventListener('keydown', handleKeydown)
+  if (tauriControls) window.removeEventListener('resize', handleWindowResize)
 })
 </script>
 
 <template>
-  <header class="titlebar">
-    <div class="titlebar-actions no-drag">
+  <header class="titlebar" :data-tauri-drag-region="tauriControls ? 'deep' : undefined">
+    <div class="titlebar-actions no-drag" data-tauri-drag-region="false">
       <button class="icon-button" title="切换侧栏" @click="emit('toggleSidebar')">
         <PanelLeft :size="18" />
       </button>
@@ -205,7 +243,7 @@ onBeforeUnmount(() => {
         <ArrowRight :size="18" />
       </button>
     </div>
-    <nav ref="menuRoot" class="app-menu no-drag" aria-label="应用菜单">
+    <nav ref="menuRoot" class="app-menu no-drag" data-tauri-drag-region="false" aria-label="应用菜单">
       <div
         v-for="menu in menus"
         :key="menu.id"
@@ -242,6 +280,30 @@ onBeforeUnmount(() => {
     </nav>
     <div class="drag-fill" />
     <span v-if="projectPath" class="titlebar-name" :title="projectPath">{{ projectPath }}</span>
-    <div class="window-controls-space" />
+    <div v-if="tauriControls" class="window-controls no-drag" data-tauri-drag-region="false">
+      <button class="window-control-button" type="button" title="最小化" aria-label="最小化" @click="handleMinimize">
+        <Minus :size="16" />
+      </button>
+      <button
+        class="window-control-button"
+        type="button"
+        :title="maximized ? '向下还原' : '最大化'"
+        :aria-label="maximized ? '向下还原' : '最大化'"
+        @click="handleToggleMaximize"
+      >
+        <Copy v-if="maximized" :size="13" />
+        <Square v-else :size="13" />
+      </button>
+      <button
+        class="window-control-button is-close"
+        type="button"
+        title="关闭"
+        aria-label="关闭"
+        @click="handleClose"
+      >
+        <X :size="16" />
+      </button>
+    </div>
+    <div v-else class="window-controls-space" />
   </header>
 </template>

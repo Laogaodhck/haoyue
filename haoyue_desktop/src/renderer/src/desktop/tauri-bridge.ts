@@ -19,6 +19,7 @@ import type {
   DaemonState,
   DesktopApi,
   DesktopSkillFileSelection,
+  NativeBrowserState,
   UpdateCheckResult,
   UpdateChannel,
   UpdateStatus,
@@ -41,6 +42,12 @@ interface TauriGlobal {
   webview?: {
     getCurrentWebview(): {
       onDragDropEvent(handler: (event: { payload: TauriDragDropPayload }) => void): Promise<() => void>
+    }
+  }
+  window?: {
+    getCurrentWindow(): {
+      isMaximized(): Promise<boolean>
+      onResized(handler: () => void): Promise<() => void>
     }
   }
 }
@@ -91,20 +98,12 @@ function onDropFiles(listener: (paths: string[]) => void): Promise<() => void> {
   })
 }
 
-/** Tauri 窗口使用原生标题栏：隐藏为 Electron 自绘控制按钮预留的占位。 */
+/**
+ * 标记运行时：Tauri 窗口为无边框 + 自绘窗口按钮（AppTitleBar 读取该标记决定是否渲染
+ * 最小化 / 最大化 / 关闭按钮，并启用 `data-tauri-drag-region` 拖动）。
+ */
 function applyRuntimeStyles(): void {
   document.documentElement.dataset.runtime = 'tauri'
-  const style = document.createElement('style')
-  style.dataset.haoyueTauri = 'true'
-  style.textContent = [
-    "html[data-runtime='tauri'] .window-controls-space { display: none !important; }",
-    "html[data-runtime='tauri'] .titlebar { -webkit-app-region: no-drag; }"
-  ].join('\n')
-  const mount = (): void => {
-    document.head.appendChild(style)
-  }
-  if (document.head) mount()
-  else document.addEventListener('DOMContentLoaded', mount, { once: true })
 }
 
 if (tauri) {
@@ -172,7 +171,20 @@ if (tauri) {
     web: {
       checkUrl: (url) => invoke('web_check_url', { url }),
       openExternal: (url) => invoke<void>('web_open_external', { url }),
-      onBlocked: (listener) => subscribe<WebBlockedNotice>('web:blocked', listener)
+      onBlocked: (listener) => subscribe<WebBlockedNotice>('web:blocked', listener),
+      // 原生子 WebView 浏览器：替代 Electron <webview> / iframe 降级，导航白名单由 Rust 侧兜底拦截。
+      browser: {
+        open: (url) => invoke<void>('browser_open', { url }),
+        setBounds: (x, y, width, height) =>
+          invoke<void>('browser_set_bounds', { x, y, width, height }),
+        hide: () => invoke<void>('browser_hide'),
+        close: () => invoke<void>('browser_close'),
+        reload: () => invoke<void>('browser_reload'),
+        stop: () => invoke<void>('browser_stop'),
+        back: () => invoke<void>('browser_back'),
+        forward: () => invoke<void>('browser_forward'),
+        onState: (listener) => subscribe<NativeBrowserState>('browser:state', listener)
+      }
     },
     daemon: {
       connect: () => invoke<DaemonState>('daemon_connect'),

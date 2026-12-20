@@ -77,7 +77,7 @@ afterEach(() => {
 })
 
 describe('tauri-bridge：Electron 运行时直通', () => {
-  it('没有 __TAURI__ 时不覆盖既有 window.haoyue，也不注入 Tauri 样式', async () => {
+  it('没有 __TAURI__ 时不覆盖既有 window.haoyue，也不标记 Tauri 运行时', async () => {
     const sentinel = { getAppInfo: vi.fn() } as unknown as DesktopApi
     testWindow.haoyue = sentinel
 
@@ -91,14 +91,12 @@ describe('tauri-bridge：Electron 运行时直通', () => {
 })
 
 describe('tauri-bridge：Tauri 运行时适配', () => {
-  it('注入 data-runtime 并隐藏 Electron 自绘标题栏占位', async () => {
+  it('标记 data-runtime=tauri（不再隐藏 Electron 标题栏占位，改由 AppTitleBar 渲染窗口按钮）', async () => {
     installFakeTauri()
     await loadBridge()
 
     expect(document.documentElement.dataset.runtime).toBe('tauri')
-    const style = document.head.querySelector('style[data-haoyue-tauri]')
-    expect(style?.textContent).toContain(".window-controls-space { display: none !important; }")
-    expect(style?.textContent).toContain('.titlebar { -webkit-app-region: no-drag; }')
+    expect(document.head.querySelector('style[data-haoyue-tauri]')).toBeNull()
   })
 
   it('把 DesktopApi 方法映射到约定的 Tauri 命令与 camelCase 参数', async () => {
@@ -309,5 +307,41 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     expect(typeof dispose).toBe('function')
     expect(() => dispose()).not.toThrow()
     expect(tauri.onDragDropEvent).not.toHaveBeenCalled()
+  })
+
+  it('web.browser 把原生子 WebView 控制命令与 browser:state 事件映射到 Rust 侧', async () => {
+    const tauri = installFakeTauri()
+    await loadBridge()
+    const api = apiOf()
+    const browser = api.web.browser
+    expect(browser).toBeTruthy()
+    if (!browser) return
+
+    await browser.open('https://example.com/')
+    await browser.setBounds(12, 34, 560, 420)
+    await browser.hide()
+    await browser.close()
+    await browser.reload()
+    await browser.stop()
+    await browser.back()
+    await browser.forward()
+    expect(tauri.invoke.mock.calls).toEqual([
+      ['browser_open', { url: 'https://example.com/' }],
+      ['browser_set_bounds', { x: 12, y: 34, width: 560, height: 420 }],
+      ['browser_hide', undefined],
+      ['browser_close', undefined],
+      ['browser_reload', undefined],
+      ['browser_stop', undefined],
+      ['browser_back', undefined],
+      ['browser_forward', undefined]
+    ])
+
+    const onState = vi.fn()
+    browser.onState(onState)
+    expect(tauri.listen.mock.calls.map((call) => call[0])).toContain('browser:state')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const state = { url: 'https://example.com/', loading: false, canBack: true, canForward: false }
+    tauri.handlers.get('browser:state')?.({ payload: state })
+    expect(onState).toHaveBeenCalledWith(state)
   })
 })

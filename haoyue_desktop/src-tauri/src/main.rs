@@ -12,6 +12,7 @@
 
 mod approval;
 mod assets;
+mod browser;
 mod commands;
 mod connection;
 mod daemon;
@@ -95,6 +96,9 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
         .title("Haoyue（浩玥）")
         .inner_size(1280.0, 820.0)
         .min_inner_size(760.0, 620.0)
+        // 无边框：与 Electron 版 titleBarStyle:'hidden' 一致，标题栏自绘窗口按钮，
+        // 拖动与双击最大化由 data-tauri-drag-region（Tauri 注入的 drag.js）驱动。
+        .decorations(false)
         .visible(false)
         .on_navigation(|url| {
             if is_app_url(url) {
@@ -237,6 +241,14 @@ fn main() {
             commands::project_security_scan,
             commands::web_check_url,
             commands::web_open_external,
+            commands::browser_open,
+            commands::browser_set_bounds,
+            commands::browser_hide,
+            commands::browser_close,
+            commands::browser_back,
+            commands::browser_forward,
+            commands::browser_reload,
+            commands::browser_stop,
             commands::daemon_connect,
             commands::daemon_request,
             commands::connection_get,
@@ -248,6 +260,10 @@ fn main() {
             commands::approval_current,
             commands::approval_respond,
             commands::approval_open_main,
+            commands::window_minimize,
+            commands::window_toggle_maximize,
+            commands::window_maximized,
+            commands::window_close,
         ])
         .build(tauri::generate_context!())
         .expect("Haoyue 桌面壳初始化失败");

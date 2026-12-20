@@ -68,6 +68,7 @@ pnpm desktop:rust:dist
 ## 常用命令（在 `haoyue_desktop/` 下）
 
 ```powershell
+pnpm desktop:rust:prepare # 创建 runtime/win-x64 占位目录（tauri-build 校验 resources 路径存在；dev/test/build 已自动前置）
 pnpm build              # 先产出 out/renderer
 pnpm desktop:rust:dev   # 开发预览（需先 pnpm build 产出 out/renderer）
 pnpm desktop:rust:test  # cargo test
@@ -81,7 +82,7 @@ cargo run     --manifest-path src-tauri/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 ```
 
-- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（41 条单测）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「构建 → 静默安装 → 启动拉起 Runtime → 卸载」冒烟并上传 artifact。
+- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（45 条单测）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「构建 → 静默安装 → 启动拉起 Runtime → 卸载」冒烟并上传 artifact。
 - 版本号：`python version.py check` / `python version.py set X.Y.Z` 同时管理 `tauri.conf.json` 与 `Cargo.toml` 的 `version`（`build.py` 升版时经 `version.py` 自动同步）。
 - 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射、事件订阅与拖放扩展；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
 

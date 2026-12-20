@@ -198,6 +198,11 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: haoyue_desktop/src-tauri -> target
+      - name: Prepare runtime placeholder for tauri-build
+        # tauri.windows.conf.json 声明了 resources ../runtime/win-x64，tauri-build 在编译期校验该目录存在；
+        # 本 job 不构建真实 Runtime（交由 desktop-rust-package / Release 的 build.py 产出），
+        # 这里先放一个空占位目录，让 fmt/clippy/test 在干净检出上也能通过。
+        run: node -e "require('fs').mkdirSync('runtime/win-x64',{recursive:true})"
       - name: Rust fmt
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - name: Rust clippy (deny warnings)

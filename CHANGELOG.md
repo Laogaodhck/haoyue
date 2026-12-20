@@ -23,6 +23,7 @@
 - **工具执行指标看板**：新增 `ToolMetricsStore`（按工具记录调用次数、失败、超时与耗时，追加写入 `~/.haoyue/tool-metrics.jsonl`，`HAOYUE_TOOL_METRICS_FILE` 可覆盖路径），Agent 工具执行完成后统一记录；新增 daemon RPC `tool.metrics`（契约同步、`contracts/daemon-contract.json` 快照与 TS SDK 更新，共 151 个 RPC）；设置 → 诊断与用量新增「工具执行指标」表，展示各工具调用量、成功率、平均 / P95 / 最大耗时与超时次数。
 - **Linux 桌面端自动更新**：`createUpdateManager` 新增 Linux 检查模式（`platform: 'linux'`）——打包版启动后自动检查 GitHub Releases 最新正式版，发现新版本进入 `available` 状态并标记 `manualDownload`，关于页展示「前往下载」与「跳过此版本」，不再只依赖启动时弹窗；Windows 仍走 `electron-updater` 静默下载安装。补充 Linux 检查模式单测。
 - **Windows 代码签名接入核对**：Release 工作流继续通过 `WINDOWS_CSC_LINK` / `WINDOWS_CSC_KEY_PASSWORD` 映射 `CSC_LINK` / `CSC_KEY_PASSWORD` 交给 electron-builder 签名，并在配置证书时用 `Get-AuthenticodeSignature` 强制校验安装包证书链；`RELEASING.md` 补充证书配置、本地校验与失败排查说明。
+- **文档与工作区维护**：`README.md` / `README_EN.md` 同步 MCP 按需检索、工具执行指标看板、Windows / Linux 更新与诊断入口说明；新增 [`docs/架构遗留落地说明-20261220.md`](docs/架构遗留落地说明-20261220.md)；更新测试与契约基线（运行时 1433 用例、桌面端 624 用例 / 75 文件、151 个 RPC 方法）；清理历史 `publish-backups/`、`coverage/`、`__pycache__/` 与 `%TEMP%` 下的测试临时目录。
 
 ## [1.3.49] - 2026-12-20
 

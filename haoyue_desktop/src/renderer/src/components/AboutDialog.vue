@@ -120,6 +120,17 @@ async function installAccel(): Promise<void> {
   }
 }
 
+async function removeAccel(): Promise<void> {
+  const api = window.haoyue.accel
+  if (!api || accelPhase.value === 'downloading') return
+  actionError.value = ''
+  try {
+    applyAccelStatus(await api.remove())
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
 async function checkForUpdates(): Promise<void> {
   if (checking.value) return
   busy.value = true
@@ -341,10 +352,18 @@ const percent = computed(() => {
             v-if="accelStatus?.phase === 'unsupported'"
             class="about-update-status"
           >{{ accelStatus.message || '当前环境不支持安装 CUDA 加速扩展。' }}</p>
-          <p
-            v-else-if="accelStatus?.installed"
-            class="about-update-status about-update-available"
-          >{{ accelStatus.message || 'CUDA 12 加速扩展已安装，本地模型将使用 NVIDIA GPU 加速。' }}</p>
+          <template v-else-if="accelStatus?.installed">
+            <p class="about-update-status about-update-available">{{ accelStatus.message || 'CUDA 12 加速扩展已安装，本地模型将使用 NVIDIA GPU 加速。' }}</p>
+            <div class="about-update-actions">
+              <button
+                type="button"
+                class="about-update-primary"
+                @click="removeAccel"
+              >
+                <RotateCcw :size="13" /> 移除加速扩展（恢复 CPU）
+              </button>
+            </div>
+          </template>
           <template v-else-if="accelPhase === 'downloading'">
             <p class="about-update-status about-update-available">
               {{ accelStatus?.message || '正在下载 CUDA 12 加速扩展…' }}

@@ -224,6 +224,7 @@ fn main() {
             commands::updates_install,
             commands::accel_status,
             commands::accel_install,
+            commands::accel_remove,
             commands::startup_get,
             commands::startup_set,
             commands::shortcuts_get,

@@ -59,6 +59,33 @@ fn plan_exit_restart(
     }
 }
 
+/// 根据退出时刻的进程状态决定处置方式，并在需要重试时累计重启计数；`now` 可注入便于测试。
+fn decide_exit_action(
+    proc: &mut DaemonProc,
+    shutting_down: bool,
+    quitting: bool,
+    local_mode: bool,
+    now: Instant,
+) -> ExitAction {
+    let healthy = proc
+        .started_at
+        .map(|started| {
+            now.saturating_duration_since(started) >= Duration::from_secs(HEALTHY_RUN_SECONDS)
+        })
+        .unwrap_or(false);
+    let action = plan_exit_restart(
+        shutting_down,
+        quitting,
+        local_mode,
+        proc.restart_attempts,
+        healthy,
+    );
+    if let ExitAction::Retry { next_attempt, .. } = &action {
+        proc.restart_attempts = *next_attempt;
+    }
+    action
+}
+
 /// 停止子进程的结果：宽限期内自行退出（`exited_on_own=true`）或超时后被强制结束。
 #[derive(Debug, PartialEq, Eq)]
 struct StopOutcome {
@@ -341,21 +368,17 @@ async fn watch_daemon_exit(app: AppHandle, spawn_id: u64) {
         let state = app.state::<AppState>();
         let quitting = state.is_quitting.load(std::sync::atomic::Ordering::SeqCst);
         let local_mode = state.connection.lock().unwrap().mode == "local";
-        let (attempts_before, healthy) = {
-            let proc = state.daemon_proc.lock().unwrap();
-            let healthy = proc
-                .started_at
-                .map(|started| started.elapsed() >= Duration::from_secs(HEALTHY_RUN_SECONDS))
-                .unwrap_or(false);
-            (proc.restart_attempts, healthy)
+        let action = {
+            let mut proc = state.daemon_proc.lock().unwrap();
+            decide_exit_action(
+                &mut proc,
+                shutting_down,
+                quitting,
+                local_mode,
+                Instant::now(),
+            )
         };
-        match plan_exit_restart(
-            shutting_down,
-            quitting,
-            local_mode,
-            attempts_before,
-            healthy,
-        ) {
+        match action {
             ExitAction::Stop => return,
             ExitAction::Exhausted => {
                 let reason_line = last_non_empty_line(&stderr_tail.lock().unwrap());
@@ -375,10 +398,6 @@ async fn watch_daemon_exit(app: AppHandle, spawn_id: u64) {
                 next_attempt,
                 backoff_ms,
             } => {
-                {
-                    let mut proc = state.daemon_proc.lock().unwrap();
-                    proc.restart_attempts = next_attempt;
-                }
                 eprintln!(
                     "[supervisor] {backoff_ms}ms 后尝试第 {next_attempt}/{MAX_DAEMON_RESTART_ATTEMPTS} 次自动重启 Haoyue Runtime"
                 );
@@ -625,5 +644,87 @@ mod tests {
             matches!(child.try_wait(), Ok(Some(_))),
             "被强杀的子进程应已回收"
         );
+    }
+
+    /// 真实替身进程连续崩溃：每轮拉起-退出后调用与生产看护循环相同的决策函数，
+    /// 验证退避序列 1/2/4/8/16 s 递增、第 6 次异常退出达到上限返回 Exhausted 并停止重启。
+    #[tokio::test]
+    async fn crash_loop_with_real_stand_in_processes_exhausts_attempts() {
+        let mut proc = DaemonProc::default();
+        let mut actions = Vec::new();
+        for round in 1..=6 {
+            let mut child = spawn_shell("exit 3");
+            // 等待真实替身进程退出并回收，拿到真实退出码。
+            let mut code = None;
+            for _ in 0..200 {
+                if let Ok(Some(status)) = child.try_wait() {
+                    code = status.code();
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(code, Some(3), "第 {round} 轮替身进程应异常退出并回收");
+            // 模拟看护循环完成回收后的状态：子进程已清空、从未进入健康运行期。
+            proc.child = None;
+            proc.started_at = None;
+            let action = decide_exit_action(&mut proc, false, false, true, Instant::now());
+            actions.push(action);
+        }
+        let expected = vec![
+            ExitAction::Retry {
+                next_attempt: 1,
+                backoff_ms: 1_000,
+            },
+            ExitAction::Retry {
+                next_attempt: 2,
+                backoff_ms: 2_000,
+            },
+            ExitAction::Retry {
+                next_attempt: 3,
+                backoff_ms: 4_000,
+            },
+            ExitAction::Retry {
+                next_attempt: 4,
+                backoff_ms: 8_000,
+            },
+            ExitAction::Retry {
+                next_attempt: 5,
+                backoff_ms: 16_000,
+            },
+            ExitAction::Exhausted,
+        ];
+        assert_eq!(actions, expected);
+        assert_eq!(proc.restart_attempts, MAX_DAEMON_RESTART_ATTEMPTS);
+        // 达到上限后继续崩溃仍保持 Exhausted，不再安排第 6 次重启。
+        assert_eq!(
+            decide_exit_action(&mut proc, false, false, true, Instant::now()),
+            ExitAction::Exhausted
+        );
+    }
+
+    /// 稳定运行超过 30 s 后再次崩溃：重启计数清零，从第 1 次退避重新开始。
+    #[tokio::test]
+    async fn crash_after_healthy_run_resets_restart_attempts() {
+        let mut child = spawn_shell("exit 9");
+        let outcome = stop_child(&mut child, 40, 25).await;
+        assert_eq!(outcome.exit_code, Some(9));
+        let started = Instant::now()
+            .checked_sub(Duration::from_secs(HEALTHY_RUN_SECONDS + 1))
+            .expect("系统运行时间应大于 31s");
+        let mut proc = DaemonProc {
+            restart_attempts: 4,
+            started_at: Some(started),
+            ..Default::default()
+        };
+        let action = decide_exit_action(&mut proc, false, false, true, Instant::now());
+        assert_eq!(
+            action,
+            ExitAction::Retry {
+                next_attempt: 1,
+                backoff_ms: 1_000,
+            },
+            "健康运行超过 30s 后崩溃应清零重启计数"
+        );
+        assert_eq!(proc.restart_attempts, 1);
     }
 }

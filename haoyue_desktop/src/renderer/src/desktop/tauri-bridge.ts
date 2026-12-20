@@ -143,6 +143,7 @@ if (tauri) {
     accel: {
       status: () => invoke<AccelStatus>('accel_status'),
       install: () => invoke<AccelStatus>('accel_install'),
+    remove: () => invoke<AccelStatus>('accel_remove'),
       onStatus: (listener) => subscribe<AccelStatus>('accel:status-changed', listener)
     },
     app: {

@@ -332,6 +332,12 @@ pub async fn accel_install(app: AppHandle) -> AccelStatus {
     accel::install(&app).await
 }
 
+/// 移除已安装的 CUDA 12 加速扩展（重启后恢复 CPU 推理）。
+#[tauri::command]
+pub fn accel_remove(app: AppHandle) -> AccelStatus {
+    accel::remove(&app)
+}
+
 // ---------------------------------------------------------------------------
 // 开机自启 / 快捷键 / 崩溃转储
 // ---------------------------------------------------------------------------

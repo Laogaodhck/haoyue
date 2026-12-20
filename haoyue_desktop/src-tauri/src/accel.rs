@@ -190,6 +190,58 @@ fn emit_progress(app: &AppHandle, generation: u64, transferred: u64, total: Opti
     });
 }
 
+/// 移除 Runtime 目录下的 CUDA12 后端文件（只删 `runtimes/win-x64/native/cuda12/`，不动其它后端与文件）。
+pub fn remove_cuda_files(runtime_dir: &Path) -> Result<(), String> {
+    let dir = cuda_dir(runtime_dir);
+    if !dir.exists() {
+        return Ok(());
+    }
+    fs::remove_dir_all(&dir).map_err(|error| format!("删除 CUDA 目录失败：{error}"))?;
+    if dir.exists() {
+        return Err("删除 CUDA 目录失败：目录仍存在".into());
+    }
+    Ok(())
+}
+
+/// 移除已安装的 CUDA12 加速扩展并广播状态（重启应用后恢复 CPU 推理）；下载进行中时忽略请求。
+pub fn remove(app: &AppHandle) -> AccelStatus {
+    let state = app.state::<AppState>();
+    {
+        let guard = state.accel.lock().unwrap();
+        if guard.downloading {
+            return guard.status.clone();
+        }
+    }
+    let Some(runtime) = runtime_dir() else {
+        return get_status(app);
+    };
+    let (phase, message) = match remove_cuda_files(&runtime) {
+        Ok(()) => (
+            "idle",
+            "已移除 CUDA 12 加速扩展，重启应用后恢复 CPU 推理".to_string(),
+        ),
+        Err(error) => ("error", format!("移除加速扩展失败：{error}")),
+    };
+    let status = {
+        let mut guard = state.accel.lock().unwrap();
+        let installed = is_cuda_installed(&runtime);
+        guard.status.supported = true;
+        guard.status.installed = installed;
+        guard.status.phase = if installed {
+            "installed".into()
+        } else {
+            phase.into()
+        };
+        guard.status.progress = None;
+        guard.status.transferred = None;
+        guard.status.total = None;
+        guard.status.message = Some(message);
+        guard.status.clone()
+    };
+    let _ = app.emit("accel:status-changed", &status);
+    status
+}
+
 /// 安装 CUDA12 加速扩展：查询最新 Release → 下载并校验扩展包 → 安全解压到 Runtime 目录。
 pub async fn install(app: &AppHandle) -> AccelStatus {
     let Some(runtime) = runtime_dir() else {
@@ -242,10 +294,11 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
             format!("v{version} 未提供 CUDA 12 加速扩展包，请前往 Releases 手动下载"),
         );
     };
-    let filename = updates::cuda_extension_name(&version);
     let dir = accel_dir();
+    let _ = fs::create_dir_all(&dir);
     let progress_app = app.clone();
     let cancel_app = app.clone();
+    let download_version = version.clone();
     let downloaded = tauri::async_runtime::spawn_blocking(move || {
         let mut last_percent: Option<u32> = None;
         let mut last_emitted: u64 = 0;
@@ -267,11 +320,11 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
             last_emitted = transferred;
             emit_progress(&progress_app, generation, transferred, total);
         };
-        updates::download_and_verify_blocking(
+        download_extension_blocking(
             &extension_url,
             &checksums_url,
+            &download_version,
             &dir,
-            &filename,
             &mut on_progress,
             &|| is_cancelled(&cancel_app, generation),
         )
@@ -296,10 +349,9 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
     let extract_runtime = runtime.clone();
     let extract_zip = zip_path.clone();
     let extracted = tauri::async_runtime::spawn_blocking(move || {
-        extract_extension(&extract_zip, &extract_runtime)
+        finish_extension_zip(&extract_zip, &extract_runtime)
     })
     .await;
-    let _ = fs::remove_file(&zip_path);
     let result = match extracted {
         Ok(Ok(())) => Ok(()),
         Ok(Err(error)) => Err(error),
@@ -320,6 +372,34 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
         }
         Err(message) => fail_install(app, generation, format!("解压加速扩展失败：{message}")),
     }
+}
+
+/// 下载并校验 CUDA12 扩展包，落盘到 `dest_dir`（`.part` 原子重命名，校验失败清理残留）。
+/// 与 `updates::download_and_verify_blocking` 共用流式下载 + `SHA256SUMS.txt` 校验逻辑。
+pub(crate) fn download_extension_blocking(
+    extension_url: &str,
+    checksums_url: &str,
+    version: &str,
+    dest_dir: &Path,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<PathBuf, DownloadError> {
+    let filename = updates::cuda_extension_name(version);
+    updates::download_and_verify_blocking(
+        extension_url,
+        checksums_url,
+        dest_dir,
+        &filename,
+        on_progress,
+        is_cancelled,
+    )
+}
+
+/// 解压已校验的扩展包到 Runtime 目录，并无论成败都删除临时扩展包文件。
+pub(crate) fn finish_extension_zip(zip_path: &Path, runtime_dir: &Path) -> Result<(), String> {
+    let result = extract_extension(zip_path, runtime_dir);
+    let _ = fs::remove_file(zip_path);
+    result
 }
 
 /// 校验扩展包内单个条目是否安全：只允许 `runtimes/win-x64/native/cuda12/` 本身（目录条目）
@@ -423,6 +503,11 @@ fn read_zip_entry(zip_path: &Path, name: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{BufRead, BufReader, Cursor};
+    use std::net::TcpListener;
+    use std::thread;
+
+    use sha2::{Digest, Sha256};
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("haoyue-accel-{tag}-{}", std::process::id()));
@@ -432,15 +517,83 @@ mod tests {
     }
 
     fn write_zip(path: &Path, entries: &[(String, Vec<u8>)]) {
-        let file = fs::File::create(path).unwrap();
-        let mut writer = zip::ZipWriter::new(file);
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated);
-        for (name, data) in entries {
-            writer.start_file(name.as_str(), options).unwrap();
-            writer.write_all(data).unwrap();
+        let bytes = zip_bytes(entries);
+        fs::write(path, bytes).unwrap();
+    }
+
+    fn zip_bytes(entries: &[(String, Vec<u8>)]) -> Vec<u8> {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut writer = zip::ZipWriter::new(&mut cursor);
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for (name, data) in entries {
+                writer.start_file(name.as_str(), options).unwrap();
+                writer.write_all(data).unwrap();
+            }
+            writer.finish().unwrap();
         }
-        writer.finish().unwrap();
+        cursor.into_inner()
+    }
+
+    fn extension_entries(payload: &[u8]) -> Vec<(String, Vec<u8>)> {
+        let mut entries: Vec<(String, Vec<u8>)> =
+            vec![("runtimes/win-x64/native/cuda12/".into(), Vec::new())];
+        for name in CUDA_REQUIRED_FILES {
+            entries.push((
+                format!("runtimes/win-x64/native/cuda12/{name}"),
+                payload.to_vec(),
+            ));
+        }
+        entries
+    }
+
+    /// 极简本地 HTTP 服务：按路径返回预设内容，每个连接处理一次请求后关闭（与 updates 测试同构）。
+    fn serve_once(routes: Vec<(String, Vec<u8>)>) -> (String, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{port}");
+        let handle = thread::spawn(move || {
+            for _ in 0..routes.len() {
+                let Ok((stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+                    continue;
+                }
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let path = request_line
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .to_string();
+                let mut writer = stream;
+                match routes.iter().find(|(route, _)| *route == path) {
+                    Some((_, body)) => {
+                        let header = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = writer.write_all(header.as_bytes());
+                        let _ = writer.write_all(body);
+                    }
+                    None => {
+                        let _ = writer.write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                    }
+                }
+                let _ = writer.flush();
+            }
+        });
+        (base, handle)
     }
 
     #[test]
@@ -564,6 +717,158 @@ mod tests {
         let error = extract_extension(&not_zip, &runtime).unwrap_err();
         assert!(error.contains("zip"), "实际错误：{error}");
 
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// 本地假 Release 端到端：取 SHA256SUMS → 下载扩展 zip → 校验摘要 → 解压到 Runtime → 清理临时包。
+    #[test]
+    fn install_extension_end_to_end_against_local_release_server() {
+        let version = "1.4.0";
+        let filename = updates::cuda_extension_name(version);
+        let zip_data = zip_bytes(&extension_entries(b"cuda-e2e-bytes"));
+        let digest = hex::encode(Sha256::digest(&zip_data));
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let (base, server) = serve_once(vec![
+            ("/SHA256SUMS.txt".into(), sums),
+            (format!("/{filename}"), zip_data.clone()),
+        ]);
+
+        let root = temp_dir("e2e");
+        let runtime = root.join("runtime");
+        let downloads = root.join("accel");
+        fs::create_dir_all(&runtime).unwrap();
+        assert!(!is_cuda_installed(&runtime));
+
+        let mut progress: Vec<(u64, Option<u64>)> = Vec::new();
+        let zip_path = download_extension_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            version,
+            &downloads,
+            &mut |transferred, total| progress.push((transferred, total)),
+            &|| false,
+        )
+        .expect("校验通过应成功下载扩展包");
+        assert_eq!(zip_path, downloads.join(&filename));
+        assert_eq!(fs::read(&zip_path).unwrap(), zip_data);
+        assert!(!downloads.join(format!("{filename}.part")).exists());
+        assert!(
+            progress.last() == Some(&(zip_data.len() as u64, Some(zip_data.len() as u64))),
+            "进度应到达总长度：{:?}",
+            progress.last()
+        );
+
+        finish_extension_zip(&zip_path, &runtime).expect("合法扩展包应安装成功");
+        assert!(is_cuda_installed(&runtime));
+        let cuda = cuda_dir(&runtime);
+        for name in CUDA_REQUIRED_FILES {
+            assert_eq!(fs::read(cuda.join(name)).unwrap(), b"cuda-e2e-bytes");
+        }
+        assert!(!zip_path.exists(), "安装完成后应删除临时扩展包");
+
+        let _ = fs::remove_dir_all(&root);
+        server.join().unwrap();
+    }
+
+    /// 摘要不匹配：拒绝落盘、不写入任何 CUDA 文件，且不残留 .part。
+    #[test]
+    fn install_extension_rejects_checksum_mismatch_and_keeps_runtime_clean() {
+        let version = "1.4.0";
+        let filename = updates::cuda_extension_name(version);
+        let zip_data = zip_bytes(&extension_entries(b"tampered"));
+        let wrong_digest = "0".repeat(64);
+        let sums = format!("{wrong_digest}  {filename}\n").into_bytes();
+        let (base, server) = serve_once(vec![
+            ("/SHA256SUMS.txt".into(), sums),
+            (format!("/{filename}"), zip_data),
+        ]);
+
+        let root = temp_dir("e2e-bad");
+        let runtime = root.join("runtime");
+        let downloads = root.join("accel");
+        fs::create_dir_all(&runtime).unwrap();
+
+        let error = download_extension_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            version,
+            &downloads,
+            &mut |_, _| {},
+            &|| false,
+        )
+        .expect_err("摘要不匹配必须拒绝");
+        assert!(matches!(error, DownloadError::Failed(_)), "实际：{error:?}");
+        assert!(!downloads.join(&filename).exists());
+        assert!(!downloads.join(format!("{filename}.part")).exists());
+        assert!(!is_cuda_installed(&runtime));
+        assert!(!cuda_dir(&runtime).exists());
+
+        let _ = fs::remove_dir_all(&root);
+        server.join().unwrap();
+    }
+
+    /// Release 解析只为受信任仓库地址的扩展包赋值；不可信地址视为未提供（仅 CPU）。
+    #[test]
+    fn release_info_picks_trusted_cuda_extension_asset_only() {
+        let trusted = "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip";
+        let release = serde_json::json!({
+            "tag_name": "v1.4.0",
+            "html_url": "https://github.com/Laogaodhck/haoyue/releases/tag/v1.4.0",
+            "assets": [
+                {
+                    "name": "Haoyue-Cuda12-Extension-1.4.0-win-x64.zip",
+                    "size": 223_888_000u64,
+                    "browser_download_url": trusted
+                },
+                {
+                    "name": "SHA256SUMS.txt",
+                    "size": 512u64,
+                    "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/SHA256SUMS.txt"
+                }
+            ]
+        });
+        let info = updates::extract_release_info(&release).expect("合法 Release 应解析成功");
+        assert_eq!(info.cuda_extension_url.as_deref(), Some(trusted));
+        assert_eq!(info.cuda_extension_size, Some(223_888_000));
+        assert!(info.checksums_url.is_some());
+
+        let untrusted = serde_json::json!({
+            "tag_name": "v1.4.0",
+            "assets": [
+                {
+                    "name": "Haoyue-Cuda12-Extension-1.4.0-win-x64.zip",
+                    "size": 1u64,
+                    "browser_download_url": "https://evil.example.com/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip"
+                }
+            ]
+        });
+        let info = updates::extract_release_info(&untrusted).expect("Release 本身仍可解析");
+        assert!(info.cuda_extension_url.is_none(), "不可信下载地址必须忽略");
+        assert!(info.cuda_extension_size.is_none());
+    }
+
+    /// 移除扩展只删除 `cuda12/` 目录，保留 CPU 后端文件；重复移除保持幂等。
+    #[test]
+    fn remove_cuda_files_only_deletes_cuda_dir() {
+        let root = temp_dir("remove");
+        let runtime = root.join("runtime");
+        let cpu_native = runtime.join("runtimes/win-x64/native/avx2/llama.dll");
+        fs::create_dir_all(cpu_native.parent().unwrap()).unwrap();
+        fs::write(&cpu_native, b"cpu").unwrap();
+        let zip = root.join("ext.zip");
+        write_zip(&zip, &extension_entries(b"cuda"));
+        extract_extension(&zip, &runtime).unwrap();
+        assert!(is_cuda_installed(&runtime));
+
+        remove_cuda_files(&runtime).expect("移除应成功");
+        assert!(!is_cuda_installed(&runtime));
+        assert!(!cuda_dir(&runtime).exists());
+        assert_eq!(
+            fs::read(&cpu_native).unwrap(),
+            b"cpu",
+            "CPU 后端文件不应受影响"
+        );
+        remove_cuda_files(&runtime).expect("重复移除应幂等");
         let _ = fs::remove_dir_all(&root);
     }
 }

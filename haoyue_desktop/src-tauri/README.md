@@ -50,6 +50,7 @@ src/
 - Rust 精简安装器默认只带 CPU 后端（不包含 `runtimes/win-x64/native/cuda12/`）。「关于」对话框在 Tauri 壳下显示「本地模型 GPU 加速（CUDA 12）」面板。
 - `accel_status()`：仅 Windows 且找到受管 Runtime 时 `supported=true`；当 `runtimes/win-x64/native/cuda12/` 下 `ggml-base.dll`、`ggml-cuda.dll`、`ggml.dll`、`llama.dll`、`mtmd.dll` 五个文件齐全时判定 `installed`，否则 `missing`。非 Windows 或找不到 Runtime 返回 `unsupported`。
 - `accel_install()`（异步）：拉取最新 Release → 定位 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 与 `SHA256SUMS.txt` → 复用自更新下载器流式下载并校验 SHA-256 到 `userData/accel/` → 逐条校验 zip 条目（只允许 `runtimes/win-x64/native/cuda12/` 目录条目与其下直接 `*.dll`，拒绝绝对路径、盘符、`..`、子目录与非 dll，且必须包含 `ggml-cuda.dll`）→ 解压到受管 Runtime 目录并删除 zip → 状态变为 `installed`（提示重启应用生效）。进度与状态变更经 `accel:status-changed` 推送。
+- `accel_remove()`：仅删除 Runtime 目录下的 `runtimes/win-x64/native/cuda12/`（保留 CPU 后端文件），下载进行中忽略请求；移除后重启应用恢复 CPU 推理。关于页「已安装」状态提供「移除加速扩展（恢复 CPU）」按钮。
 - Release 缺少扩展资产时返回错误提示，不修改本地文件；Electron 版不受影响（继续整包内置 CUDA 12）。
 
 ## 配置
@@ -101,7 +102,7 @@ cargo run     --manifest-path src-tauri/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 ```
 
-- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（81 条测试，覆盖 25 个 Rust 源文件、67 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`updates` 下载校验与安装脚本钩子、CUDA12 扩展检测/解压/恶意 zip 拒绝等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
+- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（87 条测试，覆盖 25 个 Rust 源文件、68 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`updates` 下载校验与安装脚本钩子、CUDA12 扩展检测/解压/卸载/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
 - 版本号：`python version.py check` / `python version.py set X.Y.Z` 同时管理 `tauri.conf.json` 与 `Cargo.toml` 的 `version`（`build.py` 升版时经 `version.py` 自动同步）。
 - 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射（含 `web.browser` 原生浏览器方法与 `accel` 加速扩展方法）、事件订阅与拖放扩展；`tauri-window.test.ts` 覆盖自绘窗口控制按钮桥接；`native-browser-bounds.test.ts` 覆盖内置浏览器占位元素 → 物理像素边界换算；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
 

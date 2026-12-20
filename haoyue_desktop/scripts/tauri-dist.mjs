@@ -14,6 +14,14 @@
 // 等传给 Tauri（签名由 Tauri CLI 调用 signtool 完成），构建结束后移除临时证书。
 // 密码取 `WINDOWS_CSC_KEY_PASSWORD`（或 `CSC_KEY_PASSWORD`），经环境变量传递，
 // 不出现在命令行参数里。未设置时行为与之前完全一致（不签名）。
+//
+// 体积优化（CPU 精简默认包 + CUDA12 扩展包）：
+// - `runtime/win-x64` 的 `runtimes/win-x64/native/cuda12`（约 505 MB，占 Runtime 83%）不打进安装器，
+//   安装器只包含 CPU 原生后端（`runtime-slim/win-x64`，见 tauri.windows.conf.json），由
+//   `build.py` 仍按 Cuda12 发布 Runtime，此处仅做打包期拆分，不改变 Runtime 构建口径；
+// - CUDA12 目录另行打成 `dist/Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 作为独立 Release 资产，
+//   应用内「关于 → 本地模型 GPU 加速（CUDA 12）」按需下载、校验并解压回 Runtime 目录。
+//   缺失该目录时 Runtime 自动退回 CPU 推理。
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -23,6 +31,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const RUNTIME_SOURCE_REL = 'runtime/win-x64';
+const SLIM_RUNTIME_REL = 'runtime-slim/win-x64';
+const CUDA_NATIVE_REL = 'runtimes/win-x64/native/cuda12';
+const EXTENSION_OUT_REL = 'dist';
+const EXTENSION_PREFIX = 'Haoyue-Cuda12-Extension-';
 
 const NSIS_ZIP_URL =
   'https://github.com/tauri-apps/binary-releases/releases/download/nsis-3.13/nsis-3.13.zip';
@@ -144,6 +158,93 @@ async function prepareNsis(cacheRoot) {
 }
 
 const DEFAULT_TIMESTAMP_URL = 'http://timestamp.digicert.com';
+
+function readAppVersion() {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  const version = String(pkg.version || '').trim();
+  if (!/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.test(version)) {
+    fail(`package.json 版本号无效：${version}`);
+  }
+  return version;
+}
+
+/**
+ * 生成 CPU 精简 Runtime 暂存目录（`runtime-slim/win-x64`）：从 `runtime/win-x64` 复制，
+ * 仅跳过 `runtimes/win-x64/native/cuda12`。tauri.windows.conf.json 把该目录作为 resources 打入安装器。
+ */
+function prepareSlimRuntime() {
+  const source = path.join(root, RUNTIME_SOURCE_REL);
+  const dest = path.join(root, SLIM_RUNTIME_REL);
+  if (!fs.existsSync(path.join(source, 'haoyue.exe'))) {
+    fail(`缺少 Runtime：${source}\\haoyue.exe（请先运行 build.py 或准备 runtime/win-x64）`);
+  }
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  let copied = 0;
+  fs.cpSync(source, dest, {
+    recursive: true,
+    filter: (src) => {
+      const rel = path.relative(source, src).split(path.sep).join('/');
+      if (rel === CUDA_NATIVE_REL || rel.startsWith(`${CUDA_NATIVE_REL}/`)) return false;
+      copied += 1;
+      return true;
+    },
+  });
+  const sourceBytes = directorySize(source);
+  const slimBytes = directorySize(dest);
+  log(
+    `CPU 精简 Runtime 暂存完成：${SLIM_RUNTIME_REL}（${(slimBytes / 1024 / 1024).toFixed(1)} MiB，源 ${(sourceBytes / 1024 / 1024).toFixed(1)} MiB，已跳过 ${CUDA_NATIVE_REL}）`,
+  );
+  return { source, dest, cudaDir: path.join(source, CUDA_NATIVE_REL) };
+}
+
+function directorySize(dir) {
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += directorySize(full);
+    else if (entry.isFile()) total += fs.statSync(full).size;
+  }
+  return total;
+}
+
+/** 把 CUDA12 原生后端打成独立扩展包（`dist/Haoyue-Cuda12-Extension-<版本>-win-x64.zip`）。 */
+function buildCudaExtension(cudaDir, version) {
+  const outDir = path.join(root, EXTENSION_OUT_REL);
+  fs.mkdirSync(outDir, { recursive: true });
+  const zipPath = path.join(outDir, `${EXTENSION_PREFIX}${version}-win-x64.zip`);
+  fs.rmSync(zipPath, { force: true });
+  if (!fs.existsSync(cudaDir)) {
+    log(`未找到 ${CUDA_NATIVE_REL}，跳过 CUDA12 扩展包（当前 Runtime 为纯 CPU 构建）`);
+    return null;
+  }
+  log(`打包 CUDA12 扩展包（${CUDA_NATIVE_REL}）→ ${path.relative(root, zipPath)}`);
+  const status = run('tar.exe', [
+    '-a',
+    '-c',
+    '-f',
+    zipPath,
+    '-C',
+    path.join(root, RUNTIME_SOURCE_REL),
+    CUDA_NATIVE_REL,
+  ]);
+  if (status !== 0 || !fs.existsSync(zipPath)) fail('创建 CUDA12 扩展包失败（tar.exe）');
+  const mib = fs.statSync(zipPath).size / 1024 / 1024;
+  log(`CUDA12 扩展包 ${mib.toFixed(1)} MiB：${path.relative(root, zipPath)}`);
+  return zipPath;
+}
+
+function findBuiltInstaller() {
+  const dir = path.join(root, 'src-tauri', 'target', 'release', 'bundle', 'nsis');
+  if (!fs.existsSync(dir)) return null;
+  return (
+    fs
+      .readdirSync(dir)
+      .filter((name) => /^Haoyue_.*_x64-setup\.exe$/.test(name))
+      .map((name) => path.join(dir, name))
+      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] || null
+  );
+}
 
 function signingEnv(env) {
   const link = env.WINDOWS_CSC_LINK || env.CSC_LINK || '';
@@ -294,6 +395,7 @@ async function main() {
   const env = { ...process.env };
   const bundleArgs = args.length > 0 ? args : ['--bundles', 'nsis'];
   let signing = null;
+  let extensionZip = null;
   try {
     if (process.platform === 'win32') {
       const cacheRoot = path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'tauri');
@@ -301,6 +403,8 @@ async function main() {
       const nsisDir = await prepareNsis(cacheRoot);
       await preparePlugin(cacheRoot);
       env.NSIS_PATH = nsisDir;
+      const staging = prepareSlimRuntime();
+      extensionZip = buildCudaExtension(staging.cudaDir, readAppVersion());
       signing = await prepareWindowsSigning(env);
       if (signing) {
         log(`启用安装器签名：证书指纹 ${signing.thumbprint}，摘要 ${signing.digestAlgorithm}`);
@@ -310,6 +414,15 @@ async function main() {
     // 直接用 node 运行 @tauri-apps/cli 的 JS 入口，避免 Windows 上 spawn .cmd 的 EINVAL 限制。
     const tauriCli = path.join(root, 'node_modules', '@tauri-apps', 'cli', 'tauri.js');
     const status = run(process.execPath, [tauriCli, 'build', ...bundleArgs], { cwd: root, env });
+    if (status === 0 && process.platform === 'win32') {
+      const installer = findBuiltInstaller();
+      if (installer) {
+        log(`安装器体积：${(fs.statSync(installer).size / 1024 / 1024).toFixed(2)} MiB（${path.relative(root, installer)}）`);
+      }
+      if (extensionZip && fs.existsSync(extensionZip)) {
+        log(`CUDA12 扩展包体积：${(fs.statSync(extensionZip).size / 1024 / 1024).toFixed(1)} MiB`);
+      }
+    }
     process.exitCode = status ?? 1;
   } finally {
     cleanupSigning(signing);

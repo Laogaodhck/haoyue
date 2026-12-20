@@ -43,11 +43,19 @@ src/
 - `updates.install()`：仅当安装包存在且版本匹配时生效 → 隐藏 `cmd.exe` 延时 1 s（等本进程退出）→ 安装器 `/S` 静默安装 → `start` 重新拉起新版本 → 壳走 `shutdown_and_exit` 优雅退出（先停 Runtime）。
 - 非 Windows 或 Release 缺少上述资产时自动降级为 `manualDownload=true`（引导前往 Releases）；「跳过版本 / 切换通道 / 重新检查」会作废在途下载并清理临时文件。
 - 未签名安装器可能触发 SmartScreen；签名复用 `WINDOWS_CSC_LINK`（见 `RELEASING.md`）。
+- 测试钩子：设置 `HAOYUE_INSTALL_SCRIPT_OUT=<路径>` 时，`updates.install()` 只把生成的安装脚本写入该文件而不真正拉起安装器，供端到端测试校验脚本内容。
+
+## 本地模型 GPU 加速（CUDA 12 扩展包）
+
+- Rust 精简安装器默认只带 CPU 后端（不包含 `runtimes/win-x64/native/cuda12/`）。「关于」对话框在 Tauri 壳下显示「本地模型 GPU 加速（CUDA 12）」面板。
+- `accel_status()`：仅 Windows 且找到受管 Runtime 时 `supported=true`；当 `runtimes/win-x64/native/cuda12/` 下 `ggml-base.dll`、`ggml-cuda.dll`、`ggml.dll`、`llama.dll`、`mtmd.dll` 五个文件齐全时判定 `installed`，否则 `missing`。非 Windows 或找不到 Runtime 返回 `unsupported`。
+- `accel_install()`（异步）：拉取最新 Release → 定位 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 与 `SHA256SUMS.txt` → 复用自更新下载器流式下载并校验 SHA-256 到 `userData/accel/` → 逐条校验 zip 条目（只允许 `runtimes/win-x64/native/cuda12/` 目录条目与其下直接 `*.dll`，拒绝绝对路径、盘符、`..`、子目录与非 dll，且必须包含 `ggml-cuda.dll`）→ 解压到受管 Runtime 目录并删除 zip → 状态变为 `installed`（提示重启应用生效）。进度与状态变更经 `accel:status-changed` 推送。
+- Release 缺少扩展资产时返回错误提示，不修改本地文件；Electron 版不受影响（继续整包内置 CUDA 12）。
 
 ## 配置
 
 - `tauri.conf.json`：`withGlobalTauri: true`、`frontendDist: "../out/renderer"`、`beforeBuildCommand: "pnpm build"`、`identifier: com.hoilai.haoyue`、`version: 1.3.49`
-- `tauri.windows.conf.json`：Windows 平台覆盖——目标 `nsis`；`resources: { "../runtime/win-x64": "runtime" }` 把受管 Runtime 整目录打进安装包（安装后位于 exe 旁 `runtime\`，与 `paths.rs` 的 exe 相对查找顺序一致）；NSIS 为当前用户安装（`currentUser`）、语言 `SimpChinese`/`English`、`lzma` 压缩
+- `tauri.windows.conf.json`：Windows 平台覆盖——目标 `nsis`；`resources: { "../runtime-slim/win-x64": "runtime" }` 把**不含 `cuda12/`** 的精简受管 Runtime 打进安装包（安装后位于 exe 旁 `runtime\`，与 `paths.rs` 的 exe 相对查找顺序一致）；完整 Runtime（含 CUDA 12）另行打成扩展包供按需下载；NSIS 为当前用户安装（`currentUser`）、语言 `SimpChinese`/`English`、`lzma` 压缩
 - `capabilities/default.json`：`main`、`computer-overlay` 与 `approval` 三个窗口授予 `core:default`，另为主窗口无边框自绘标题栏放行 `core:window:allow-start-dragging` 与 `core:window:allow-internal-toggle-maximize`；内置浏览器子 WebView（label `browser`）不在白名单内，且远端页面无法调用任何 Tauri 命令
 - `build.rs`：`tauri_build::build()`
 
@@ -58,8 +66,9 @@ pnpm desktop:rust:dist
 ```
 
 - 不传参时默认 `tauri build --bundles nsis`；第一次会执行 `beforeBuildCommand`（`pnpm build`）并编译 release，随后产出
-  `src-tauri/target/release/bundle/nsis/Haoyue_1.3.49_x64-setup.exe`（约 122 MiB）。
-- 安装后目录布局：`<安装目录>\haoyue-desktop.exe`（约 20.7 MB）+ `runtime\haoyue.exe` 及配套目录（约 605 MB，解包后总大小约 626 MB）；开始菜单快捷方式与卸载器随装随卸。
+  `src-tauri/target/release/bundle/nsis/Haoyue_1.3.49_x64-setup.exe`（CPU 精简包，实测 35.54 MiB）；同时产出 CUDA12 扩展包 `haoyue_desktop/dist/Haoyue-Cuda12-Extension-<版本>-win-x64.zip`（实测 213.5 MiB）。
+- `scripts/tauri-dist.mjs`（Windows）会在构建前：① 把 `runtime/win-x64` 复制为 `runtime-slim/win-x64`（跳过 `runtimes/win-x64/native/cuda12`）供 `tauri.windows.conf.json` 打进安装器；② 用系统 `tar.exe` 把 `runtimes/win-x64/native/cuda12` 打成 `dist/Haoyue-Cuda12-Extension-<版本>-win-x64.zip`；构建完成后在日志打印安装器与扩展包体积。
+- 安装后目录布局：`<安装目录>\haoyue-desktop.exe` + `runtime\haoyue.exe` 及 CPU native 库（`avx2/llama.dll` 等，约百 MB 量级）；CUDA 12 加速文件不在安装器内，用户在「关于」中按需下载扩展（约 213 MiB 压缩包），解压后位于 `runtime\runtimes\win-x64\native\cuda12\` 并重启生效；开始菜单快捷方式与卸载器随装随卸。
 - 脚本 `scripts/tauri-dist.mjs` 会先在 `%LOCALAPPDATA%\tauri` 准备并校验 NSIS 3.13 工具链（`NSIS-3.13\`）与 `nsis_tauri_utils-0.6.1` 插件缓存（哈希校验失败/缺失时才下载，顺序为 `TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE` → `TAURI_BUNDLER_TOOLS_GITHUB_MIRROR` → GitHub 源站），再以 `NSIS_PATH` 指向本地 NSIS 目录调用 `tauri build`，避开国内直连 GitHub 超时与 CLI 自动解压 rename 被杀软占用报 `拒绝访问 (os error 5)` 的问题。非 Windows 平台直接透传 `tauri build`。
 - 可选签名：设置 `WINDOWS_CSC_LINK`（或 `CSC_LINK`，支持文件路径 / https URL / Base64 的 `.pfx`）与 `WINDOWS_CSC_KEY_PASSWORD`（或 `CSC_KEY_PASSWORD`）后，脚本会临时把证书导入 `Cert:\CurrentUser\My`，以 `--config` 传入 `bundle.windows.certificateThumbprint`（`sha256` + `http://timestamp.digicert.com`，可用 `WINDOWS_CSC_DIGEST_ALGORITHM` / `WINDOWS_CSC_TIMESTAMP_URL` 覆盖）由 Tauri CLI 调 signtool 签名，结束后自动从证书存储移除并清理临时文件；未设置时保持未签名。
 - 更新器：Windows 打包版内置「检查 → 后台下载 → `SHA256SUMS.txt` 校验 → NSIS `/S` 静默安装 → 重启」闭环（见上文「更新」）；安装器版本从 `tauri.conf.json` / `Cargo.toml` 同步读取。
@@ -73,11 +82,12 @@ pnpm desktop:rust:dist
 | `HAOYUE_MANAGED_BY_DESKTOP=1` | 由壳注入给受管 Runtime，表明由桌面端托管 |
 | `HAOYUE_RUNTIME_EXECUTABLE` | 显式指定受管 Runtime 可执行文件路径（优先于所有候选） |
 | `CARGO_NET_OFFLINE=true` | 依赖已 fetch 后离线编译 |
+| `HAOYUE_INSTALL_SCRIPT_OUT` | 测试钩子：`updates.install()` 只把生成的安装脚本写入该路径，不真正拉起安装器 |
 
 ## 常用命令（在 `haoyue_desktop/` 下）
 
 ```powershell
-pnpm desktop:rust:prepare # 创建 runtime/win-x64 占位目录（tauri-build 校验 resources 路径存在；dev/test/build 已自动前置）
+pnpm desktop:rust:prepare # 创建 runtime/win-x64 与 runtime-slim/win-x64 占位目录（tauri-build 校验 resources 路径存在；dev/test/build 已自动前置）
 pnpm build              # 先产出 out/renderer
 pnpm desktop:rust:dev   # 开发预览（需先 pnpm build 产出 out/renderer）
 pnpm desktop:rust:test  # cargo test
@@ -91,9 +101,9 @@ cargo run     --manifest-path src-tauri/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 ```
 
-- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（73 条单测/集成测试，含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手与 supervisor 重启退避纯函数测试）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「构建 → 静默安装 → 启动拉起 Runtime → 卸载」冒烟并上传 artifact。
+- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（81 条测试，覆盖 25 个 Rust 源文件、67 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`updates` 下载校验与安装脚本钩子、CUDA12 扩展检测/解压/恶意 zip 拒绝等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
 - 版本号：`python version.py check` / `python version.py set X.Y.Z` 同时管理 `tauri.conf.json` 与 `Cargo.toml` 的 `version`（`build.py` 升版时经 `version.py` 自动同步）。
-- 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射（含 `web.browser` 原生浏览器方法）、事件订阅与拖放扩展；`tauri-window.test.ts` 覆盖自绘窗口控制按钮桥接；`native-browser-bounds.test.ts` 覆盖内置浏览器占位元素 → 物理像素边界换算；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
+- 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射（含 `web.browser` 原生浏览器方法与 `accel` 加速扩展方法）、事件订阅与拖放扩展；`tauri-window.test.ts` 覆盖自绘窗口控制按钮桥接；`native-browser-bounds.test.ts` 覆盖内置浏览器占位元素 → 物理像素边界换算；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
 
 运行时查找受管 Runtime 的顺序：环境变量 `HAOYUE_RUNTIME_EXECUTABLE` → 安装版查 exe 旁的 `runtime/`、`resources/runtime/` → 仓库内 `haoyue_desktop/runtime/<平台rid>/haoyue(.exe)` → 开发态额外的 `haoyue_cli/bin/...` 候选。
 
@@ -102,5 +112,5 @@ cargo build --release --manifest-path src-tauri/Cargo.toml
 
 ## CI / 发布
 
-- `.github/workflows/ci.yml`：`desktop` job 在 `pnpm build` 后执行 Rust `fmt / clippy / test`；`desktop-rust-package` job（push）复用 `build.py --target portable` 准备 `runtime/win-x64`，再 `pnpm desktop:rust:dist` 并做安装版冒烟，上传 `desktop-rust-windows` artifact。
-- `.github/workflows/release.yml`：`desktop-windows` job 在 Electron 打包后构建 Tauri NSIS 安装器并冒烟，以 `Haoyue-Rust-Setup-<版本>-win-x64.exe` 纳入发布资产与 `SHA256SUMS.txt`。配置 `WINDOWS_CSC_LINK` / `WINDOWS_CSC_KEY_PASSWORD` 时，`scripts/tauri-dist.mjs` 会临时导入证书并通过 `--config` 传入证书指纹交给 Tauri/signtool 签名，Release 校验步骤同时检查 Electron 与 Tauri 两套安装器的 `Get-AuthenticodeSignature` 为 `Valid`；未配置则保持未签名。主推包策略与 Linux 平台决策见仓库根 `RELEASING.md`。
+- `.github/workflows/ci.yml`：`desktop` job 在 `pnpm build` 后执行 Rust `fmt / clippy / test`；`desktop-rust-package` job（push）复用 `build.py --target portable` 准备 `runtime/win-x64`，再 `pnpm desktop:rust:dist`（产出精简安装器与 CUDA12 扩展包）并做安装版冒烟，上传 `desktop-rust-windows` artifact（含扩展包）。
+- `.github/workflows/release.yml`：`desktop-windows` job 在 Electron 打包后构建 Tauri NSIS 安装器并冒烟（含安装器 < 60 MiB 体积检查、安装后无 `cuda12` 断言与作业摘要体积记录），以 `Haoyue-Rust-Setup-<版本>-win-x64.exe` 纳入发布资产与 `SHA256SUMS.txt`，并将 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 一并纳入资产与 `SHA256SUMS.txt`。配置 `WINDOWS_CSC_LINK` / `WINDOWS_CSC_KEY_PASSWORD` 时，`scripts/tauri-dist.mjs` 会临时导入证书并通过 `--config` 传入证书指纹交给 Tauri/signtool 签名，Release 校验步骤同时检查 Electron 与 Tauri 两套安装器的 `Get-AuthenticodeSignature` 为 `Valid`；未配置则保持未签名。主推包策略与 Linux 平台决策见仓库根 `RELEASING.md`。

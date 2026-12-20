@@ -128,7 +128,7 @@ git push origin main --tags
 当前执行**双轨灰度**：`Haoyue-Setup`（Electron）为默认推荐与自动更新通道，`Haoyue-Rust-Setup`（Tauri 2 原生壳）同名发布供先行试用。公共说明与 Release Notes 按以下口径书写：
 
 - 默认下载 / 普通用户：选择 `Haoyue-Setup-<版本>-win-x64.exe`；`latest.yml` 与 `.blockmap` 只服务这套安装包。
-- 愿意尝鲜 / 关注体积与内存：选择 `Haoyue-Rust-Setup-<版本>-win-x64.exe`（安装器约 122 MiB、安装后约 626 MB，与 Electron 共用同一份 `runtime\` 与 `%APPDATA%\haoyue-desktop` 数据目录）；不接入 `electron-updater`，但 Rust 壳自带应用内更新下载器：检查到新版本后后台下载本资产，按同一 Release 的 `SHA256SUMS.txt` 做 SHA-256 校验，再拉起 NSIS 静默安装（`/S`）并重启。发布时这两个资产名（`Haoyue-Rust-Setup-<版本>-win-x64.exe`、`SHA256SUMS.txt`）必须保持原样，缺失时 Rust 壳自动降级为「前往 Releases 手动下载」。
+- 愿意尝鲜 / 关注体积与内存：选择 `Haoyue-Rust-Setup-<版本>-win-x64.exe`（CPU 精简安装器约 36 MiB、安装后约 120 MB 量级；GPU 加速通过「关于 → 本地模型 GPU 加速（CUDA 12）」按需下载 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 扩展包，约 213 MiB，解压到安装目录 `runtime\` 下并重启生效；与 Electron 共用 `%APPDATA%\haoyue-desktop` 数据目录）；不接入 `electron-updater`，但 Rust 壳自带应用内更新下载器：检查到新版本后后台下载本资产，按同一 Release 的 `SHA256SUMS.txt` 做 SHA-256 校验，再拉起 NSIS 静默安装（`/S`）并重启。发布时这三个资产名（`Haoyue-Rust-Setup-<版本>-win-x64.exe`、`Haoyue-Cuda12-Extension-<版本>-win-x64.zip`、`SHA256SUMS.txt`）必须保持原样：缺少安装器或清单时 Rust 壳自动降级为「前往 Releases 手动下载」；缺少扩展包时关于页返回明确错误提示，不影响 CPU 后端运行。
 - 两套安装器使用不同安装目录（Electron 默认 `%LOCALAPPDATA%\Programs\haoyue-desktop`，Tauri `%LOCALAPPDATA%\Haoyue`），可并存但同一时刻只运行一个（单实例锁按数据目录生效，切换前请退出另一套）。
 
 **切换 Tauri 为 Windows 主推包的准入清单**（全部满足后再改 Release Notes 与下载入口）：
@@ -147,6 +147,8 @@ Linux 官方产物为 `deb / rpm / tar.gz`，没有 AppImage 自更新载体，�
 - 发现新版本时 `UpdateStatus.phase = 'available'` 且 `manualDownload = true`，关于页展示「前往下载」与「跳过此版本」，不显示下载进度；
 - 手动「检查更新」会重新纳入已跳过版本；检查失败（离线 / 限流 / 超时）展示错误信息并可重试；
 - Windows 平台行为不变：`electron-updater` 静默下载，下载完成后在关于页「重启并安装」。
+
+- `.github/workflows/release.yml` 的 `desktop-windows` 作业会在打包 Rust 壳时检查安装器体积（预算 < 60 MiB）并把安装器、CUDA12 扩展包（`Haoyue-Cuda12-Extension-<版本>-win-x64.zip`）一并纳入 `dist/desktop-win/` 与 `SHA256SUMS.txt`，同时在作业摘要中记录体积趋势。
 
 ## 平台支持范围
 

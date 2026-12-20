@@ -11,6 +11,7 @@
  */
 import { toIpcPayload } from '../../../shared/ipc'
 import type {
+  AccelStatus,
   AppAction,
   AppearanceTheme,
   DaemonMessage,
@@ -137,6 +138,12 @@ if (tauri) {
       setChannel: (channel: UpdateChannel) => invoke<UpdateStatus>('updates_set_channel', { channel }),
       install: () => invoke<void>('updates_install'),
       onStatus: (listener) => subscribe<UpdateStatus>('updates:status-changed', listener)
+    },
+    // 精简安装包默认仅 CPU 后端；NVIDIA 用户按需下载 CUDA12 扩展包到 Runtime 目录。
+    accel: {
+      status: () => invoke<AccelStatus>('accel_status'),
+      install: () => invoke<AccelStatus>('accel_install'),
+      onStatus: (listener) => subscribe<AccelStatus>('accel:status-changed', listener)
     },
     app: {
       onAction: (listener) => subscribe<AppAction>('app:action', listener),

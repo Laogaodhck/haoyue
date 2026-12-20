@@ -308,6 +308,27 @@ pub struct UpdateStatus {
     pub last_checked_at: Option<String>,
 }
 
+/// 本地模型 GPU 加速扩展（CUDA 12）状态。精简安装包默认只带 CPU 后端，
+/// 扩展包按需下载并解压到 Runtime 目录后重启生效。
+#[derive(Debug, Clone, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AccelStatus {
+    pub supported: bool,
+    pub installed: bool,
+    /// `unsupported` | `idle` | `downloading` | `installed` | `error`
+    pub phase: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transferred: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
 // ---------------------------------------------------------------------------
 // 桌面集成
 // ---------------------------------------------------------------------------

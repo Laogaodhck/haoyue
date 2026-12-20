@@ -185,7 +185,7 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     ] as const) {
       expect(typeof api[key], key).toBe('function')
     }
-    for (const group of ['updates', 'app', 'system', 'assets', 'project', 'web', 'daemon', 'connection'] as const) {
+    for (const group of ['updates', 'accel', 'app', 'system', 'assets', 'project', 'web', 'daemon', 'connection'] as const) {
       expect(typeof api[group], group).toBe('object')
     }
   })
@@ -343,5 +343,29 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     const state = { url: 'https://example.com/', loading: false, canBack: true, canForward: false }
     tauri.handlers.get('browser:state')?.({ payload: state })
     expect(onState).toHaveBeenCalledWith(state)
+  })
+
+  it('accel 把 CUDA12 加速扩展状态/安装/进度事件映射到 Rust 侧', async () => {
+    const tauri = installFakeTauri()
+    await loadBridge()
+    const api = apiOf()
+    const accel = api.accel
+    expect(accel).toBeTruthy()
+    if (!accel) return
+
+    await accel.status()
+    await accel.install()
+    expect(tauri.invoke.mock.calls).toEqual([
+      ['accel_status', undefined],
+      ['accel_install', undefined]
+    ])
+
+    const onStatus = vi.fn()
+    accel.onStatus(onStatus)
+    expect(tauri.listen.mock.calls.map((call) => call[0])).toContain('accel:status-changed')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    const status = { supported: true, installed: false, phase: 'downloading', progress: 42 }
+    tauri.handlers.get('accel:status-changed')?.({ payload: status })
+    expect(onStatus).toHaveBeenCalledWith(status)
   })
 })

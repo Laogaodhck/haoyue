@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Download, ExternalLink, RefreshCw, RotateCcw, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { AppInfo, UpdateChannel, UpdateStatus } from '../../../shared/ipc'
+import type { AccelStatus, AppInfo, UpdateChannel, UpdateStatus } from '../../../shared/ipc'
 import logoUrl from '../../../../resources/logo.png?url'
 import { useEscapeClose } from '../use-escape-close'
 import { useFocusTrap } from '../use-focus-trap'
@@ -36,6 +36,23 @@ const busy = ref(false)
 const actionError = ref('')
 let unsubscribeStatus: (() => void) | null = null
 
+// 本地模型 GPU 加速扩展（CUDA 12）：仅 Tauri 壳提供（Electron 版安装包已内置 CUDA 后端）。
+const hasAccelApi = Boolean(window.haoyue?.accel)
+const accelStatus = ref<AccelStatus | null>(null)
+let unsubscribeAccel: (() => void) | null = null
+
+function applyAccelStatus(next: AccelStatus): void {
+  accelStatus.value = next
+}
+
+const accelPhase = computed(() => accelStatus.value?.phase ?? 'idle')
+const accelPercent = computed(() => {
+  if (typeof accelStatus.value?.progress === 'number') return accelStatus.value.progress
+  const { transferred, total } = accelStatus.value ?? {}
+  if (transferred && total) return Math.round((transferred / total) * 100)
+  return 0
+})
+
 const phase = computed(() => status.value?.phase ?? 'idle')
 const disabled = computed(() => phase.value === 'disabled')
 const checking = computed(() => phase.value === 'checking' || busy.value)
@@ -68,16 +85,40 @@ watch(
       void refreshStatus()
       unsubscribeStatus?.()
       unsubscribeStatus = window.haoyue.updates.onStatus(applyStatus)
+      if (hasAccelApi && window.haoyue.accel) {
+        unsubscribeAccel?.()
+        unsubscribeAccel = window.haoyue.accel.onStatus(applyAccelStatus)
+        void window.haoyue.accel
+          .status()
+          .then(applyAccelStatus)
+          .catch((error: unknown) => {
+            actionError.value = error instanceof Error ? error.message : String(error)
+          })
+      }
     } else {
       unsubscribeStatus?.()
       unsubscribeStatus = null
+      unsubscribeAccel?.()
+      unsubscribeAccel = null
     }
   }
 )
 
 onBeforeUnmount(() => {
   unsubscribeStatus?.()
+  unsubscribeAccel?.()
 })
+
+async function installAccel(): Promise<void> {
+  const api = window.haoyue.accel
+  if (!api || accelPhase.value === 'downloading') return
+  actionError.value = ''
+  try {
+    applyAccelStatus(await api.install())
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : String(error)
+  }
+}
 
 async function checkForUpdates(): Promise<void> {
   if (checking.value) return
@@ -287,6 +328,60 @@ const percent = computed(() => {
           </details>
         </div>
 
+        <div v-if="hasAccelApi" class="about-accel-panel" aria-live="polite">
+          <div class="about-accel-head">
+            <span class="about-accel-title">本地模型 GPU 加速（CUDA 12）</span>
+            <span
+              v-if="accelStatus"
+              class="about-accel-badge"
+              :class="{ installed: accelStatus.installed }"
+            >{{ accelStatus.installed ? '已安装' : accelPhase === 'unsupported' ? '不可用' : '未安装' }}</span>
+          </div>
+          <p
+            v-if="accelStatus?.phase === 'unsupported'"
+            class="about-update-status"
+          >{{ accelStatus.message || '当前环境不支持安装 CUDA 加速扩展。' }}</p>
+          <p
+            v-else-if="accelStatus?.installed"
+            class="about-update-status about-update-available"
+          >{{ accelStatus.message || 'CUDA 12 加速扩展已安装，本地模型将使用 NVIDIA GPU 加速。' }}</p>
+          <template v-else-if="accelPhase === 'downloading'">
+            <p class="about-update-status about-update-available">
+              {{ accelStatus?.message || '正在下载 CUDA 12 加速扩展…' }}
+              <span v-if="accelPercent > 0">（{{ accelPercent }}%<template v-if="formatBytes(accelStatus?.transferred)"> · {{ formatBytes(accelStatus?.transferred) }} / {{ formatBytes(accelStatus?.total) }}</template>）</span>
+            </p>
+            <div
+              v-if="accelPercent > 0"
+              class="about-update-progress"
+              role="progressbar"
+              :aria-valuenow="accelPercent"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
+              <span :style="{ width: `${accelPercent}%` }" />
+            </div>
+          </template>
+          <template v-else>
+            <p
+              class="about-update-status"
+              :class="{ 'about-update-error': accelPhase === 'error' }"
+            >{{
+              accelPhase === 'error' && accelStatus?.message
+                ? accelStatus.message
+                : '精简安装包默认仅含 CPU 推理后端；NVIDIA 显卡可按需下载 CUDA 12 加速扩展，重启应用后生效。'
+            }}</p>
+            <div class="about-update-actions">
+              <button
+                type="button"
+                class="about-update-primary"
+                @click="installAccel"
+              >
+                <Download :size="13" /> {{ accelPhase === 'error' ? '重试安装' : '下载并安装加速扩展' }}
+              </button>
+            </div>
+          </template>
+        </div>
+
         <nav class="about-links" aria-label="Haoyue 相关链接">
           <a href="https://haoyue.hoilai.com" target="_blank" rel="noreferrer">
             官网 <ExternalLink :size="13" />
@@ -397,5 +492,35 @@ const percent = computed(() => {
   font-size: 12px;
   line-height: 1.55;
   font-family: inherit;
+}
+.about-accel-panel {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 8px;
+}
+.about-accel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.about-accel-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.about-accel-badge {
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  opacity: 0.75;
+}
+.about-accel-badge.installed {
+  border-color: var(--accent-color, #5b7cfa);
+  color: var(--accent-color, #5b7cfa);
+  opacity: 1;
 }
 </style>

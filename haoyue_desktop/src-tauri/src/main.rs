@@ -10,6 +10,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod accel;
 mod approval;
 mod assets;
 mod browser;
@@ -221,6 +222,8 @@ fn main() {
             commands::updates_skip,
             commands::updates_set_channel,
             commands::updates_install,
+            commands::accel_status,
+            commands::accel_install,
             commands::startup_get,
             commands::startup_set,
             commands::shortcuts_get,

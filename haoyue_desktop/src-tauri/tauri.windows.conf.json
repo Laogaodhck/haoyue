@@ -3,7 +3,7 @@
   "bundle": {
     "targets": ["nsis"],
     "resources": {
-      "../runtime/win-x64": "runtime"
+      "../runtime-slim/win-x64": "runtime"
     },
     "windows": {
       "nsis": {

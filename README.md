@@ -51,7 +51,7 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 
 - **OpenAI 兼容 / Anthropic / 国内云厂商**：OpenAI、Anthropic，以及阿里云百炼、火山方舟、腾讯云混元、百度千帆、智谱 GLM、DeepSeek 等预设一键接入
 - **cURL / Python 一键导入**：新增提供商时直接粘贴调用片段，自动识别 API 地址、Bearer Key 与模型 ID（支持 OpenAI、requests、Anthropic 等常见写法），识别结果仍走加密密钥与 OpenAI 兼容链路
-- **本地模型**：Ollama、LM Studio，或直接进程内运行 GGUF 模型（无需任何服务器），支持 GPU 层卸载、MoE 专家权重钉 CPU、KV 缓存量化、Flash Attention 与跨请求 KV 前缀复用；加载失败自动重试（GPU 卸载失败自动降级 CPU），加载完成后自动执行小上下文推理自检——权重损坏或上下文放不下在加载期即暴露；CUDA 12 后端实测解码提速 **11 倍**（7.6 → 84.9 tok/s）；多模型 LRU 驻留（默认 2 个，嵌入/聊天交替零重载，实测 **6.4~6.9×** 加速）、daemon 启动后台预热、加载进度实时广播（阶段 + ETA）、header/mmproj 元数据缓存（换文件自动失效）、空闲权重自动回收（默认 20 分钟）、备用模型回退与 GGUF 版本 / ABI 兼容性早期诊断——详见 [本地模型加载优化报告](haoyue_doc/本地模型加载优化报告-2026-10-14.md)；**Windows 安装包 / 便携版默认内置 CUDA12 后端**（`build.py` 自动以 `-p:LlamaBackend=Cuda12` 发布，无 GPU 自动降级 CPU），8B R1 蒸馏模型实测 GPU 解码约 39 tok/s（对比 CPU 约 5.4 tok/s，一次问答从约 51s 降到约 11s）；无思考模式下强制收束 R1 蒸馏模型的自发思考链（思考段字符上限 + 注入收束标记），回答不再被不可见思考吃空
+- **本地模型**：Ollama、LM Studio，或直接进程内运行 GGUF 模型（无需任何服务器），支持 GPU 层卸载、MoE 专家权重钉 CPU、KV 缓存量化、Flash Attention 与跨请求 KV 前缀复用；加载失败自动重试（GPU 卸载失败自动降级 CPU），加载完成后自动执行小上下文推理自检——权重损坏或上下文放不下在加载期即暴露；CUDA 12 后端实测解码提速 **11 倍**（7.6 → 84.9 tok/s）；多模型 LRU 驻留（默认 2 个，嵌入/聊天交替零重载，实测 **6.4~6.9×** 加速）、daemon 启动后台预热、加载进度实时广播（阶段 + ETA）、header/mmproj 元数据缓存（换文件自动失效）、空闲权重自动回收（默认 20 分钟）、备用模型回退与 GGUF 版本 / ABI 兼容性早期诊断——详见 [本地模型加载优化报告](haoyue_doc/本地模型加载优化报告-2026-10-14.md)；**Windows Electron 安装包 / 便携版默认内置 CUDA12 后端**（`build.py` 自动以 `-p:LlamaBackend=Cuda12` 发布，无 GPU 自动降级 CPU）；Rust/Tauri 精简安装器默认仅 CPU 后端（安装器体积约 40 MiB 量级），可在「关于」按需下载 CUDA12 加速扩展包，解压后重启生效；8B R1 蒸馏模型实测 GPU 解码约 39 tok/s（对比 CPU 约 5.4 tok/s，一次问答从约 51s 降到约 11s）；无思考模式下强制收束 R1 蒸馏模型的自发思考链（思考段字符上限 + 注入收束标记），回答不再被不可见思考吃空
 - **本地多模态视觉**：GGUF 配套 mmproj 权重自动发现，本地模型可直接"看"对话中的图片与工具截图——带图请求自动降级 CPU 上下文规避上游 CUDA 慢路径，文本轮保持 GPU 全速
 - **智能路由**：快速、均衡、质量、经济、离线多种策略，自动重试、指数退避与熔断器故障转移
 - **模型切换上下文连通**：会话中随时切换模型（本地 ↔ 云端、不同提供商），历史消息完整延续——助手消息带来源模型标识、思考段独立存储不污染正文，新模型按自身窗口自动适配；本地各模型独立 KV 缓存互不串扰，故障转移复用同一历史（Agent 层回归测试固化）
@@ -423,7 +423,7 @@ Haoyue/
 }
 ```
 
-- `gpuLayers`：GPU 卸载层数，默认 `0`（纯 CPU）；构建 CUDA 12 后端（`dotnet build -p:LlamaBackend=Cuda12`）后设 `999` 卸载全部层，实测解码 7.6 → 84.9 tok/s（8B R1 蒸馏模型 GPU 约 39 tok/s，对比 CPU 约 7 倍）。**Windows 安装包 / 便携版发布默认即 CUDA12 后端**，无 GPU 的机器自动降级 CPU
+- `gpuLayers`：GPU 卸载层数，默认 `0`（纯 CPU）；构建 CUDA 12 后端（`dotnet build -p:LlamaBackend=Cuda12`）后设 `999` 卸载全部层，实测解码 7.6 → 84.9 tok/s（8B R1 蒸馏模型 GPU 约 39 tok/s，对比 CPU 约 7 倍）。**Windows Electron 安装包 / 便携版发布默认即 CUDA12 后端**，无 GPU 的机器自动降级 CPU；Rust/Tauri 精简安装器默认 CPU 后端，GPU 加速通过「关于 → 本地模型 GPU 加速（CUDA 12）」按需下载扩展
 - `mmprojPath`：多模态视觉投影权重（mmproj GGUF）路径；留空时自动发现模型目录下唯一 `*mmproj*.gguf`——必须与主模型同目录，且须使用与该模型配套的 mmproj 版本（如 gemma-4-E4B 配 unsloth 版 mmproj-F16）
 - `localPrefixReuse`：跨请求复用 KV 前缀，多步回合只解码新增 token，吞吐显著提升（实测 TTFT 20.5s → 0.61s）
 - `flashAttention` / `kvCacheQuantization`：注意力内核加速与 KV 缓存量化（`q8_0` / `q4_0`），量化仅在 Flash Attention 开启时生效
@@ -557,7 +557,7 @@ parameters:          # 提示末尾追加参数收集说明
 dotnet test Haoyue.slnx -c Release       # 运行时 + CLI 测试（haoyue_tests 1433 / haoyue_cli_tests 27 用例）
 
 # 桌面端（需先 pnpm install）
-cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 642 用例（78 个文件）
+cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 643 用例（78 个文件）
 ```
 
 门槛：`haoyue_runtime` 行覆盖 ≥70% / 分支 ≥55%；CLI（`haoyue_cli`）行 ≥15% / 分支 ≥15%；webserver 行 ≥45% / 分支 ≥15%——三者各自单跑，低于门槛 `dotnet test` 直接失败。契约快照漂移、Runbook 章节齐全性、文档统计数字（docs-facts，README 数字与源码现场推导对齐）、巨型类行数预算、`wwwroot/lib` vendor 清单（哈希 / 版本下限 / 引用覆盖）均有护栏测试强制。桌面端在 CI 的 desktop job 中执行 `pnpm lint`、组件行数预算、`pnpm test` 与 `pnpm typecheck && pnpm build`；`benchmarks/*` 三个评测工程已纳入 `Haoyue.slnx`（CI 编译把关），agent-eval 另有每周 scheduled workflow（用仓库 secrets 播种提供商配置，未配置时自动跳过）。CI 同时执行 NuGet 脆弱依赖扫描（发现即失败）、`pnpm audit`（生产依赖 high 门槛）、TS SDK 契约自检与 locked-mode restore（`packages.lock.json` 锁定依赖图）；另有 Linux 作业覆盖 Unix socket、符号链接解析、Python 连接器与 TS SDK 集成测试。runtime 与测试工程构建均开启 `TreatWarningsAsErrors`，runtime 另开 AOT / 裁剪分析器，JSON 序列化统一走源生成上下文。

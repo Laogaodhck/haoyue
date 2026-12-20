@@ -340,6 +340,32 @@ export interface UpdateStatus {
   lastCheckedAt?: string
 }
 
+/** 本地模型 GPU 加速扩展（CUDA 12）状态：精简安装包默认只带 CPU 后端，按需下载补齐。 */
+export type AccelPhase = 'unsupported' | 'idle' | 'downloading' | 'installed' | 'error'
+
+export interface AccelStatus {
+  /** 当前平台 / 运行方式是否支持加速扩展（仅 Windows 且能找到 Runtime 时为 true）。 */
+  supported: boolean
+  /** Runtime 目录下 CUDA 后端文件是否齐全。 */
+  installed: boolean
+  phase: AccelPhase
+  /** 扩展包所属的 Release 版本号（开始安装后已知）。 */
+  latestVersion?: string
+  /** 下载进度 0-100。 */
+  progress?: number
+  transferred?: number
+  total?: number
+  message?: string
+}
+
+/** 仅 Tauri 壳提供：精简安装包配套的 CUDA12 加速扩展管理。 */
+export interface AccelApi {
+  status(): Promise<AccelStatus>
+  /** 下载、校验并解压扩展包到 Runtime 目录；完成后返回最新状态，进度经 onStatus 推送。 */
+  install(): Promise<AccelStatus>
+  onStatus(listener: (status: AccelStatus) => void): () => void
+}
+
 /** 主进程 → 渲染进程的应用级动作（全局快捷键 / 托盘菜单 / 系统通知触发）。 */
 export interface AppAction {
   type:
@@ -479,6 +505,8 @@ export interface DesktopApi {
     install(): Promise<void>
     onStatus(listener: (status: UpdateStatus) => void): () => void
   }
+  /** 仅 Tauri 壳提供：精简安装包按需补齐 CUDA12 加速扩展（Electron 版安装包已内置 CUDA 后端，无需该命名空间）。 */
+  accel?: AccelApi
   app: {
     /** 主进程应用级动作（全局快捷键 / 托盘 / 通知）。 */
     onAction(listener: (action: AppAction) => void): () => void

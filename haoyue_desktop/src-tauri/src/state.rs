@@ -8,6 +8,7 @@ use std::time::Instant;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::accel::AccelState;
 use crate::approval::ApprovalPayload;
 use crate::daemon::DaemonClient;
 use crate::models::{ConnectionSettings, ShortcutBindingState, UpdateCheckResult};
@@ -28,6 +29,8 @@ pub struct AppState {
     pub start_hidden: bool,
     pub daemon_proc: Mutex<DaemonProc>,
     pub updates: Mutex<UpdateManagerState>,
+    /// 本地模型 GPU 加速扩展（CUDA 12）状态。
+    pub accel: Mutex<AccelState>,
     pub update_cache: Mutex<Option<(Instant, UpdateCheckResult)>>,
     pub shortcuts: Mutex<Vec<ShortcutBindingState>>,
     pub hotkeys: Mutex<HotkeyRegistry>,
@@ -58,6 +61,7 @@ impl AppState {
             start_hidden,
             daemon_proc: Mutex::new(DaemonProc::default()),
             updates: Mutex::new(updates),
+            accel: Mutex::new(crate::accel::initial_state()),
             update_cache: Mutex::new(None),
             shortcuts: Mutex::new(crate::shortcuts::initial_states()),
             hotkeys: Mutex::new(HotkeyRegistry::default()),

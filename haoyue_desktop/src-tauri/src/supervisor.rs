@@ -59,6 +59,47 @@ fn plan_exit_restart(
     }
 }
 
+/// 停止子进程的结果：宽限期内自行退出（`exited_on_own=true`）或超时后被强制结束。
+#[derive(Debug, PartialEq, Eq)]
+struct StopOutcome {
+    exited_on_own: bool,
+    exit_code: Option<i32>,
+}
+
+/// 宽限期轮询等待子进程自行退出；超时则 `kill` 并 `wait` 回收，避免留下僵尸/孤儿进程。
+/// 抽出为独立异步函数，便于用真实子进程做集成测试（正常退出、宽限内退出、超时强杀）。
+async fn stop_child(
+    child: &mut tokio::process::Child,
+    grace_ticks: usize,
+    poll_ms: u64,
+) -> StopOutcome {
+    for _ in 0..grace_ticks {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return StopOutcome {
+                    exited_on_own: true,
+                    exit_code: status.code(),
+                }
+            }
+            Ok(None) => {}
+            Err(_) => break,
+        }
+        tokio::time::sleep(Duration::from_millis(poll_ms)).await;
+    }
+    if let Ok(Some(status)) = child.try_wait() {
+        return StopOutcome {
+            exited_on_own: true,
+            exit_code: status.code(),
+        };
+    }
+    let _ = child.kill().await;
+    let status = child.wait().await.ok();
+    StopOutcome {
+        exited_on_own: false,
+        exit_code: status.and_then(|value| value.code()),
+    }
+}
+
 #[derive(Default)]
 pub struct DaemonProc {
     pub child: Option<tokio::process::Child>,
@@ -235,8 +276,7 @@ async fn ensure_daemon_running_inner(app: &AppHandle) -> Result<(), String> {
         }
     };
     if let Some(mut child) = timed_out_child {
-        let _ = child.kill().await;
-        let _ = child.wait().await;
+        let _ = stop_child(&mut child, STOP_GRACE_TICKS, STOP_POLL_MS).await;
     }
     Err(format!(
         "Haoyue Runtime did not become ready in time. {detail}"
@@ -494,6 +534,96 @@ mod tests {
             STOP_GRACE_TICKS as u64 * STOP_POLL_MS,
             1_500,
             "优雅停止等待 1.5s 后应强制结束子进程"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // 真实子进程集成测试：验证宽限等待、正常退出码回收与超时强杀。
+    // -----------------------------------------------------------------------
+
+    fn spawn_shell(script: &str) -> tokio::process::Child {
+        let mut command = if cfg!(windows) {
+            let mut command = tokio::process::Command::new("cmd.exe");
+            command.args(["/C", script]);
+            command
+        } else {
+            let mut command = tokio::process::Command::new("sh");
+            command.args(["-c", script]);
+            command
+        };
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        command.spawn().expect("测试子进程应启动成功")
+    }
+
+    /// 快速异常退出（模拟 Runtime 崩溃）：stop_child 应直接回收并带回真实退出码。
+    #[tokio::test]
+    async fn stop_child_reports_exit_code_of_fast_crash() {
+        let mut child = spawn_shell("exit 7");
+        let started = Instant::now();
+        let outcome = stop_child(&mut child, 40, 25).await;
+        assert!(outcome.exited_on_own, "进程自行退出不应被标记为强杀");
+        assert_eq!(outcome.exit_code, Some(7), "应保留子进程真实退出码");
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "快速退出不应等满宽限期（实际 {:?}）",
+            started.elapsed()
+        );
+        assert!(matches!(child.try_wait(), Ok(Some(_))), "子进程应已被回收");
+    }
+
+    /// 宽限期内自行退出（模拟 Runtime 收到 shutdown 后优雅退出）：不触发强杀。
+    #[tokio::test]
+    async fn stop_child_waits_for_graceful_exit_within_grace_period() {
+        let script = if cfg!(windows) {
+            "ping -n 2 127.0.0.1 > nul & exit 0"
+        } else {
+            "sleep 0.6; exit 0"
+        };
+        let mut child = spawn_shell(script);
+        let started = Instant::now();
+        // 宽限 4s（40 × 100ms），进程约 0.6~1s 后自行退出。
+        let outcome = stop_child(&mut child, 40, 100).await;
+        let elapsed = started.elapsed();
+        assert!(outcome.exited_on_own, "宽限期内自行退出不应被强杀");
+        assert_eq!(outcome.exit_code, Some(0));
+        assert!(
+            elapsed >= Duration::from_millis(300),
+            "应确实等待过一段宽限"
+        );
+        assert!(
+            elapsed < Duration::from_secs(6),
+            "不应等满宽限（实际 {elapsed:?}）"
+        );
+    }
+
+    /// 卡死不退出的进程：宽限期结束后被强杀并回收，不留下孤儿进程。
+    #[tokio::test]
+    async fn stop_child_force_kills_when_grace_expires() {
+        let script = if cfg!(windows) {
+            "ping -n 30 127.0.0.1 > nul"
+        } else {
+            "sleep 30"
+        };
+        let mut child = spawn_shell(script);
+        let started = Instant::now();
+        // 宽限 3 × 50ms = 150ms，远小于进程自身存活时间。
+        let outcome = stop_child(&mut child, 3, 50).await;
+        let elapsed = started.elapsed();
+        assert!(!outcome.exited_on_own, "超时未退出应标记为强制结束");
+        assert!(
+            elapsed >= Duration::from_millis(140),
+            "应等满宽限期再强杀（实际 {elapsed:?}）"
+        );
+        assert!(
+            elapsed < Duration::from_secs(5),
+            "强杀应及时完成（实际 {elapsed:?}）"
+        );
+        assert!(
+            matches!(child.try_wait(), Ok(Some(_))),
+            "被强杀的子进程应已回收"
         );
     }
 }

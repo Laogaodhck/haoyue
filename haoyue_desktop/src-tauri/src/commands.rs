@@ -18,7 +18,7 @@ use crate::daemon::{
 };
 use crate::models::*;
 use crate::state::{main_window, AppState};
-use crate::{assets, browser, envdetect, paths, project, updates, web_guard};
+use crate::{accel, assets, browser, envdetect, paths, project, updates, web_guard};
 
 const MAX_TOTAL_IMAGE_BYTES: u64 = 40 * 1024 * 1024;
 const MAX_AUDIO_BYTES: u64 = 30 * 1024 * 1024;
@@ -318,6 +318,18 @@ pub fn updates_set_channel(app: AppHandle, channel: String) -> UpdateStatus {
 #[tauri::command]
 pub fn updates_install(app: AppHandle) {
     updates::install(&app);
+}
+
+/// 本地模型 GPU 加速扩展（CUDA 12）当前状态。
+#[tauri::command]
+pub fn accel_status(app: AppHandle) -> AccelStatus {
+    accel::get_status(&app)
+}
+
+/// 下载并安装 CUDA 12 加速扩展（精简安装包按需补齐 GPU 后端）。
+#[tauri::command]
+pub async fn accel_install(app: AppHandle) -> AccelStatus {
+    accel::install(&app).await
 }
 
 // ---------------------------------------------------------------------------

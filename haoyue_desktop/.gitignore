@@ -4,6 +4,7 @@ dist-electron/
 out/
 release*/
 runtime/
+runtime-slim/
 .vite/
 .electron-vite/
 .cache/

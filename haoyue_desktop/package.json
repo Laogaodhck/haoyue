@@ -20,7 +20,7 @@
     "build": "pnpm typecheck && electron-vite build",
     "package": "pnpm build && electron-builder --dir",
     "dist": "pnpm build && electron-builder",
-    "desktop:rust:prepare": "node -e \"require('fs').mkdirSync('runtime/win-x64',{recursive:true})\"",
+    "desktop:rust:prepare": "node -e \"const fs=require('fs');for(const d of ['runtime/win-x64','runtime-slim/win-x64'])fs.mkdirSync(d,{recursive:true})\"",
     "desktop:rust:dev": "pnpm desktop:rust:prepare && cargo run --manifest-path src-tauri/Cargo.toml",
     "desktop:rust:build": "pnpm desktop:rust:prepare && pnpm build && cargo build --release --manifest-path src-tauri/Cargo.toml",
     "desktop:rust:test": "pnpm desktop:rust:prepare && cargo test --manifest-path src-tauri/Cargo.toml",

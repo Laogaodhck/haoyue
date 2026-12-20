@@ -39,6 +39,8 @@ const MAX_RELEASE_NOTES_CHARS: usize = 4_000;
 
 /// Rust/Tauri 壳安装器在 Release 中的资产名前缀（与 `.github/workflows/release.yml` 保持一致）。
 pub const RUST_INSTALLER_PREFIX: &str = "Haoyue-Rust-Setup-";
+/// CUDA12 加速扩展包（精简安装包按需下载后解压到 Runtime 的 `runtimes/win-x64/native/cuda12`）。
+pub const CUDA_EXTENSION_PREFIX: &str = "Haoyue-Cuda12-Extension-";
 pub const CHECKSUMS_ASSET_NAME: &str = "SHA256SUMS.txt";
 const TRUSTED_DOWNLOAD_PREFIX: &str = "https://github.com/Laogaodhck/haoyue/releases/download/";
 
@@ -88,10 +90,13 @@ pub struct ReleaseInfo {
     pub installer_name: String,
     pub installer_url: Option<String>,
     pub checksums_url: Option<String>,
+    /// 精简安装包配套的 CUDA12 加速扩展包（缺失时表示该版本只支持 CPU 推理）。
+    pub cuda_extension_url: Option<String>,
+    pub cuda_extension_size: Option<u64>,
 }
 
 #[derive(Debug)]
-enum DownloadError {
+pub(crate) enum DownloadError {
     /// 任务已被新的检查 / 跳版本 / 切换通道作废，不需要更新状态。
     Cancelled,
     Failed(String),
@@ -648,16 +653,22 @@ fn build_windows_install_script(installer: &str, relaunch_exe: &str) -> String {
 }
 
 #[cfg(target_os = "windows")]
-fn spawn_windows_installer(installer: &Path) -> Result<(), String> {
+fn launch_windows_install_script(script: &str, hook: Option<&Path>) -> Result<(), String> {
+    // 测试/E2E 钩子：设置 HAOYUE_INSTALL_SCRIPT_OUT 时只记录将执行的安装脚本，
+    // 不真正拉起 NSIS 安装器，便于验证 install() 的状态转换与脚本内容。
+    if let Some(path) = hook {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        return fs::write(path, script).map_err(|error| error.to_string());
+    }
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
 
-    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
-    let script = build_windows_install_script(&installer.to_string_lossy(), &exe.to_string_lossy());
     Command::new("cmd.exe")
-        .args(["/C", &script])
+        .args(["/C", script])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -665,6 +676,14 @@ fn spawn_windows_installer(installer: &Path) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_windows_installer(installer: &Path) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    let script = build_windows_install_script(&installer.to_string_lossy(), &exe.to_string_lossy());
+    let hook = std::env::var_os("HAOYUE_INSTALL_SCRIPT_OUT").map(PathBuf::from);
+    launch_windows_install_script(&script, hook.as_deref())
 }
 
 // ---------------------------------------------------------------------------
@@ -751,6 +770,11 @@ pub fn rust_installer_name(version: &str) -> String {
     format!("{RUST_INSTALLER_PREFIX}{version}-win-x64.exe")
 }
 
+/// CUDA12 加速扩展包在 Release 中的资产文件名。
+pub fn cuda_extension_name(version: &str) -> String {
+    format!("{CUDA_EXTENSION_PREFIX}{version}-win-x64.zip")
+}
+
 /// 截断过长的发布说明（按字符截断，避免切坏 UTF-8）。
 pub fn normalize_release_notes(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -783,7 +807,8 @@ pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
         .and_then(Value::as_str)
         .map(str::to_string);
     let installer_name = rust_installer_name(&version);
-    let asset_url = |name: &str| -> Option<String> {
+    let cuda_extension_name = cuda_extension_name(&version);
+    let asset = |name: &str| -> Option<(String, Option<u64>)> {
         release
             .get("assets")
             .and_then(Value::as_array)
@@ -794,13 +819,19 @@ pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
                         return None;
                     }
                     let url = asset.get("browser_download_url").and_then(Value::as_str)?;
-                    is_trusted_download_url(url).then(|| url.to_string())
+                    is_trusted_download_url(url)
+                        .then(|| (url.to_string(), asset.get("size").and_then(Value::as_u64)))
                 })
             })
     };
+    let installer_asset = asset(&installer_name);
+    let checksums_asset = asset(CHECKSUMS_ASSET_NAME);
+    let cuda_asset = asset(&cuda_extension_name);
     Ok(ReleaseInfo {
-        installer_url: asset_url(&installer_name),
-        checksums_url: asset_url(CHECKSUMS_ASSET_NAME),
+        installer_url: installer_asset.as_ref().map(|(url, _)| url.clone()),
+        checksums_url: checksums_asset.as_ref().map(|(url, _)| url.clone()),
+        cuda_extension_url: cuda_asset.as_ref().map(|(url, _)| url.clone()),
+        cuda_extension_size: cuda_asset.as_ref().and_then(|(_, size)| *size),
         installer_name,
         version,
         release_url,
@@ -908,7 +939,7 @@ fn cleanup_update_dir(dir: &Path, keep_filename: &str) {
 
 /// 获取校验清单 → 流式下载安装包 → 同步计算 SHA-256 并核对 → 原子落盘。
 /// `on_progress(已下载字节, 总字节)`；`is_cancelled()` 返回 true 时尽快中止并返回 `Cancelled`。
-fn download_and_verify_blocking(
+pub(crate) fn download_and_verify_blocking(
     installer_url: &str,
     checksums_url: &str,
     dest_dir: &Path,
@@ -1160,6 +1191,7 @@ mod tests {
             "assets": [
                 { "name": "Haoyue-Setup-1.4.0.exe", "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Setup-1.4.0.exe" },
                 { "name": "Haoyue-Rust-Setup-1.4.0-win-x64.exe", "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Rust-Setup-1.4.0-win-x64.exe" },
+                { "name": "Haoyue-Cuda12-Extension-1.4.0-win-x64.zip", "size": 123456789, "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip" },
                 { "name": "SHA256SUMS.txt", "browser_download_url": "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/SHA256SUMS.txt" }
             ]
         })
@@ -1186,6 +1218,15 @@ mod tests {
             info.checksums_url.as_deref(),
             Some("https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/SHA256SUMS.txt")
         );
+        assert_eq!(
+            info.cuda_extension_url.as_deref(),
+            Some("https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip")
+        );
+        assert_eq!(info.cuda_extension_size, Some(123456789));
+        assert_eq!(
+            cuda_extension_name("1.4.0"),
+            "Haoyue-Cuda12-Extension-1.4.0-win-x64.zip"
+        );
     }
 
     #[test]
@@ -1196,15 +1237,20 @@ mod tests {
         let mut release = sample_release("v1.4.0");
         release["assets"][1]["browser_download_url"] =
             json!("https://evil.example/Haoyue-Rust-Setup-1.4.0-win-x64.exe");
-        release["assets"][2]["browser_download_url"] = json!("https://evil.example/SHA256SUMS.txt");
+        release["assets"][2]["browser_download_url"] =
+            json!("https://evil.example/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip");
+        release["assets"][3]["browser_download_url"] = json!("https://evil.example/SHA256SUMS.txt");
         let info = extract_release_info(&release).unwrap();
         assert!(info.installer_url.is_none());
         assert!(info.checksums_url.is_none());
+        assert!(info.cuda_extension_url.is_none());
         // 缺资产（例如旧版本 Release 只有 Electron 包）时优雅降级为 None。
         release["assets"] = json!([]);
         let info = extract_release_info(&release).unwrap();
         assert!(info.installer_url.is_none());
         assert!(info.checksums_url.is_none());
+        assert!(info.cuda_extension_url.is_none());
+        assert!(info.cuda_extension_size.is_none());
     }
 
     #[test]
@@ -1248,6 +1294,24 @@ mod tests {
             "&& start \"\" \"C:\\Users\\laogao\\AppData\\Local\\Haoyue\\haoyue-desktop.exe\""
         ));
         assert!(script.starts_with("ping -n 2 127.0.0.1 > nul & "));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_install_hook_writes_script_without_spawning() {
+        let dir = std::env::temp_dir().join(format!("haoyue-install-hook-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let hook = dir.join("nested").join("install-script.txt");
+        let script = build_windows_install_script(
+            r"C:\Temp\Haoyue-Rust-Setup-1.4.0-win-x64.exe",
+            r"C:\Local\haoyue-desktop.exe",
+        );
+        launch_windows_install_script(&script, Some(&hook)).expect("钩子应写入安装脚本");
+        assert_eq!(fs::read_to_string(&hook).unwrap(), script);
+        // 目标不可写（路径是目录）时返回错误而不是 panic。
+        let error = launch_windows_install_script(&script, Some(&dir)).unwrap_err();
+        assert!(!error.is_empty());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     /// 极简本地 HTTP 服务：按路径返回预设内容，每个连接只处理一次请求后关闭。

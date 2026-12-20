@@ -199,10 +199,10 @@ jobs:
         with:
           workspaces: haoyue_desktop/src-tauri -> target
       - name: Prepare runtime placeholder for tauri-build
-        # tauri.windows.conf.json 声明了 resources ../runtime/win-x64，tauri-build 在编译期校验该目录存在；
-        # 本 job 不构建真实 Runtime（交由 desktop-rust-package / Release 的 build.py 产出），
-        # 这里先放一个空占位目录，让 fmt/clippy/test 在干净检出上也能通过。
-        run: node -e "require('fs').mkdirSync('runtime/win-x64',{recursive:true})"
+        # tauri.windows.conf.json 声明了 resources ../runtime-slim/win-x64（CPU 精简包），tauri-build 在编译期
+        # 校验该目录存在；本 job 不构建真实 Runtime（交由 desktop-rust-package / Release 的 build.py 产出），
+        # 这里先放空占位目录（与 `pnpm desktop:rust:prepare` 一致），让 fmt/clippy/test 在干净检出上也能通过。
+        run: node -e "const fs=require('fs');for(const d of ['runtime/win-x64','runtime-slim/win-x64'])fs.mkdirSync(d,{recursive:true})"
       - name: Rust fmt
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - name: Rust clippy (deny warnings)
@@ -247,11 +247,33 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Stage runtime + renderer (reuse build.py)
         # runtime/ 不入库（.gitignore），由 build.py 用同一套 .NET 自包含发布流程产出到
-        # haoyue_desktop/runtime/win-x64，Tauri 的 tauri.windows.conf.json 再把它整体打进安装器。
+        # haoyue_desktop/runtime/win-x64；pnpm desktop:rust:dist 会把其中的 cuda12 原生后端
+        # 拆成独立扩展包，安装器只打包 CPU 精简 runtime-slim/win-x64（见 tauri.windows.conf.json）。
         working-directory: .
         run: python build.py --platform windows --target portable --use-current-version --skip-install --skip-tests
       - name: Build NSIS installer (Tauri)
         run: pnpm desktop:rust:dist
+      - name: Record installer size trend & verify CUDA extension split
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe | Select-Object -First 1
+          if (-not $setup) { Write-Error "NSIS installer not found" }
+          $extension = Get-ChildItem dist/Haoyue-Cuda12-Extension-*-win-x64.zip | Select-Object -First 1
+          if (-not $extension) { Write-Error "CUDA12 extension zip not found in haoyue_desktop/dist" }
+          $setupMiB = [math]::Round($setup.Length / 1MB, 2)
+          $extMiB = [math]::Round($extension.Length / 1MB, 1)
+          Write-Host "Tauri installer size: $setupMiB MiB (budget < 60 MiB)"
+          Write-Host "CUDA12 extension size: $extMiB MiB"
+          $summary = @(
+            "### 安装包体积趋势（Rust/Tauri CPU 精简包 + CUDA12 扩展包）",
+            "",
+            "| 产物 | 大小 | 预算 |",
+            "| --- | --- | --- |",
+            "| Haoyue_*_x64-setup.exe | $setupMiB MiB | < 60 MiB |",
+            "| Haoyue-Cuda12-Extension-*-win-x64.zip | $extMiB MiB | 独立资产按需下载 |"
+          ) -join "`n"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value $summary
+          if ($setupMiB -ge 60) { Write-Error "Tauri installer exceeds 60 MiB slim budget: $setupMiB MiB" }
       - name: Silent install + launch smoke test
         shell: pwsh
         working-directory: .
@@ -262,6 +284,8 @@ jobs:
           $proc = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$dir" -PassThru -Wait
           if ($proc.ExitCode -ne 0) { Write-Error "installer exited with $($proc.ExitCode)" }
           if (-not (Test-Path (Join-Path $dir "runtime/haoyue.exe"))) { Write-Error "runtime/haoyue.exe missing from installed layout" }
+          if (Test-Path (Join-Path $dir "runtime/runtimes/win-x64/native/cuda12")) { Write-Error "slim installer must not bundle cuda12 native backend" }
+          if (-not (Test-Path (Join-Path $dir "runtime/runtimes/win-x64/native/avx2/llama.dll"))) { Write-Error "CPU native backend missing from installed layout" }
           $env:HAOYUE_E2E = "1"
           $app = Start-Process -FilePath (Join-Path $dir "haoyue-desktop.exe") -ArgumentList "--hidden" -PassThru
           Start-Sleep -Seconds 15
@@ -277,7 +301,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-rust-windows
-          path: haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe
+          path: |
+            haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe
+            haoyue_desktop/dist/Haoyue-Cuda12-Extension-*-win-x64.zip
           if-no-files-found: error
 
   desktop-package:

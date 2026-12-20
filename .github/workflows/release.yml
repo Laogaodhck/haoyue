@@ -109,8 +109,9 @@ jobs:
       - name: Build desktop installers
         run: python build.py --platform windows --target all --use-current-version --skip-install
       - name: Build Rust shell installer (Tauri NSIS)
-        # runtime/win-x64 已由上一步 build.py 发布到 haoyue_desktop/runtime，与 Electron 安装包共用同一份 Runtime；
-        # tauri.windows.conf.json 把它整体打进安装器（安装后位于 exe 旁 runtime\）。
+        # runtime/win-x64 已由上一步 build.py 发布到 haoyue_desktop/runtime；pnpm desktop:rust:dist
+        # 生成 CPU 精简 runtime-slim/win-x64（剔除 cuda12 原生后端）供安装器打包，并把 cuda12
+        # 单独打成 Haoyue-Cuda12-Extension-<版本>-win-x64.zip 作为按需下载资产（应用内「关于」安装）。
         working-directory: haoyue_desktop
         run: pnpm desktop:rust:dist
       - name: Smoke test Rust shell installer (silent install + launch + uninstall)
@@ -118,10 +119,15 @@ jobs:
         run: |
           $setup = Get-ChildItem haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe | Select-Object -First 1
           if (-not $setup) { Write-Error "Tauri NSIS installer not found" }
+          $sizeMiB = [math]::Round($setup.Length / 1MB, 2)
+          Write-Host "Tauri installer size: $sizeMiB MiB (budget < 60 MiB)"
+          Add-Content -Path $env:GITHUB_STEP_SUMMARY -Value "- Tauri NSIS 精简安装器体积：$sizeMiB MiB（预算 < 60 MiB）"
+          if ($sizeMiB -ge 60) { Write-Error "Tauri installer exceeds 60 MiB slim budget: $sizeMiB MiB" }
           $dir = Join-Path $env:RUNNER_TEMP "haoyue-rust-install"
           $proc = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$dir" -PassThru -Wait
           if ($proc.ExitCode -ne 0) { Write-Error "Tauri installer exited with $($proc.ExitCode)" }
           if (-not (Test-Path (Join-Path $dir "runtime/haoyue.exe"))) { Write-Error "runtime/haoyue.exe missing from installed layout" }
+          if (Test-Path (Join-Path $dir "runtime/runtimes/win-x64/native/cuda12")) { Write-Error "slim installer must not bundle cuda12 native backend" }
           $env:HAOYUE_E2E = "1"
           $app = Start-Process -FilePath (Join-Path $dir "haoyue-desktop.exe") -ArgumentList "--hidden" -PassThru
           Start-Sleep -Seconds 15
@@ -157,11 +163,14 @@ jobs:
           for f in publish/latest.yml publish/*.blockmap; do
             if [ -f "$f" ]; then cp "$f" dist/desktop-win/; fi
           done
-          # Rust/Tauri 原生壳安装器（NSIS，内含同一份 runtime）。与 Electron 安装器分名并存，
+          # Rust/Tauri 原生壳安装器（NSIS，CPU 精简包）。与 Electron 安装器分名并存，
           # 便于灰度验证；配置了 WINDOWS_CSC_LINK 时同样完成 Authenticode 签名。
           # 当前主推包与切换准入清单见 docs/RELEASING.md。
           ver=$(node -p "require('./haoyue_desktop/package.json').version")
           cp haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe "dist/desktop-win/Haoyue-Rust-Setup-${ver}-win-x64.exe"
+          # CUDA12 加速扩展包：Rust 精简安装包按需下载（应用内「关于 → 本地模型 GPU 加速」），
+          # 缺少该资产时仅支持 CPU 推理（旧版本 Release 无此文件时不影响自动更新）。
+          cp "haoyue_desktop/dist/Haoyue-Cuda12-Extension-${ver}-win-x64.zip" dist/desktop-win/
           ls -la dist/desktop-win/
       # 7.7 发布健康验证：便携包解压实际启动，30 秒内存活才算数——electron 主进程
       # 立即退出（native 模块缺失 / asar 损坏 / 主进程异常）在此阻断发布。

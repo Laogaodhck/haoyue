@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ExternalLink, X } from '@lucide/vue'
-import { ref, watch } from 'vue'
-import type { AppInfo } from '../../../shared/ipc'
+import { Download, ExternalLink, RefreshCw, RotateCcw, X } from '@lucide/vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import type { AppInfo, UpdateChannel, UpdateStatus } from '../../../shared/ipc'
 import logoUrl from '../../../../resources/logo.png?url'
 import { useEscapeClose } from '../use-escape-close'
 
@@ -28,36 +28,111 @@ function platformLabel(): string {
   return (raw && platformNames[raw]) || raw || '未知'
 }
 
-const updateState = ref<'idle' | 'checking' | 'update' | 'latest' | 'unavailable'>('idle')
-const updateVersion = ref('')
-const updateUrl = ref('')
-const updateError = ref('')
+const status = ref<UpdateStatus | null>(null)
+const busy = ref(false)
+const actionError = ref('')
+let unsubscribeStatus: (() => void) | null = null
+
+const phase = computed(() => status.value?.phase ?? 'idle')
+const disabled = computed(() => phase.value === 'disabled')
+const checking = computed(() => phase.value === 'checking' || busy.value)
+
+function applyStatus(next: UpdateStatus): void {
+  status.value = next
+}
+
+async function refreshStatus(): Promise<void> {
+  try {
+    applyStatus(await window.haoyue.updates.status())
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : String(error)
+  }
+}
 
 watch(
   () => props.open,
   (open) => {
-    if (open) updateState.value = 'idle'
+    if (open) {
+      actionError.value = ''
+      void refreshStatus()
+      unsubscribeStatus?.()
+      unsubscribeStatus = window.haoyue.updates.onStatus(applyStatus)
+    } else {
+      unsubscribeStatus?.()
+      unsubscribeStatus = null
+    }
   }
 )
 
+onBeforeUnmount(() => {
+  unsubscribeStatus?.()
+})
+
 async function checkForUpdates(): Promise<void> {
-  if (updateState.value === 'checking') return
-  updateState.value = 'checking'
+  if (checking.value) return
+  busy.value = true
+  actionError.value = ''
   try {
-    const result = await window.haoyue.updates.check()
-    updateState.value = result.status
-    updateVersion.value = result.version ?? ''
-    updateUrl.value = result.url ?? ''
-    updateError.value = result.error ?? ''
+    applyStatus(await window.haoyue.updates.checkForUpdates())
   } catch (error) {
-    updateState.value = 'unavailable'
-    updateError.value = error instanceof Error ? error.message : String(error)
+    actionError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    busy.value = false
   }
 }
 
-function openUpdatePage(): void {
-  if (updateUrl.value) void window.haoyue.web.openExternal(updateUrl.value)
+async function changeChannel(channel: UpdateChannel): Promise<void> {
+  if (checking.value || status.value?.channel === channel) return
+  busy.value = true
+  actionError.value = ''
+  try {
+    applyStatus(await window.haoyue.updates.setChannel(channel))
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    busy.value = false
+  }
 }
+
+async function skipCurrentVersion(): Promise<void> {
+  const version = status.value?.latestVersion
+  if (!version) return
+  busy.value = true
+  try {
+    applyStatus(await window.haoyue.updates.skipVersion(version))
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function installUpdate(): Promise<void> {
+  busy.value = true
+  try {
+    await window.haoyue.updates.install()
+  } catch (error) {
+    busy.value = false
+    actionError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+function openReleasesPage(): void {
+  void window.haoyue.web.openExternal('https://github.com/Laogaodhck/haoyue/releases')
+}
+
+function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return ''
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+const percent = computed(() => {
+  if (typeof status.value?.progress === 'number') return status.value.progress
+  const { transferred, total } = status.value ?? {}
+  if (transferred && total) return Math.round((transferred / total) * 100)
+  return 0
+})
 </script>
 
 <template>
@@ -87,11 +162,32 @@ function openUpdatePage(): void {
               <button
                 class="about-update-button"
                 type="button"
-                :disabled="updateState === 'checking'"
+                :disabled="checking || disabled"
                 @click="checkForUpdates"
               >
-                {{ updateState === 'checking' ? '检查中…' : '检查更新' }}
+                <RefreshCw :size="12" :class="{ spin: checking }" />
+                {{ phase === 'checking' || busy ? '检查中…' : '检查更新' }}
               </button>
+            </dd>
+          </div>
+          <div class="about-row">
+            <dt>更新通道</dt>
+            <dd class="about-channel" role="group" aria-label="更新通道">
+              <button
+                type="button"
+                class="about-channel-option"
+                :class="{ active: (status?.channel ?? 'stable') === 'stable' }"
+                :disabled="disabled || busy"
+                @click="changeChannel('stable')"
+              >稳定版</button>
+              <button
+                type="button"
+                class="about-channel-option"
+                :class="{ active: status?.channel === 'beta' }"
+                :disabled="disabled || busy"
+                title="接收预发布版本（需发布端同时提供 beta 通道清单）"
+                @click="changeChannel('beta')"
+              >测试版</button>
             </dd>
           </div>
           <div class="about-row">
@@ -112,17 +208,57 @@ function openUpdatePage(): void {
           基于 .NET 构建的现代化、高性能 AI Agent，为 AI 驱动的编码助手提供完整平台。
         </p>
 
-        <p v-if="updateState === 'latest'" class="about-update-status">
-          已是最新版本<span v-if="updateVersion">（v{{ updateVersion }}）</span>。
-        </p>
-        <p v-else-if="updateState === 'update'" class="about-update-status about-update-available">
-          发现新版本 v{{ updateVersion }}。
-          <button type="button" class="about-update-link" @click="openUpdatePage">前往下载</button>
-        </p>
-        <p v-else-if="updateState === 'unavailable'" class="about-update-status">
-          暂时无法检查更新{{ updateError ? `（${updateError}）` : '' }}，可稍后重试或直接访问
-          <button type="button" class="about-update-link" @click="openUpdatePage">GitHub Releases</button>。
-        </p>
+        <div class="about-update-panel" aria-live="polite">
+          <p v-if="disabled" class="about-update-status">
+            {{ status?.message || '当前环境未启用自动更新' }}，可
+            <button type="button" class="about-update-link" @click="openReleasesPage">前往 GitHub Releases</button>
+            手动下载安装包。
+          </p>
+          <p v-else-if="phase === 'checking'" class="about-update-status">正在检查更新…</p>
+          <p v-else-if="phase === 'not-available'" class="about-update-status">
+            已是最新版本<span v-if="status?.currentVersion">（v{{ status.currentVersion }}）</span>。
+          </p>
+          <template v-else-if="phase === 'available' || phase === 'downloading'">
+            <p class="about-update-status about-update-available">
+              发现新版本 v{{ status?.latestVersion }}，正在后台下载
+              <span v-if="percent > 0">（{{ percent }}%<template v-if="formatBytes(status?.transferred)"> · {{ formatBytes(status?.transferred) }} / {{ formatBytes(status?.total) }}</template>）</span>
+            </p>
+            <div v-if="percent > 0" class="about-update-progress" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100">
+              <span :style="{ width: `${percent}%` }" />
+            </div>
+            <button type="button" class="about-update-link" @click="skipCurrentVersion">跳过此版本</button>
+          </template>
+          <template v-else-if="phase === 'downloaded'">
+            <p class="about-update-status about-update-available">
+              新版本 v{{ status?.latestVersion }} 已下载完成，重启后自动安装。
+            </p>
+            <div class="about-update-actions">
+              <button type="button" class="about-update-primary" :disabled="busy" @click="installUpdate">
+                <RotateCcw :size="13" /> 重启并安装
+              </button>
+              <button type="button" class="about-update-link" @click="skipCurrentVersion">跳过此版本</button>
+              <button type="button" class="about-update-link" @click="openReleasesPage">
+                <Download :size="12" /> 手动下载
+              </button>
+            </div>
+          </template>
+          <template v-else-if="phase === 'error'">
+            <p class="about-update-status about-update-error">
+              检查或下载更新失败{{ status?.message ? `：${status.message}` : '' }}
+              <button type="button" class="about-update-link" @click="checkForUpdates">重试</button>
+            </p>
+          </template>
+          <p v-else-if="status?.message" class="about-update-status">{{ status.message }}</p>
+          <p v-else class="about-update-status">
+            点击「检查更新」获取最新版本，更新会在后台静默下载。
+          </p>
+          <p v-if="actionError" class="about-update-status about-update-error">{{ actionError }}</p>
+
+          <details v-if="status?.releaseNotes" class="about-release-notes" open>
+            <summary>更新说明（v{{ status.latestVersion }}）</summary>
+            <pre>{{ status.releaseNotes }}</pre>
+          </details>
+        </div>
 
         <nav class="about-links" aria-label="Haoyue 相关链接">
           <a href="https://haoyue.hoilai.com" target="_blank" rel="noreferrer">
@@ -136,12 +272,99 @@ function openUpdatePage(): void {
           </a>
         </nav>
 
-        <p class="about-description">
-          新版本检查只读取 GitHub Releases 的最新正式版信息；下载安装仍以发布页说明为准。
-        </p>
-
         <footer class="about-footer">MIT License · © 2026 Haoyue</footer>
       </section>
     </div>
   </Transition>
 </template>
+
+<style scoped>
+.about-channel {
+  display: inline-flex;
+  gap: 6px;
+}
+.about-channel-option {
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.3));
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.about-channel-option.active {
+  opacity: 1;
+  border-color: var(--accent-color, #5b7cfa);
+  color: var(--accent-color, #5b7cfa);
+  font-weight: 600;
+}
+.about-channel-option:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.about-update-panel {
+  display: grid;
+  gap: 8px;
+  margin: 6px 0 10px;
+}
+.about-update-progress {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.22);
+  overflow: hidden;
+}
+.about-update-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent-color, #5b7cfa);
+  transition: width 0.2s ease;
+}
+.about-update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.about-update-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--accent-color, #5b7cfa);
+  cursor: pointer;
+}
+.about-update-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.about-update-status.about-update-error {
+  color: #d9534f;
+}
+.about-release-notes {
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  border-radius: 8px;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+}
+.about-release-notes summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.about-release-notes pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.55;
+  font-family: inherit;
+}
+</style>

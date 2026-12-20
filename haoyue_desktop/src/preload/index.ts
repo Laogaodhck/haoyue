@@ -1,12 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { toIpcPayload } from '../shared/ipc.js'
 import type {
+  AppAction,
   ConnectionTestResult,
   ConnectionUpdate,
   DaemonMessage,
   DaemonRpcResult,
   DaemonState,
   DesktopApi,
+  UpdateStatus,
   WebBlockedNotice
 } from '../shared/ipc.js'
 
@@ -34,7 +36,36 @@ const api: DesktopApi = {
   setTheme: (theme) => ipcRenderer.invoke('app:set-theme', theme),
   notify: (title, body) => ipcRenderer.invoke('app:notify', title, body),
   updates: {
-    check: () => ipcRenderer.invoke('app:check-update')
+    check: () => ipcRenderer.invoke('app:check-update'),
+    status: () => ipcRenderer.invoke('updates:status'),
+    checkForUpdates: () => ipcRenderer.invoke('updates:check'),
+    skipVersion: (version: string) => ipcRenderer.invoke('updates:skip', version),
+    setChannel: (channel) => ipcRenderer.invoke('updates:set-channel', channel),
+    install: () => ipcRenderer.invoke('updates:install'),
+    onStatus: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, status: UpdateStatus): void => listener(status)
+      ipcRenderer.on('updates:status-changed', handler)
+      return () => ipcRenderer.removeListener('updates:status-changed', handler)
+    }
+  },
+  app: {
+    onAction: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, action: AppAction): void => listener(action)
+      ipcRenderer.on('app:action', handler)
+      return () => ipcRenderer.removeListener('app:action', handler)
+    },
+    getStartupState: () => ipcRenderer.invoke('app:startup-get'),
+    setStartupEnabled: (enabled: boolean) => ipcRenderer.invoke('app:startup-set', enabled),
+    getCrashDumps: () => ipcRenderer.invoke('app:crash-dumps'),
+    openPath: (path: string) => ipcRenderer.invoke('app:open-path', path)
+  },
+  system: {
+    detectEnvironment: () => ipcRenderer.invoke('system:detect')
+  },
+  assets: {
+    list: (roots: string[]) => ipcRenderer.invoke('assets:list', roots),
+    trash: (paths: string[]) => ipcRenderer.invoke('assets:trash', paths),
+    preview: (path: string) => ipcRenderer.invoke('assets:preview', path)
   },
   project: {
     openTerminal: (path) => ipcRenderer.invoke('project:open-terminal', path),

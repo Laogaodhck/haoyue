@@ -4,6 +4,16 @@
 
 ## [未发布]
 
+### 新功能（P0 体验闭环）
+
+- **桌面端自动更新与版本中心**：Windows 安装版接入 `electron-updater`（`src/main/update-manager.ts`）——静默检查、后台下载、`update-prefs.json` 记录跳过版本与更新通道（稳定版 / 测试版），下载完成推送系统通知；关于弹窗重构为版本中心，展示当前版本、更新通道、更新说明、下载进度，支持「检查更新」「重启并安装」「跳过此版本」；`package.json` 增加 GitHub publish 配置与 `artifactName`（`Haoyue-Setup-${version}-win-x64.exe`），`build.py` 复制 `latest.yml` 与增量 `.blockmap` 到 publish 产物，Release 工作流随资产上传（electron-builder 调用加 `--publish never` 避免与 `gh release create` 冲突）。
+- **首次使用引导**：新增 `OnboardingWizard.vue` 与 `src/main/onboarding-detect.ts`——探测本机内存 / CPU / 显卡（Windows CIM）与运行中的 Ollama / LM Studio，按内存给出可跑的本地模型档位；未配置任何模型提供商时自动弹出一次（可跳过并记忆），提供本地模型、云端 API（直接打开新增提供商编辑器，含 cURL / Python 导入）、局域网 Runtime 三条路径；「帮助 → 首次使用引导」可随时重开。
+- **一键诊断包与崩溃转储**：新增 `crashReporter` 本地 minidump 留存（`userData/crash-dumps`，不上传）；抽出 `diagnostics-export.ts` 供设置页与「帮助 → 导出诊断包」共用，诊断包追加本地崩溃转储清单；帮助菜单新增「反馈问题…」按环境信息预填 GitHub Issue。
+- **全局快捷键、托盘与系统集成**：新增 `Ctrl+Alt+Space` 显示/隐藏窗口、`Ctrl+Alt+N` 新建任务、`Ctrl+Alt+Shift+S` 截图提问（主屏截图落盘后自动放入输入框）、`Ctrl+Alt+A` 产物中心；Windows 托盘右键按需重建菜单（最近 5 个会话、暂停 / 恢复全部计划任务、退出）；设置 → 常规新增开机自启开关（`setLoginItemSettings` + `--hidden` 后台启动）；窗口不在前台时审批请求弹出带「允许 / 拒绝」按钮的可操作通知。
+- **产物中心（Asset Hub）**：侧栏新增「产物」页——主进程 `assets:list/trash/preview` 扫描各项目与用户目录 `.haoyue/outputs`，支持类型 / 工作区 / 关键词筛选、图片缩略图、应用内预览、一键「引用」到输入框（图片作附件、文档作文件）、资源管理器定位与批量移入回收站；新增 `DocumentPreviewDialog.vue`。
+- **应用内文档预览**：新增 `src/main/ooxml-preview.ts`（基于 `fflate`）把 docx / xlsx / pptx 解析为安全转义的 HTML（段落与标题、共享字符串工作表、幻灯片文本），文本类文件直读原文，并支持「系统打开」。
+- **E2E 冒烟扩充**：新增第 4 条用例覆盖帮助菜单 → 首次使用引导、侧栏产物中心、关于页更新通道（离线与已配置环境均通过）。
+
 ### 修复
 
 - **外部输出目录打包后产物被清理**：按 `RELEASING.md` 示例把 `HAOYUE_PUBLISH_DIR` 嵌在 `HAOYUE_BUILDER_OUTPUT` 之下（如 `C:/Temp/haoyue-out` + `C:/Temp/haoyue-out/publish`）时，`build.py` 结束清理会整树删除构建输出目录，把刚生成的便携版与安装包一并删掉。现在检测到嵌套时只清理产物目录之外的构建中间件（目录递归删除、普通文件直接删除），保留 publish 产物。
@@ -12,7 +22,7 @@
 ### 工程护栏
 
 - **供应链巡检自动化**：新增 `.github/dependabot.yml`（npm / NuGet / GitHub Actions 三生态每周分组升级 PR）与 `.github/workflows/security-audit.yml`（每周一跑 `pnpm audit --prod --audit-level high --registry https://registry.npmjs.org` 与 `dotnet list package --vulnerable`，发现漏洞自动创建或追加 `security-audit` Issue 并让作业失败）；CI 的依赖审计步骤固定 npm 官方源（镜像源无 audit 端点）。
-- **桌面端 E2E 冒烟（Playwright Electron）**：新增 `haoyue_desktop/e2e/app-smoke.spec.ts` 与 `pnpm test:e2e`——首屏可交互、设置工作台 17 个分区逐一切换、「新增提供商」弹窗开/关；CI 桌面作业在 `pnpm build` 后真实拉起 Electron 主进程 + preload + 渲染进程；主进程在 `HAOYUE_E2E=1` 时跳过阻塞式 `showErrorBox`，无 Runtime 环境（CI）验证离线首屏、17 个设置分区切换与设置页只读态，本机有 Runtime 时额外覆盖「新增提供商」弹窗开/关。
+- **桌面端 E2E 冒烟（Playwright Electron）**：新增 `haoyue_desktop/e2e/app-smoke.spec.ts` 与 `pnpm test:e2e`——首屏可交互、设置工作台 17 个分区逐一切换、「新增提供商」弹窗开/关；CI 桌面作业在 `pnpm build` 后真实拉起 Electron 主进程 + preload + 渲染进程；主进程在 `HAOYUE_E2E=1` 时跳过阻塞式 `showErrorBox`，无 Runtime 环境（CI）验证离线首屏、17 个设置分区切换与设置页只读态，本机有 Runtime 时额外覆盖「新增提供商」弹窗开/关；现已扩充到 4 条用例（含帮助菜单 / 首次引导 / 产物中心 / 关于页更新通道）。
 - **build.py 单测与输出治理**：抽出 `cleanup_builder_output` / `configure_output_dirs` 纯函数并新增 10 条单测（`tools/tests/test_repo_tools.py`，CI connectors 作业以 pytest 运行）；新增 `--output-dir` / `--publish-dir` CLI 参数（优先于环境变量）；`remove_directory` 对 Windows 临时文件锁指数退避重试；新增 `tools/prune_publish.py --keep N [--apply]` 预览/清理历史 publish 版本目录（默认保留最新 3 个）。
 - **双时区跑测**：CI 桌面端单测在 `TZ=Asia/Shanghai` 与 `TZ=UTC` 下各跑一遍，拦截忽略时区的日期断言。
 - **CodeQL 静态扫描**：新增 `.github/workflows/codeql.yml`（javascript-typescript + csharp，push / PR / 每周定时）。

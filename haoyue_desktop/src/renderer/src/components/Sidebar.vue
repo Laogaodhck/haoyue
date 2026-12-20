@@ -10,6 +10,7 @@ import {
   Folder,
   FolderCog,
   FolderPlus,
+  Images,
   Info,
   LoaderCircle,
   MoreHorizontal,
@@ -64,6 +65,7 @@ const emit = defineEmits<{
   openScheduledTasks: []
   openExtensions: []
   openKnowledge: []
+  openAssets: []
   openSettings: []
 }>()
 
@@ -253,6 +255,10 @@ onBeforeUnmount(() => {
       <button class="nav-item" @click="emit('openKnowledge')">
         <BookOpen :size="18" />
         <span>知识库</span>
+      </button>
+      <button class="nav-item" @click="emit('openAssets')">
+        <Images :size="18" />
+        <span>产物</span>
       </button>
     </nav>
 

@@ -29,6 +29,8 @@
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
     "@lucide/vue": "^1.27.0",
+    "electron-updater": "^6.8.11",
+    "fflate": "^0.8.4",
     "highlight.js": "^11.11.1",
     "katex": "^0.18.10",
     "markdown-it": "^14.3.3",
@@ -70,9 +72,17 @@
       "resources/**/*",
       "package.json"
     ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Laogaodhck",
+        "repo": "haoyue"
+      }
+    ],
     "win": {
       "icon": "resources/favicon.ico",
       "target": "nsis",
+      "artifactName": "Haoyue-Setup-${version}-win-x64.${ext}",
       "extraResources": [
         {
           "from": "runtime/win-x64",

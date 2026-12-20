@@ -270,6 +270,134 @@ export interface UpdateCheckResult {
   error?: string
 }
 
+/** 桌面端自动更新状态（electron-updater 驱动的完整闭环：检查 → 下载 → 重启安装）。 */
+export type UpdateChannel = 'stable' | 'beta'
+export type UpdatePhase =
+  | 'disabled'
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'downloaded'
+  | 'not-available'
+  | 'error'
+
+export interface UpdateStatus {
+  phase: UpdatePhase
+  currentVersion: string
+  channel: UpdateChannel
+  /** 远端最新版本号（已知时）。 */
+  latestVersion?: string
+  /** 发布说明（Markdown 文本，过长时由主进程截断）。 */
+  releaseNotes?: string
+  releaseDate?: string
+  /** 下载进度 0-100。 */
+  progress?: number
+  transferred?: number
+  total?: number
+  /** 已下载完成，可调用 updates.install() 重启安装。 */
+  canInstall: boolean
+  /** 用户在该版本上选择「跳过此版本」时记录。 */
+  skippedVersion?: string
+  /** phase=disabled 的原因（如开发模式未打包）或错误信息。 */
+  message?: string
+}
+
+/** 主进程 → 渲染进程的应用级动作（全局快捷键 / 托盘菜单 / 系统通知触发）。 */
+export interface AppAction {
+  type:
+    | 'new-task'
+    | 'open-session'
+    | 'screenshot'
+    | 'export-diagnostics'
+    | 'open-assets'
+    | 'open-onboarding'
+    | 'open-approval'
+    | 'open-about'
+  sessionId?: string
+  /** 审批通知点击时定位的审批调用 id。 */
+  callId?: string
+  /** 截图提问时主进程落盘的 PNG 绝对路径。 */
+  path?: string
+}
+
+export interface StartupItemState {
+  /** Linux 等平台不支持时 false。 */
+  supported: boolean
+  enabled: boolean
+  /** 是否允许在设置页切换（便携版/开发模式可能不可用）。 */
+  configurable: boolean
+  message?: string
+}
+
+export interface CrashDumpFile {
+  name: string
+  sizeBytes: number
+  modifiedAt: string
+}
+
+export interface CrashDumpInfo {
+  dir: string
+  files: CrashDumpFile[]
+}
+
+/** 新手引导环境探测结果（本机硬件 + 已运行的本地模型服务）。 */
+export interface DetectedLocalRuntime {
+  id: 'ollama' | 'lmstudio'
+  label: string
+  available: boolean
+  endpoint: string
+  models: string[]
+}
+
+export interface LocalModelRecommendation {
+  /** 建议的最低内存（GB）。 */
+  minMemoryGB: number
+  label: string
+  note: string
+}
+
+export interface EnvironmentDetection {
+  platform: string
+  cpuCount: number
+  totalMemoryGB: number
+  freeMemoryGB: number
+  gpus: string[]
+  localRuntimes: DetectedLocalRuntime[]
+  recommendations: LocalModelRecommendation[]
+}
+
+/** 产物类型：按扩展名归类的统一资产条目。 */
+export type AssetKind = 'image' | 'video' | 'document' | 'sheet' | 'slides' | 'audio' | 'other'
+
+export interface AssetItem {
+  /** 文件绝对路径。 */
+  path: string
+  /** 所属工作区（项目）根目录绝对路径。 */
+  workspace: string
+  /** 工作区显示名（主进程按目录名填写）。 */
+  workspaceName: string
+  name: string
+  kind: AssetKind
+  extension: string
+  sizeBytes: number
+  modifiedAt: string
+  /** 相对 `.haoyue/outputs` 的路径，便于分类展示。 */
+  relativePath: string
+}
+
+export interface AssetTrashResult {
+  trashed: string[]
+  failed: Array<{ path: string; error: string }>
+}
+
+export interface DocumentPreviewResult {
+  ok: boolean
+  kind: 'html' | 'text'
+  content: string
+  error?: string
+}
+
 export interface DesktopApi {
   getAppInfo(): Promise<AppInfo>
   selectWorkspace(): Promise<string | null>
@@ -291,6 +419,39 @@ export interface DesktopApi {
   updates: {
     /** 查询 GitHub Releases 最新正式版；离线/限流时返回 unavailable 而不是抛错。 */
     check(): Promise<UpdateCheckResult>
+    /** 当前自动更新状态（应用内更新器）。 */
+    status(): Promise<UpdateStatus>
+    /** 主动检查并自动下载（静默下载由 electron-updater 完成）。 */
+    checkForUpdates(): Promise<UpdateStatus>
+    /** 跳过指定版本（后续检查不再提示）。 */
+    skipVersion(version: string): Promise<UpdateStatus>
+    /** 切换更新通道（stable / beta）。 */
+    setChannel(channel: UpdateChannel): Promise<UpdateStatus>
+    /** 退出并安装已下载的更新。 */
+    install(): Promise<void>
+    onStatus(listener: (status: UpdateStatus) => void): () => void
+  }
+  app: {
+    /** 主进程应用级动作（全局快捷键 / 托盘 / 通知）。 */
+    onAction(listener: (action: AppAction) => void): () => void
+    getStartupState(): Promise<StartupItemState>
+    setStartupEnabled(enabled: boolean): Promise<StartupItemState>
+    getCrashDumps(): Promise<CrashDumpInfo>
+    /** 用系统默认程序打开绝对路径文件；返回空字符串表示成功，否则为错误信息。 */
+    /** Readonly path open used by the asset hub "open with system app" action. */
+    openPath(path: string): Promise<string>
+  }
+  system: {
+    /** 新手引导环境探测：内存 / CPU / GPU / 本机 Ollama 与 LM Studio。 */
+    detectEnvironment(): Promise<EnvironmentDetection>
+  }
+  assets: {
+    /** 扫描各工作区（及用户目录）下的 `.haoyue/outputs` 产物。 */
+    list(roots: string[]): Promise<AssetItem[]>
+    /** 移入系统回收站（可恢复），不是永久删除。 */
+    trash(paths: string[]): Promise<AssetTrashResult>
+    /** 应用内预览：docx / xlsx / pptx 解析为 HTML，文本类返回原文。 */
+    preview(path: string): Promise<DocumentPreviewResult>
   }
   project: {
     openTerminal(path: string): Promise<void>

@@ -114,6 +114,11 @@ jobs:
         run: |
           mkdir -p dist/desktop-win
           cp publish/Haoyue-Setup-*.exe publish/Haoyue-portable-*.zip dist/desktop-win/
+          # 自动更新元数据：electron-updater 读取 latest.yml 与增量 blockmap。
+          for f in publish/latest.yml publish/*.blockmap; do
+            if [ -f "$f" ]; then cp "$f" dist/desktop-win/; fi
+          done
+          ls -la dist/desktop-win/
       # 7.7 发布健康验证：便携包解压实际启动，30 秒内存活才算数——electron 主进程
       # 立即退出（native 模块缺失 / asar 损坏 / 主进程异常）在此阻断发布。
       - name: Smoke test portable package (launch + stay alive 30s)

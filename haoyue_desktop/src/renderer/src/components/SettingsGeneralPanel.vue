@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RefreshCw } from '@lucide/vue'
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
+import type { StartupItemState } from '../../../shared/ipc'
 import { readSendKeyPreference } from '../app-helpers'
 import SelectMenu from './SelectMenu.vue'
 import ToolPolicyPanel from './ToolPolicyPanel.vue'
@@ -45,6 +46,39 @@ function changeSendKey(value: string): void {
   sendKey.value = value as 'enter' | 'ctrl-enter'
   try { localStorage.setItem('haoyue.sendKey', sendKey.value) } catch { /* 隐私模式：仅本次会话生效 */ }
 }
+
+// 开机自启：仅打包安装版可切换；状态以主进程 getLoginItemSettings 为准。
+const startup = ref<StartupItemState | null>(null)
+const startupBusy = ref(false)
+const startupError = ref('')
+
+async function loadStartupState(): Promise<void> {
+  if (!window.haoyue.app?.getStartupState) return
+  try {
+    startup.value = await window.haoyue.app.getStartupState()
+  } catch (error) {
+    startupError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+async function toggleStartup(event: Event): Promise<void> {
+  const target = event.target as HTMLInputElement
+  if (startupBusy.value || !window.haoyue.app?.setStartupEnabled) return
+  startupBusy.value = true
+  startupError.value = ''
+  try {
+    startup.value = await window.haoyue.app.setStartupEnabled(target.checked)
+  } catch (error) {
+    startupError.value = error instanceof Error ? error.message : String(error)
+    target.checked = Boolean(startup.value?.enabled)
+  } finally {
+    startupBusy.value = false
+  }
+}
+
+onMounted(() => {
+  void loadStartupState()
+})
 </script>
 
 <template>
@@ -82,6 +116,30 @@ function changeSendKey(value: string): void {
       <button class="secondary-button" @click="emit('reconnect')">
         <RefreshCw :size="15" /> 重新连接
       </button>
+    </div>
+    <div class="settings-row">
+      <div>
+        <strong>开机自启</strong>
+        <small>{{ startupError || startup?.message || '登录系统后在后台启动 Haoyue，不抢占前台窗口' }}</small>
+      </div>
+      <label class="startup-toggle" :title="startup?.configurable ? '切换开机自启' : (startup?.message || '当前环境不可配置')">
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="Boolean(startup?.enabled)"
+          :disabled="!startup?.configurable || startupBusy"
+          @change="toggleStartup"
+        />
+        <span class="toggle-switch" aria-hidden="true"><span /></span>
+      </label>
+    </div>
+    <div class="settings-row">
+      <div>
+        <strong>全局快捷键</strong>
+        <small>
+          Ctrl+Alt+Space 显示/隐藏窗口 · Ctrl+Alt+N 新建任务 · Ctrl+Alt+Shift+S 截图提问 · Ctrl+Alt+A 产物中心
+        </small>
+      </div>
     </div>
   </section>
 

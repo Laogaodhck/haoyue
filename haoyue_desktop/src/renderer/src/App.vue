@@ -11,6 +11,8 @@ import AppTitleBar from './components/AppTitleBar.vue'
 import ApprovalDialog from './components/ApprovalDialog.vue'
 import AppStatusBar from './components/AppStatusBar.vue'
 import AboutDialog from './components/AboutDialog.vue'
+import AssetHubDialog from './components/AssetHubDialog.vue'
+import OnboardingWizard from './components/OnboardingWizard.vue'
 import ArchivedTasksDialog from './components/ArchivedTasksDialog.vue'
 import ScheduledTasksDialog from './components/ScheduledTasksDialog.vue'
 import Composer from './components/Composer.vue'
@@ -45,6 +47,8 @@ import {
   pathName, pickStartupThread, plainImages, queuedImageUrl, queuedMessagePreview,
   rememberActiveThreadId, samePath, sessionScope, sessionStats, updateThreadTitle,
 } from './app-helpers'
+import { useDesktopIntegrations } from './use-desktop-integrations'
+import type { SettingsSection } from './settings-sections'
 import { createChatActions } from './app-actions'
 import { readScrollPosition, saveScrollPosition } from './scroll-memory'
 import { dropDraft, loadDrafts, persistDrafts as persistDraftsToStorage } from './thread-drafts'
@@ -90,7 +94,7 @@ const appInfo = ref<AppInfo>({
   documentsPath: '',
   userProfilePath: ''
 })
-type AppPage = 'main' | 'settings' | 'extensions' | 'archived' | 'scheduled' | 'knowledge' | 'rules-memory'
+type AppPage = 'main' | 'settings' | 'extensions' | 'archived' | 'scheduled' | 'knowledge' | 'rules-memory' | 'assets'
 
 const sidebarOpen = ref(true)
 const activePage = ref<AppPage>('main')
@@ -100,7 +104,7 @@ const workDockTab = ref<WorkDockTab>('changes')
 const workDockWidth = ref(560)
 const toolDiff = ref<{ path: string; diff: string } | null>(null)
 
-const settingsSection = ref<'general' | 'models' | 'agent' | 'mcp' | 'skills' | 'rules-memory' | 'evolution' | 'diagnostics' | 'inference' | 'advanced' | 'monitor' | 'hooks' | 'coding'>('general')
+const settingsSection = ref<SettingsSection>('general')
 const extensionsSection = ref<'mcp' | 'skills' | 'experts'>('mcp')
 const taskSettingsThreadId = ref('')
 const activePropertiesProject = ref<ProjectItem | null>(null)
@@ -602,6 +606,12 @@ function openKnowledge(): void {
   activePropertiesProject.value = null
   taskSettingsThreadId.value = ''
   activePage.value = 'knowledge'
+}
+
+function openAssets(): void {
+  activePropertiesProject.value = null
+  taskSettingsThreadId.value = ''
+  activePage.value = 'assets'
 }
 
 function openRulesMemory(): void {
@@ -1557,6 +1567,19 @@ onBeforeUnmount(() => {
   unsubscribeState?.()
 })
 
+const integrations = useDesktopIntegrations({
+  appInfo: () => appInfo.value,
+  daemonState: () => daemonState.value,
+  composer: () => composer.value,
+  newTask: () => newTask(selectedProjectId.value || undefined),
+  openSettings: (section) => openSettings(section),
+  openAssets,
+  openAbout: () => { aboutOpen.value = true },
+  openTaskSession: (payload) => openTaskSession(payload),
+  closePage,
+  notify: (title, message) => { void window.haoyue?.notify?.(title, message) }
+})
+
 watch(theme, applyTheme)
 </script>
 
@@ -1569,7 +1592,9 @@ watch(theme, applyTheme)
       @open-git-history="openWorkDock('history')" @open-diagnostics="openSettings('diagnostics')"
       :can-go-back="viewHistory.canBack.value" :can-go-forward="viewHistory.canForward.value"
       @back="goBack" @forward="goForward" @export-session="chatActions.exportConversation"
-      @open-dev-tools="openDevTools" @open-about="aboutOpen = true" />
+      @open-dev-tools="openDevTools" @open-about="aboutOpen = true"
+      @export-diagnostics="integrations.exportDiagnostics" @open-feedback="integrations.openFeedbackIssue"
+      @open-onboarding="integrations.openOnboardingManually" />
 
     <div class="app-body" :class="{ 'sidebar-collapsed': !sidebarOpen }">
       <Transition name="sidebar-slide">
@@ -1583,7 +1608,7 @@ watch(theme, applyTheme)
           @delete-project-tasks="deleteProjectTasks" @archive-global-tasks="archiveGlobalTasks"
           @delete-global-tasks="deleteGlobalTasks" @open-archived="openArchivedTasks"
           @open-scheduled-tasks="openScheduledTasks" @open-extensions="openExtensions('mcp')"
-          @open-knowledge="openKnowledge"
+          @open-knowledge="openKnowledge" @open-assets="openAssets"
           @open-settings="openSettings('general')" />
       </Transition>
       <Transition name="scrim-fade">
@@ -1884,6 +1909,8 @@ watch(theme, applyTheme)
           @close="closePage" @change-theme="applyTheme" @reconnect="reconnectDaemon" @open-rules-memory="openRulesMemory"
           @start-expert="startExpertTask" @runtime-changed="refreshRuntimeState" />
         <KnowledgeBaseDialog :open="activePage === 'knowledge'" @close="closePage" />
+        <AssetHubDialog :open="activePage === 'assets'" :projects="projects" :user-root="appInfo.userProfilePath"
+          @close="closePage" @reference="integrations.referenceAsset" />
         <RulesMemoryDialog :open="activePage === 'rules-memory'" @close="closePage" />
         <ScheduledTasksDialog :open="activePage === 'scheduled'" :projects="projects" @close="closePage"
           @open-session="openScheduledRunSession" />
@@ -1899,6 +1926,10 @@ watch(theme, applyTheme)
       @reconnect="reconnectDaemon" />
 
     <AboutDialog :open="aboutOpen" :app-info="appInfo" :protocol-version="daemonState.protocolVersion" @close="aboutOpen = false" />
+
+    <OnboardingWizard :open="integrations.onboardingOpen.value" :connected="daemonState.connected"
+      @close="integrations.dismissOnboarding(false)" @skip="integrations.dismissOnboarding(true)"
+      @choose="integrations.chooseOnboardingOption" />
 
     <!-- 「本次允许」审批（P1-2.3）：内置高危守卫挂起执行类工具调用时弹出；
          用户选择经 agent.respondApproval 回传，超时（120s）按拒绝处理。 -->

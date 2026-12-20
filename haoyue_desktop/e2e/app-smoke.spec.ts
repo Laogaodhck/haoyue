@@ -105,3 +105,46 @@ test('模型与提供商：打开「新增提供商」弹窗并取消（离线�
   await editor.getByRole('button', { name: '取消' }).click()
   await expect(editor).toBeHidden()
 })
+
+test('帮助菜单：可打开首次使用引导与产物中心，并展示关于页更新通道', async () => {
+  // 先关掉上一个用例可能仍打开的设置弹窗
+  if (await win.locator('.settings-dialog').isVisible()) {
+    await win.locator('.settings-dialog .page-back-button').click()
+    await expect(win.locator('.settings-dialog')).toBeHidden()
+  }
+
+  // 首次使用引导：显示本机环境探测与三条配置路径
+  await clickPastReconnect(win.locator('.app-menu-trigger', { hasText: '帮助' }))
+  await clickPastReconnect(win.locator('.app-menu-item', { hasText: '首次使用引导' }))
+  const onboarding = win.locator('.onboarding-dialog')
+  await expect(onboarding).toBeVisible()
+  if (await onboarding.locator('.onboarding-done').isVisible()) {
+    // 已配置过模型的机器上：直接显示「模型已就绪」完成态
+    await expect(onboarding).toContainText('模型已就绪')
+  } else {
+    await expect(onboarding).toContainText('本地模型')
+    await expect(onboarding).toContainText('云端 API')
+    await expect(onboarding).toContainText('局域网 Runtime')
+    await expect(onboarding.locator('.onboarding-detect-grid')).toContainText('内存', { timeout: 15000 })
+  }
+  await onboarding.locator('button[title="关闭"]').click()
+  await expect(onboarding).toBeHidden()
+
+  // 产物中心：侧栏入口打开统一资产库页面
+  await clickPastReconnect(win.locator('.sidebar .nav-item', { hasText: '产物' }))
+  const hub = win.locator('.asset-hub')
+  await expect(hub).toBeVisible()
+  await expect(hub).toContainText('产物中心')
+  await hub.locator('button[title="关闭"]').click()
+  await expect(hub).toBeHidden()
+
+  // 关于页：展示更新通道与当前环境更新状态
+  await clickPastReconnect(win.locator('.app-menu-trigger', { hasText: '帮助' }))
+  await clickPastReconnect(win.locator('.app-menu-item', { hasText: '关于 Haoyue' }))
+  const about = win.locator('.about-dialog')
+  await expect(about).toBeVisible()
+  await expect(about).toContainText('更新通道')
+  await expect(about.locator('.about-update-panel')).toBeVisible()
+  await clickPastReconnect(about.locator('button[title="关闭"]'))
+  await expect(about).toBeHidden()
+})

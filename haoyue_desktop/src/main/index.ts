@@ -1,9 +1,23 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, existsSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'
 import { release } from 'node:os'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, shell, Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  crashReporter,
+  desktopCapturer,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  Notification,
+  screen,
+  shell,
+  Tray
+} from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import iconPng from '../../resources/logo.png?asset'
 import iconIco from '../../resources/favicon.ico?asset'
@@ -11,14 +25,18 @@ import iconIco from '../../resources/favicon.ico?asset'
 // 缩放配置下会被系统解析失败，表现为任务栏图标空白或回退默认图标。
 const appIcon = process.platform === 'win32' ? iconIco : iconPng
 import type {
+  AppAction,
   ConnectionSettingsView,
   ConnectionTestResult,
   ConnectionUpdate,
+  CrashDumpInfo,
   DaemonMessage,
   DaemonRequestOptions,
   DaemonRpcResult,
   RevertDiffItem,
-  UpdateCheckResult
+  StartupItemState,
+  UpdateCheckResult,
+  UpdateStatus
 } from '../shared/ipc.js'
 import { toDaemonRpcError } from '../shared/ipc.js'
 import {
@@ -41,6 +59,9 @@ import { openDaemonLogSink, readDaemonLogTail } from './daemon-log.js'
 import { createGitBranch, getGitHistory, getGitOverview, getGitWorktrees, openProjectTerminal, pushGitBranch, revertFileDiffs, scanForSecrets } from './project-tools.js'
 import { isTrustedIpcSender, requireAbsolutePath } from './ipc-guard.js'
 import { checkForUpdate } from './update-check.js'
+import { createUpdateManager, type UpdateManager } from './update-manager.js'
+import { detectEnvironment } from './onboarding-detect.js'
+import { listWorkspaceAssets, previewDocumentFile, trashAssets } from './assets.js'
 import { attachWebviewGuard, checkBrowserUrl } from './web-guard.js'
 import {
   destroyComputerOverlay,
@@ -88,6 +109,21 @@ const trayFlagPath = (): string => join(app.getPath('userData'), 'tray-close-exp
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let isQuitting = false
+let updateManager: UpdateManager | null = null
+// 开机自启（setLoginItemSettings args=['--hidden']）时后台启动，不抢占前台窗口。
+let startHidden = process.argv.includes('--hidden')
+
+function disabledUpdateStatus(): UpdateStatus {
+  return {
+    phase: 'disabled',
+    currentVersion: app.getVersion(),
+    channel: 'stable',
+    canInstall: false,
+    message: process.platform === 'win32'
+      ? '开发模式或未打包版本不启用自动更新'
+      : '当前平台暂不支持应用内自动更新，请从发布页下载新版本'
+  }
+}
 let managedDaemon: ChildProcess | null = null
 let runtimeShutdownStarted = false
 // Supervised restart state: a crash of the bundled runtime must not brick the app
@@ -341,33 +377,247 @@ function showMainWindow(): void {
   mainWindow.focus()
 }
 
+interface NativeNotificationOptions {
+  /** 点击通知时的动作；缺省为唤起主窗口。 */
+  onClick?: () => void
+  /** 通知上的可操作按钮（Windows / macOS 支持情况不同，不支持时点击通知仍可回到应用）。 */
+  actions?: Array<{ text: string; onClick: () => void }>
+}
+
+function showNativeNotification(title: string, body: string, options: NativeNotificationOptions = {}): void {
+  if (!Notification.isSupported()) return
+  const actionSpecs = (options.actions ?? []).map((action) => ({ type: 'button' as const, text: action.text }))
+  let notification: Notification
+  try {
+    notification = actionSpecs.length > 0
+      ? new Notification({ title, body, actions: actionSpecs })
+      : new Notification({ title, body })
+  } catch {
+    notification = new Notification({ title, body })
+  }
+  activeNotifications.add(notification)
+  notification.once('click', () => {
+    if (options.onClick) options.onClick()
+    else showMainWindow()
+  })
+  if (options.actions?.length) {
+    notification.on('action', (_event, index) => {
+      options.actions?.[index]?.onClick()
+    })
+  }
+  notification.once('close', () => activeNotifications.delete(notification))
+  notification.show()
+}
+
+/** 主进程 → 渲染进程的应用级动作：必先展示主窗口（隐藏/最小化时动作才能被用户看到）。 */
+function sendAppAction(action: AppAction): void {
+  showMainWindow()
+  const send = (): void => {
+    mainWindow?.webContents.send('app:action', action)
+  }
+  if (!mainWindow) return
+  if (mainWindow.webContents.isLoading()) mainWindow.webContents.once('did-finish-load', send)
+  else send()
+}
+
+function toggleMainWindow(): void {
+  if (mainWindow?.isVisible() && mainWindow.isFocused()) mainWindow.hide()
+  else showMainWindow()
+}
+
+const pausedSchedulesFile = (): string => join(app.getPath('userData'), 'paused-schedules.json')
+
+function writePausedSchedules(ids: string[]): void {
+  try {
+    if (ids.length === 0) writeFileSync(pausedSchedulesFile(), '[]\n', 'utf8')
+    else writeFileSync(pausedSchedulesFile(), `${JSON.stringify(ids, null, 2)}\n`, 'utf8')
+  } catch {
+    /* 记录失败不影响暂停动作本身 */
+  }
+}
+
+function readPausedSchedules(): string[] {
+  try {
+    const parsed = JSON.parse(readFileSync(pausedSchedulesFile(), 'utf8')) as unknown
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+interface ScheduleRow {
+  id?: string
+  name?: string
+  enabled?: boolean
+}
+
+async function listSchedules(): Promise<ScheduleRow[]> {
+  const response = await daemon.request('schedule.list', {})
+  const parsed = JSON.parse(response.data) as unknown
+  return Array.isArray(parsed) ? (parsed as ScheduleRow[]) : []
+}
+
+async function pauseAllSchedules(): Promise<void> {
+  try {
+    const rows = await listSchedules()
+    const enabledIds = rows
+      .filter((row) => typeof row.id === 'string' && row.enabled !== false)
+      .map((row) => row.id as string)
+    if (enabledIds.length === 0) {
+      showNativeNotification('计划任务', '当前没有处于启用状态的计划任务')
+      return
+    }
+    const paused: string[] = []
+    for (const id of enabledIds) {
+      try {
+        await daemon.request('schedule.toggle', { id })
+        paused.push(id)
+      } catch {
+        /* 单个失败继续处理其余 */
+      }
+    }
+    const previous = readPausedSchedules()
+    writePausedSchedules([...new Set([...previous, ...paused])])
+    showNativeNotification('计划任务已暂停', `已暂停 ${paused.length} 个计划任务，可从托盘菜单恢复`)
+  } catch (error) {
+    showNativeNotification('暂停计划任务失败', error instanceof Error ? error.message : String(error))
+  }
+}
+
+async function resumePausedSchedules(): Promise<void> {
+  const paused = readPausedSchedules()
+  if (paused.length === 0) {
+    showNativeNotification('计划任务', '没有由托盘暂停的计划任务需要恢复')
+    return
+  }
+  let resumed = 0
+  for (const id of paused) {
+    try {
+      await daemon.request('schedule.toggle', { id })
+      resumed++
+    } catch {
+      /* 任务可能已被删除 */
+    }
+  }
+  writePausedSchedules([])
+  showNativeNotification('计划任务已恢复', `已恢复 ${resumed} 个计划任务`)
+}
+
+interface TraySessionRow {
+  id?: string
+  title?: string
+  updatedAt?: string
+}
+
+async function recentTraySessions(): Promise<TraySessionRow[]> {
+  const collected: TraySessionRow[] = []
+  const pushRows = (data: string): void => {
+    try {
+      const parsed = JSON.parse(data) as unknown
+      if (Array.isArray(parsed)) collected.push(...(parsed as TraySessionRow[]))
+    } catch {
+      /* 单次响应异常忽略 */
+    }
+  }
+  try {
+    const globalResponse = await daemon.request('session.list', { global: true, includeArchived: false })
+    pushRows(globalResponse.data)
+  } catch {
+    /* 未连接：省略全局会话 */
+  }
+  try {
+    const projectResponse = await daemon.request('project.list', {})
+    const projects = JSON.parse(projectResponse.data) as Array<{ path?: string }>
+    for (const project of projects.slice(0, 8)) {
+      if (!project.path) continue
+      try {
+        const response = await daemon.request('session.list', {
+          workspace: project.path,
+          includeArchived: false
+        })
+        pushRows(response.data)
+      } catch {
+        /* 单个项目读取失败忽略 */
+      }
+    }
+  } catch {
+    /* 无项目列表 */
+  }
+  const seen = new Set<string>()
+  return collected
+    .filter((row) => {
+      if (typeof row.id !== 'string' || seen.has(row.id)) return false
+      seen.add(row.id)
+      return true
+    })
+    .sort((left, right) => String(right.updatedAt ?? '').localeCompare(String(left.updatedAt ?? '')))
+    .slice(0, 5)
+}
+
+function trayExitItem(): Electron.MenuItemConstructorOptions {
+  return {
+    label: '退出',
+    click: () => {
+      isQuitting = true
+      app.quit()
+    }
+  }
+}
+
+async function buildTrayMenu(): Promise<Menu> {
+  const template: Electron.MenuItemConstructorOptions[] = [
+    { label: '显示主窗口', click: () => showMainWindow() },
+    { label: '新建任务', click: () => sendAppAction({ type: 'new-task' }) },
+    { label: '产物中心', click: () => sendAppAction({ type: 'open-assets' }) },
+    { type: 'separator' }
+  ]
+  const sessions = await recentTraySessions()
+  if (sessions.length > 0) {
+    template.push({ label: '最近会话', enabled: false })
+    for (const session of sessions) {
+      if (typeof session.id !== 'string') continue
+      const title = (session.title || '未命名任务').replace(/\s+/g, ' ').slice(0, 36)
+      template.push({
+        label: title,
+        click: () => sendAppAction({ type: 'open-session', sessionId: session.id })
+      })
+    }
+    template.push({ type: 'separator' })
+  }
+  template.push(
+    { label: '暂停全部计划任务', click: () => void pauseAllSchedules() },
+    { label: '恢复已暂停的计划任务', click: () => void resumePausedSchedules() },
+    { type: 'separator' },
+    trayExitItem()
+  )
+  return Menu.buildFromTemplate(template)
+}
+
 function createTray(): void {
   if (tray) return
   try {
     tray = new Tray(appIcon)
     tray.setToolTip('Haoyue（浩玥）')
-
-    const contextMenu = Menu.buildFromTemplate([
-      {
-        label: '显示',
-        click: () => showMainWindow()
-      },
-      { type: 'separator' },
-      {
-        label: '退出',
-        click: () => {
-          isQuitting = true
-          app.quit()
-        }
-      }
-    ])
-
-    tray.setContextMenu(contextMenu)
-
+    if (process.platform === 'win32') {
+      // Windows：右键按需重建菜单，才能带出实时的最近会话与计划任务状态。
+      tray.on('right-click', () => {
+        void buildTrayMenu()
+          .then((menu) => tray?.popUpContextMenu(menu))
+          .catch(() => undefined)
+      })
+    } else {
+      tray.setContextMenu(
+        Menu.buildFromTemplate([
+          { label: '显示', click: () => showMainWindow() },
+          { label: '新建任务', click: () => sendAppAction({ type: 'new-task' }) },
+          { type: 'separator' },
+          trayExitItem()
+        ])
+      )
+    }
     tray.on('click', () => {
       showMainWindow()
     })
-
     tray.on('double-click', () => {
       showMainWindow()
     })
@@ -377,15 +627,145 @@ function createTray(): void {
   }
 }
 
-function showNativeNotification(title: string, body: string): void {
-  if (!Notification.isSupported()) return
-  const notification = new Notification({ title, body })
-  activeNotifications.add(notification)
-  notification.once('click', () => {
-    showMainWindow()
+/** 「允许 / 拒绝」审批通知：离开窗口时也能在通知上直接响应挂起的工具审批。 */
+function showApprovalNotification(message: DaemonMessage): void {
+  const callId = typeof message.details?.callId === 'string' ? message.details.callId : ''
+  if (!callId) return
+  const tool = notificationText(message, 'tool') || '工具调用'
+  const reason = notificationText(message, 'reason')
+  const summary = message.data?.trim()
+  const body = [summary || tool, reason].filter(Boolean).join(' · ').slice(0, 180) || '需要你的审批'
+  const respond = (approve: boolean): void => {
+    void daemon.request('agent.respondApproval', { callId, approve }).catch(() => undefined)
+  }
+  showNativeNotification('需要你的审批', body, {
+    onClick: () => {
+      showMainWindow()
+      sendAppAction({ type: 'open-approval', callId })
+    },
+    actions: [
+      { text: '允许', onClick: () => respond(true) },
+      { text: '拒绝', onClick: () => respond(false) }
+    ]
   })
-  notification.once('close', () => activeNotifications.delete(notification))
-  notification.show()
+}
+
+/** 全局快捷键：截图提问（主屏幕截图落盘后交给渲染进程放进输入框）。 */
+async function captureScreenshotForAsk(): Promise<void> {
+  try {
+    const primary = screen.getPrimaryDisplay()
+    const sources = await desktopCapturer.getSources({
+      types: ['screen'],
+      thumbnailSize: { width: 1920, height: 1080 }
+    })
+    const source = sources.find((item) => item.display_id === String(primary.id)) ?? sources[0]
+    if (!source) {
+      showNativeNotification('截图提问', '没有捕获到屏幕内容')
+      return
+    }
+    const dir = join(app.getPath('temp'), 'haoyue-screenshots')
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, `screenshot-${Date.now()}.png`)
+    writeFileSync(file, source.thumbnail.toPNG())
+    sendAppAction({ type: 'screenshot', path: file })
+  } catch (error) {
+    showNativeNotification('截图提问失败', error instanceof Error ? error.message : String(error))
+  }
+}
+
+function registerGlobalShortcuts(): void {
+  if (process.env.HAOYUE_E2E === '1') return
+  const bindings: Array<[string, () => void]> = [
+    ['Control+Alt+Space', () => toggleMainWindow()],
+    ['Control+Alt+N', () => sendAppAction({ type: 'new-task' })],
+    ['Control+Alt+Shift+S', () => void captureScreenshotForAsk()],
+    ['Control+Alt+A', () => sendAppAction({ type: 'open-assets' })]
+  ]
+  for (const [accelerator, handler] of bindings) {
+    try {
+      if (!globalShortcut.register(accelerator, handler)) {
+        console.warn(`全局快捷键被占用，已跳过：${accelerator}`)
+      }
+    } catch (error) {
+      console.warn(`全局快捷键注册失败：${accelerator}`, error)
+    }
+  }
+}
+
+function startupState(): StartupItemState {
+  const supported = process.platform === 'win32' || process.platform === 'darwin'
+  if (!supported) {
+    return { supported: false, enabled: false, configurable: false, message: '当前平台不支持开机自启设置' }
+  }
+  try {
+    if (!app.isPackaged) {
+      return {
+        supported: true,
+        enabled: app.getLoginItemSettings().openAtLogin,
+        configurable: false,
+        message: '开发模式或未打包版本不支持切换开机自启，安装版可用'
+      }
+    }
+    return { supported: true, enabled: app.getLoginItemSettings().openAtLogin, configurable: true }
+  } catch (error) {
+    return {
+      supported: false,
+      enabled: false,
+      configurable: false,
+      message: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
+
+function applyStartup(enabled: boolean): StartupItemState {
+  const current = startupState()
+  if (!current.supported || !current.configurable) return current
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: enabled,
+      path: process.execPath,
+      args: ['--hidden']
+    })
+  } catch (error) {
+    return { ...current, message: error instanceof Error ? error.message : String(error) }
+  }
+  return startupState()
+}
+
+function listCrashDumps(): CrashDumpInfo {
+  const dir = join(app.getPath('userData'), 'crash-dumps')
+  const files: CrashDumpInfo['files'] = []
+  try {
+    for (const name of readdirSync(dir)) {
+      try {
+        const info = statSync(join(dir, name))
+        if (!info.isFile()) continue
+        files.push({ name, sizeBytes: info.size, modifiedAt: info.mtime.toISOString() })
+      } catch {
+        /* 读取期间文件变化忽略 */
+      }
+    }
+  } catch {
+    /* 目录不存在 = 没有崩溃记录 */
+  }
+  files.sort((left, right) => right.modifiedAt.localeCompare(left.modifiedAt))
+  return { dir, files }
+}
+
+function startCrashReporting(): void {
+  try {
+    const crashDir = join(app.getPath('userData'), 'crash-dumps')
+    mkdirSync(crashDir, { recursive: true })
+    app.setPath('crashDumps', crashDir)
+    crashReporter.start({
+      submitURL: '',
+      uploadToServer: false,
+      compress: true,
+      productName: 'Haoyue'
+    })
+  } catch (error) {
+    console.warn('Crash reporter initialization skipped:', error)
+  }
 }
 
 function showScheduleNativeNotification(message: DaemonMessage): void {
@@ -444,7 +824,13 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('ready-to-show', () => {
+    if (startHidden) {
+      startHidden = false
+      return
+    }
+    mainWindow?.show()
+  })
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault()
@@ -659,6 +1045,50 @@ function registerIpc(): void {
 
   handle('app:check-update', () => queryLatestVersion())
 
+  handle('updates:status', (): UpdateStatus => updateManager?.getStatus() ?? disabledUpdateStatus())
+  handle('updates:check', async (): Promise<UpdateStatus> => {
+    if (!updateManager) return disabledUpdateStatus()
+    return updateManager.check({ manual: true })
+  })
+  handle('updates:skip', async (_event, version: string): Promise<UpdateStatus> => {
+    if (!updateManager) return disabledUpdateStatus()
+    return updateManager.skipVersion(typeof version === 'string' ? version : undefined)
+  })
+  handle('updates:set-channel', async (_event, channel: string): Promise<UpdateStatus> => {
+    if (!updateManager) return disabledUpdateStatus()
+    return updateManager.setChannel(channel === 'beta' ? 'beta' : 'stable')
+  })
+  handle('updates:install', () => {
+    updateManager?.install()
+  })
+
+  handle('app:startup-get', () => startupState())
+  handle('app:startup-set', (_event, enabled: boolean) => applyStartup(Boolean(enabled)))
+  handle('app:crash-dumps', () => listCrashDumps())
+  handle('app:open-path', async (_event, path: string) => {
+    const target = requireAbsolutePath(path)
+    try {
+      return await shell.openPath(target)
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  })
+  handle('system:detect', () => detectEnvironment())
+
+  handle('assets:list', async (_event, roots: unknown) => {
+    const list = Array.isArray(roots)
+      ? roots.filter((root): root is string => typeof root === 'string').slice(0, 64).map((root) => requireAbsolutePath(root))
+      : []
+    return listWorkspaceAssets(list)
+  })
+  handle('assets:trash', async (_event, paths: unknown) => {
+    const list = Array.isArray(paths)
+      ? paths.filter((path): path is string => typeof path === 'string').slice(0, 500).map((path) => requireAbsolutePath(path))
+      : []
+    return trashAssets(list, { trashItem: (path) => shell.trashItem(path) })
+  })
+  handle('assets:preview', async (_event, path: string) => previewDocumentFile(requireAbsolutePath(path)))
+
   handle('project:open-terminal', (_event, path: string) => openProjectTerminal(requireAbsolutePath(path)))
   handle('project:git-overview', (_event, path: string) => getGitOverview(requireAbsolutePath(path)))
   handle('project:git-history', (_event, path: string) => getGitHistory(requireAbsolutePath(path)))
@@ -752,6 +1182,10 @@ function registerIpc(): void {
     })
 
   daemon.on('event', (message) => {
+    // 审批请求：窗口不在前台时用可操作通知提醒，允许/拒绝可直接在通知上完成。
+    if (message.event === 'approval_request' && !mainWindow?.isFocused()) {
+      showApprovalNotification(message)
+    }
     // 浮层绑定发起电脑操作的会话：别的会话跑完工具时不能把它收走。
     const overlaySessionId = getComputerOverlaySessionId()
     const fromOverlaySession = overlaySessionId === undefined || message.sessionId === overlaySessionId
@@ -776,6 +1210,8 @@ function registerIpc(): void {
   })
   daemon.on('state', (state) => mainWindow?.webContents.send('daemon:state', state))
 }
+
+startCrashReporting()
 
 const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) {
@@ -817,9 +1253,29 @@ if (!hasSingleInstanceLock) {
       })
     }
     createWindow()
+    registerGlobalShortcuts()
+    const updaterEnabled = app.isPackaged && process.platform === 'win32' && process.env.HAOYUE_E2E !== '1'
+    updateManager = createUpdateManager({
+      enabled: updaterEnabled,
+      disabledReason: process.platform === 'win32'
+        ? '开发模式或未打包版本不启用自动更新'
+        : '当前平台暂不支持应用内自动更新，请从发布页下载新版本',
+      currentVersion: app.getVersion(),
+      prefsFile: join(app.getPath('userData'), 'update-prefs.json'),
+      onStatus: (status) => mainWindow?.webContents.send('updates:status-changed', status),
+      onDownloaded: (status) => {
+        showNativeNotification(
+          '更新已下载',
+          `v${status.latestVersion ?? ''} 已准备好安装，点击前往重启更新`,
+          { onClick: () => sendAppAction({ type: 'open-about' }) }
+        )
+      }
+    })
     nativeTheme.on('updated', syncNativeWindowTheme)
-    // 不阻塞启动：网络慢/离线时检查自然降级为静默。
-    void promptForUpdates().catch(() => undefined)
+    // Windows 安装版由 electron-updater 静默检查；其它平台退回「发现新版本 → 发布页」提示。
+    if (!updaterEnabled && process.platform !== 'win32') {
+      void promptForUpdates().catch(() => undefined)
+    }
 
     app.on('activate', () => {
       showMainWindow()
@@ -829,6 +1285,12 @@ if (!hasSingleInstanceLock) {
 
 app.on('before-quit', (event) => {
   isQuitting = true
+  try {
+    globalShortcut.unregisterAll()
+  } catch {
+    /* 退出阶段忽略 */
+  }
+  updateManager?.dispose()
   if (daemonRestartTimer) {
     clearTimeout(daemonRestartTimer)
     daemonRestartTimer = null

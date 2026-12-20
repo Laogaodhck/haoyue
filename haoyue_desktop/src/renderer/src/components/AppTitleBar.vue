@@ -17,6 +17,9 @@ type MenuAction =
   | 'openDevTools'
   | 'exportSession'
   | 'openAbout'
+  | 'exportDiagnostics'
+  | 'openFeedback'
+  | 'openOnboarding'
 
 interface MenuItem {
   label?: string
@@ -50,6 +53,9 @@ const emit = defineEmits<{
   openDiagnostics: []
   openDevTools: []
   openAbout: []
+  exportDiagnostics: []
+  openFeedback: []
+  openOnboarding: []
 }>()
 
 const menuRoot = ref<HTMLElement | null>(null)
@@ -92,6 +98,9 @@ const menus: Array<{ id: MenuName; label: string; items: MenuItem[] }> = [
     items: [
       { label: '文档', href: 'https://haoyue.hoilai.com/doc/' },
       { label: '故障排查', action: 'openDiagnostics' },
+      { label: '导出诊断包', action: 'exportDiagnostics' },
+      { label: '反馈问题…', action: 'openFeedback' },
+      { label: '首次使用引导', action: 'openOnboarding' },
       { label: '开发者工具', shortcut: 'F12', action: 'openDevTools' },
       { separator: true },
       { label: '关于 Haoyue', action: 'openAbout' }
@@ -123,6 +132,9 @@ function runAction(action?: MenuAction): void {
     case 'openDevTools': emit('openDevTools'); break
     case 'exportSession': emit('exportSession'); break
     case 'openAbout': emit('openAbout'); break
+    case 'exportDiagnostics': emit('exportDiagnostics'); break
+    case 'openFeedback': emit('openFeedback'); break
+    case 'openOnboarding': emit('openOnboarding'); break
   }
 }
 

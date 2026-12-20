@@ -95,6 +95,7 @@ git push origin main --tags
 | --- | --- |
 | `haoyue-cli-<版本>-<rid>.zip / .tar.gz` | CLI 自包含二进制 ×6（win/linux/macos × x64/arm64）；Windows 为 `.zip`，其余为 `.tar.gz` |
 | `Haoyue-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（配置签名证书后自动 Authenticode 签名；未配置则未签名，安装时有 SmartScreen 提示） |
+| `latest.yml` + `Haoyue-Setup-<版本>-win-x64.exe.blockmap` | 应用内自动更新元数据（electron-updater GitHub provider）：`latest.yml` 给出最新版本号 / 下载地址 / SHA-512，`.blockmap` 支持增量下载；两者与安装包一起随 Release 上传，`latest.yml` 的 `path` 必须与安装包文件名一致（由 `package.json` 的 `build.win.artifactName` 保证）。**每个正式版本的 Release 都不能省略这两个文件**，否则已安装桌面端检查更新会失败 |
 | `Haoyue-portable-<版本>-win-x64.zip` | Windows 免安装便携版 |
 | `Haoyue-portable-<版本>-linux-x64.tar.gz` | Linux 免安装便携版 |
 | `Haoyue-<版本>_amd64.deb` / `Haoyue-<版本>.x86_64.rpm` | Debian/Ubuntu 与 RHEL/Fedora 安装包 |
@@ -164,7 +165,7 @@ py build.py --platform windows --target all --use-current-version --skip-install
 
 `publish` 目录嵌在输出目录之下（如上面的示例）也没问题：构建结束清理时只清理产物目录之外的中间件，产物会保留。`remove_directory` 对 Windows 临时文件锁（IDE 监视器 / 杀软）带指数退避重试。
 
-产物完整性可在重定向后核对：目标目录应出现 `Haoyue-win-x64/`、`Haoyue-portable-*.zip`（安装包构建另有 `Haoyue-Setup-*.exe`）、本次产物清单 `build-manifest.json` 与全平台校验和 `SHA256SUMS`（`sha256sum -c SHA256SUMS` 逐个核对）。
+产物完整性可在重定向后核对：目标目录应出现 `Haoyue-win-x64/`、`Haoyue-portable-*.zip`（安装包构建另有 `Haoyue-Setup-*.exe`、`latest.yml`、`Haoyue-Setup-*.exe.blockmap`）、本次产物清单 `build-manifest.json` 与全平台校验和 `SHA256SUMS`（`sha256sum -c SHA256SUMS` 逐个核对）。
 
 `publish/` 按版本目录（`v1.3.48/` 等）归档后会持续膨胀（每个 Windows 版本约 2 GB）；定期清理用 `python tools/prune_publish.py`（默认预览保留最新 3 个），确认后加 `--apply`。
 

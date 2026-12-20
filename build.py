@@ -1084,6 +1084,8 @@ def package_desktop_windows(
         "--win",
         electron_target,
         "--x64",
+        "--publish",
+        "never",
         f"-c.directories.output={BUILDER_OUTPUT}",
     ]
     for attempt in range(1, attempts + 1):
@@ -1114,6 +1116,8 @@ def package_desktop_linux(
         "--linux",
         "dir",
         "--x64",
+        "--publish",
+        "never",
         f"-c.directories.output={BUILDER_OUTPUT}",
     ]
     for attempt in range(1, attempts + 1):
@@ -1928,6 +1932,18 @@ def main() -> int:
                     if not installer_output.is_file():
                         raise BuildError(f"Installer executable is missing: {installer_output}")
                     release_outputs.append(installer_output)
+                    # 自动更新元数据（electron-updater）：latest.yml 与增量 .blockmap 必须随
+                    # Release 资产一起发布，且 latest.yml 中的 path 必须与资产文件名一致。
+                    latest_yml = BUILDER_OUTPUT / "latest.yml"
+                    if latest_yml.is_file():
+                        latest_output = PUBLISH_DIR / "latest.yml"
+                        shutil.copy2(latest_yml, latest_output)
+                        release_outputs.append(latest_output)
+                    blockmap = installer_artifact.with_name(f"{installer_artifact.name}.blockmap")
+                    if blockmap.is_file():
+                        blockmap_output = installer_output.with_name(f"{installer_output.name}.blockmap")
+                        shutil.copy2(blockmap, blockmap_output)
+                        release_outputs.append(blockmap_output)
 
                 if cur_target == TARGET_BOTH:
                     target_labels.append("Windows: 免安装版 + NSIS 安装程序")

@@ -903,7 +903,8 @@ function registerIpc(): void {
     documentsPath: app.getPath('documents'),
     userProfilePath: app.getPath('home'),
     logDir,
-    daemonLogFile: join(logDir, 'daemon.log')
+    daemonLogFile: join(logDir, 'daemon.log'),
+    e2e: process.env.HAOYUE_E2E === '1'
   }))
 
   handle('app:daemon-log-tail', (_event, lines: number) => readDaemonLogTail(logDir, Number(lines)))

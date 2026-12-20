@@ -148,6 +148,8 @@ export interface AppInfo {
   /** 后台（daemon）原生输出落盘目录；诊断页要能打开它，否则用户按提示「去看日志」却找不到文件。 */
   logDir: string
   daemonLogFile: string
+  /** E2E 自动化冒烟模式（HAOYUE_E2E=1）：渲染进程跳过启动重连弹窗，避免离线测试被遮挡/误退出。 */
+  e2e?: boolean
 }
 
 /** `daemon.log` 尾部若干行（已在主进程脱敏）。 */

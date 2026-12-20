@@ -1549,7 +1549,8 @@ onMounted(async () => {
   unsubscribeEvent = window.haoyue.daemon.onEvent(handleDaemonEvent)
   unsubscribeState = window.haoyue.daemon.onState(handleDaemonState)
   setAppReady(true)
-  await runReconnectCycle(true)
+  // E2E 冒烟（无 Runtime 的 CI）跳过启动重连：否则 5 次重试后会弹出阻塞遮罩，取消即退出应用。
+  if (!appInfo.value.e2e) await runReconnectCycle(true)
   void loadMonitorConfig()
   measureConversationViewport()
   window.addEventListener('resize', measureConversationViewport)

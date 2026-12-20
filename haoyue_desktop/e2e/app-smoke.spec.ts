@@ -29,20 +29,24 @@ let app: ElectronApplication
 let win: Page
 let userDataDir: string
 
-/** 离线时应用会弹出「Runtime 连接已中断」遮罩；点「取消」关闭后再继续点击，避免遮挡导致超时。 */
+/**
+ * 离线时应用可能弹出「Runtime 连接已中断」遮罩并挡住目标控件。
+ * 先直接尝试点击；被遮挡时点遮罩里的「取消」（强制点击，避免目标弹窗 z-index 更高导致被拦截），再重试。
+ */
 async function clickPastReconnect(item: Locator): Promise<void> {
   const backdrop = win.locator('.runtime-reconnect-backdrop')
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (await backdrop.isVisible().catch(() => false)) {
-      await backdrop.locator('button', { hasText: '取消' }).first().click().catch(() => undefined)
-      await expect(backdrop).toBeHidden()
-    }
+  for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      await item.click({ timeout: 5000 })
+      await item.click({ timeout: 3000 })
       return
     } catch (error) {
-      if (attempt === 2) throw error
+      if (attempt === 4) throw error
     }
+    if (await backdrop.isVisible().catch(() => false)) {
+      await backdrop.locator('button', { hasText: '取消' }).first().click({ force: true, timeout: 3000 }).catch(() => undefined)
+      await backdrop.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => undefined)
+    }
+    await win.waitForTimeout(300)
   }
 }
 

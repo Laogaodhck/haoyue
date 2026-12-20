@@ -299,6 +299,8 @@ export interface UpdateStatus {
   total?: number
   /** 已下载完成，可调用 updates.install() 重启安装。 */
   canInstall: boolean
+  /** Linux 等无应用内静默安装载体的平台：发现更新后引导用户前往 Releases 下载。 */
+  manualDownload?: boolean
   /** 用户在该版本上选择「跳过此版本」时记录。 */
   skippedVersion?: string
   /** phase=disabled 的原因（如开发模式未打包）或错误信息。 */

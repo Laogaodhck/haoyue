@@ -31,7 +31,10 @@ import Sidebar from './components/Sidebar.vue'
 import TaskSettingsDialog from './components/TaskSettingsDialog.vue'
 import TaskStepList from './components/TaskStepList.vue'
 import WelcomeEmpty from './components/WelcomeEmpty.vue'
-import { computeTurnTaskSteps, type TaskStep } from './task-planner'
+import type { TaskStep } from './task-planner'
+import { buildConversationItems, buildActiveThreadSteps, buildBranchThread, branchKeepCount, branchTitleOf, type ConversationItem } from './conversation-view'
+import { createMeasureDirective } from './v-measure'
+import { useGlobalShortcuts } from './use-global-shortcuts'
 import { collectUnrevertibleTools } from './task-monitor'
 import { confirmAction } from './confirmation'
 import { createWorkspaceFileSuggester } from './workspace-files'
@@ -41,7 +44,7 @@ import { RUNTIME_RECONNECT_ATTEMPTS } from './runtime-reconnect'
 import { ReasoningLevel } from './types'
 import type { ChatMessage, FileAttachment, ImageAttachment, ProjectItem, QueuedMessage, SessionSearchHit, ThreadItem, WorkDockTab } from './types'
 import {
-  cancelParams, cancelThreadTurn, formatContextRatio, formatInferenceFootnote,
+  cancelParams, cancelThreadTurn, createEmptyThread, formatContextRatio, formatInferenceFootnote,
   formatPreloadLabel, formatPromptWithFiles, formatTurnFailure,
   hydrateMessages, loadStoredActiveThreadId, makeId, messageMatches, normalizeReasoningLevel,
   pathName, pickStartupThread, plainImages, queuedImageUrl, queuedMessagePreview,
@@ -165,40 +168,16 @@ const searchMatches = conversationSearch.matches
 const searchCursor = conversationSearch.cursor
 const jumpSearch = conversationSearch.jump
 
-/** H11: global keyboard flow — Ctrl+K task search, Ctrl+F conversation search, Ctrl+./Esc stop. */
-function handleGlobalShortcuts(event: KeyboardEvent): void {
-  // 审批弹窗没人接 Esc：键盘用户只能拿鼠标点「拒绝」。这里补上同一路径——
-  // 与 daemon 侧超时完全一致（按拒绝收场），Esc 绝不会被读成允许。
-  if (event.key === 'Escape' && activeThread.value?.pendingApproval) {
-    event.preventDefault()
-    void respondApproval(false)
-    return
-  }
-  // 模态弹窗打开时，按键归弹窗所有（与 AppTitleBar 同一约定）：否则设置里的 Esc
-  // 会一边关弹窗一边把后台正在跑的回合掐掉。
-  if (document.querySelector('[aria-modal="true"]')) return
-  // Esc 停止活动回合（P1-2.3）：Composer 停止按钮长期标称 Esc 但只有 Ctrl+. 生效。
-  if (event.key === 'Escape' && activeThread.value?.running) {
-    event.preventDefault()
-    stopTurn()
-    return
-  }
-  if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-  const key = event.key.toLowerCase()
-  if (key === 'k') {
-    event.preventDefault()
-    sidebarOpen.value = true
-    void nextTick(() => sidebarPanel.value?.focusSearch())
-  } else if (key === 'f') {
-    event.preventDefault()
-    void nextTick(() => conversationSearchInput.value?.focus())
-  } else if (key === '.') {
-    if (activeThread.value?.running) {
-      event.preventDefault()
-      stopTurn()
-    }
-  }
-}
+/** H11: 全局键盘流（实现下沉到 use-global-shortcuts.ts）。 */
+const { handleGlobalShortcuts } = useGlobalShortcuts({
+  hasPendingApproval: () => Boolean(activeThread.value?.pendingApproval),
+  isRunning: () => Boolean(activeThread.value?.running),
+  respondApproval,
+  stopTurn,
+  sidebarOpen,
+  sidebarPanel,
+  conversationSearchInput
+})
 
 function saveComposerDraft(threadId?: string): void {
   if (threadId && composer.value) {
@@ -644,25 +623,7 @@ function newTask(projectId?: string): void {
   // 先把当前输入框内容归档为旧任务草稿，再清空输入框，避免文字归属到新任务。
   saveComposerDraft(current?.id)
   composer.value?.setValue('')
-  const thread: ThreadItem = {
-    id: makeId(),
-    title: '新任务',
-    projectId: project?.id,
-    updatedAt: Date.now(),
-    messages: [],
-    reasoningLevel: ReasoningLevel.High,
-    networkEnabled: true,
-    archived: false,
-    stats: {
-      llmRounds: 0,
-      executionSteps: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      totalInputTokens: 0,
-      cachedInputTokens: 0,
-      outputElapsedMs: 0
-    }
-  }
+  const thread = createEmptyThread(project?.id)
   threads.value.unshift(thread)
   selectedProjectId.value = project?.id ?? ''
   activeThreadId.value = thread.id
@@ -680,20 +641,15 @@ async function branchFromMessage(message: ChatMessage): Promise<void> {
   if (messageIndex < 0) return
 
   const project = projects.value.find((item) => item.id === currentThread.projectId)
-  const slicedMessages = currentThread.messages.slice(0, messageIndex + 1)
-  const branchTitle = currentThread.title.includes('分支')
-    ? currentThread.title
-    : `${currentThread.title} (分支)`
-
+  const branchTitle = branchTitleOf(currentThread.title)
   let newSessionId: string | undefined
   if (currentThread.sessionId && daemonState.value.connected) {
     // 后端按会话原始行序分叉：只有携带持久化行号后缀的消息才能安全分叉。
-    const match = /^.*:(\d+)$/.exec(message.id)
-    if (!match?.[1]) {
+    const keepCount = branchKeepCount(message.id)
+    if (keepCount === null) {
       void window.haoyue?.notify?.('无法分叉', '该消息尚未与后端会话同步，请等待会话加载完成后重试。')
       return
     }
-    const keepCount = parseInt(match[1], 10) + 1
     try {
       const response = await daemonRequest('session.fork', {
         id: currentThread.sessionId,
@@ -710,42 +666,7 @@ async function branchFromMessage(message: ChatMessage): Promise<void> {
     }
   }
 
-  const clonedMessages: ChatMessage[] = slicedMessages.map((m, idx) => ({
-    ...m,
-    id: newSessionId ? `${newSessionId}:${idx}` : makeId(),
-    tools: m.tools?.map((t) => ({ ...t })),
-    images: m.images ? [...m.images] : undefined,
-    files: m.files ? [...m.files] : undefined,
-    viewedImages: m.viewedImages ? [...m.viewedImages] : undefined,
-    warnings: m.warnings ? [...m.warnings] : undefined
-  }))
-
-  const newThreadId = newSessionId
-    ? (project ? `${project.id}:session:${newSessionId}` : `global:session:${newSessionId}`)
-    : makeId()
-
-  const newThread: ThreadItem = {
-    id: newThreadId,
-    title: branchTitle,
-    projectId: project?.id,
-    updatedAt: Date.now(),
-    messages: clonedMessages,
-    sessionId: newSessionId,
-    sessionLoaded: true,
-    reasoningLevel: currentThread.reasoningLevel ?? ReasoningLevel.High,
-    networkEnabled: currentThread.networkEnabled ?? true,
-    archived: false,
-    stats: {
-      llmRounds: 0,
-      executionSteps: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      totalInputTokens: 0,
-      cachedInputTokens: 0,
-      outputElapsedMs: 0
-    }
-  }
-
+  const newThread = buildBranchThread({ currentThread, messageIndex, project, newSessionId, branchTitle, nextId: makeId })
   threads.value.unshift(newThread)
   await selectThread(newThread.id)
   void nextTick(() => composer.value?.focus())
@@ -896,61 +817,12 @@ async function openSearchSession(hit: SessionSearchHit): Promise<void> {
   await openSessionHit(hit, sessionOpenerDeps())
 }
 
-interface ConversationItem {
-  message: ChatMessage
-  showFooter: boolean
-}
+const conversationItems = computed<ConversationItem[]>(() =>
+  buildConversationItems(activeThread.value?.messages ?? [], activeThread.value?.running === true)
+)
 
-const conversationItems = computed<ConversationItem[]>(() => {
-  const thread = activeThread.value
-  const messages = (thread?.messages ?? []).filter(
-    (message) => !message.content?.startsWith('>>> [output truncated]')
-  )
-  const isThreadRunning = thread?.running === true
-  const lastUserIndex = messages.findLastIndex((m) => m.role === 'user')
-
-  return messages.map((message, index) => {
-    let showFooter = false
-    if (message.role === 'assistant' && Boolean(message.content?.trim())) {
-      // If this message belongs to the actively running turn, do not show footer
-      const inActiveRunningTurn = isThreadRunning && (lastUserIndex < 0 || index >= lastUserIndex)
-      if (!inActiveRunningTurn) {
-        // Must be the last assistant message in this turn
-        let hasLaterAssistant = false
-        for (let j = index + 1; j < messages.length; j++) {
-          const next = messages[j]
-          if (!next || next.role === 'user') break
-          if (next.role === 'assistant') {
-            hasLaterAssistant = true
-            break
-          }
-        }
-        showFooter = !hasLaterAssistant
-      }
-    }
-    return { message, showFooter }
-  })
-})
-
-/**
- * The plan shown above the composer, straight from the Agent's own `update_plan`
- * calls. Turns where the Agent did not create a plan render nothing.
- */
-const activeThreadTurnSteps = computed<TaskStep[]>(() => {
-  const thread = activeThread.value
-  if (!thread) return []
-
-  const messages = thread.messages ?? []
-  const lastUserIndex = messages.findLastIndex((m) => m.role === 'user')
-  const turnAssistants = (lastUserIndex >= 0 ? messages.slice(lastUserIndex + 1) : messages)
-    .filter((m) => m.role === 'assistant')
-
-  return computeTurnTaskSteps({
-    turnAssistants,
-    isTurnRunning: thread.running === true,
-    customPlan: thread.customPlan
-  })
-})
+/** 输入框上方计划条：纯计算下沉到 conversation-view.ts。 */
+const activeThreadTurnSteps = computed<TaskStep[]>(() => buildActiveThreadSteps(activeThread.value))
 
 /**
  * 1.6 / H9：阅读位、自动跟随与虚拟列表窗口全部下沉到 use-conversation-scroll.ts，
@@ -970,20 +842,7 @@ const scrollToBottom = conversationScroll.scrollToBottom
 const jumpToLatest = conversationScroll.jumpToLatest
 const virtualWindow = conversationScroll.virtualWindow
 
-const vMeasure = {
-  mounted(el: HTMLElement, binding: { value: string }): void {
-    const report = (): void => {
-      recordMessageHeight(binding.value, el.getBoundingClientRect().height)
-    }
-    report()
-    const observer = new ResizeObserver(report)
-      ; (el as HTMLElement & { __heightObserver?: ResizeObserver }).__heightObserver = observer
-    observer.observe(el)
-  },
-  unmounted(el: HTMLElement & { __heightObserver?: ResizeObserver }): void {
-    el.__heightObserver?.disconnect()
-  }
-}
+const vMeasure = createMeasureDirective(recordMessageHeight)
 
 function continueAssistant(): void {
   const thread = activeThread.value

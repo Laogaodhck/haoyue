@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createRequire } from 'node:module'
 import type { UpdateChannel, UpdateStatus } from '../shared/ipc.js'
+import { checkForUpdate, type UpdateCheckResult } from './update-check.js'
 
 /**
  * 桌面端自动更新：封装 electron-updater（NSIS 增量更新）。
@@ -99,6 +100,10 @@ export interface UpdateManagerOptions {
   onDownloaded?: (status: UpdateStatus) => void
   /** 仅测试注入：替换 electron-updater 的加载逻辑。 */
   loadAutoUpdater?: () => ElectronUpdaterLike | null
+  /** 仅测试注入：覆盖当前平台判定（Linux 走「检查 + 引导下载」模式）。 */
+  platform?: NodeJS.Platform
+  /** 仅测试注入：Linux 模式的远端版本检查实现。 */
+  checkReleaseUpdate?: () => Promise<UpdateCheckResult>
   /** 启动后静默检查的延迟（毫秒），0 表示不自动检查。 */
   autoCheckDelayMs?: number
   logger?: (message: string) => void
@@ -116,11 +121,15 @@ export interface UpdateManager {
 export function createUpdateManager(options: UpdateManagerOptions): UpdateManager {
   const prefs = readUpdatePrefs(options.prefsFile)
   const log = options.logger ?? ((message: string) => console.warn(`[updater] ${message}`))
+  // Linux 的官方产物是 tar.gz / deb / rpm（无 AppImage 自更新载体），
+  // 因此采用「自动检查 + 发现新版本后引导前往 Releases 下载」模式，而不是静默下载安装。
+  const linuxCheckOnly = (options.platform ?? process.platform) === 'linux'
   let status: UpdateStatus = {
     phase: options.enabled ? 'idle' : 'disabled',
     currentVersion: options.currentVersion,
     channel: prefs.channel,
     canInstall: false,
+    manualDownload: linuxCheckOnly || undefined,
     skippedVersion: prefs.skippedVersion || undefined,
     message: options.enabled ? undefined : (options.disabledReason ?? '当前环境未启用自动更新')
   }
@@ -256,9 +265,63 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
     return updater
   }
 
+  const checkLinuxRelease = async (manual: boolean): Promise<UpdateStatus> => {
+    checking = true
+    publish({ phase: 'checking', message: undefined, progress: undefined, canInstall: false })
+    try {
+      const result = await (options.checkReleaseUpdate
+        ? options.checkReleaseUpdate()
+        : checkForUpdate({ currentVersion: options.currentVersion }))
+      const now = new Date().toISOString()
+      if (result.status === 'update' && result.version) {
+        if (!manual && prefs.skippedVersion === result.version) {
+          return publish({
+            phase: 'idle',
+            latestVersion: result.version,
+            canInstall: false,
+            manualDownload: true,
+            progress: undefined,
+            lastCheckedAt: now,
+            message: `已跳过版本 v${result.version}`
+          })
+        }
+        if (prefs.skippedVersion === result.version) {
+          prefs.skippedVersion = ''
+          writeUpdatePrefs(options.prefsFile, prefs)
+        }
+        return publish({
+          phase: 'available',
+          latestVersion: result.version,
+          skippedVersion: prefs.skippedVersion || undefined,
+          canInstall: false,
+          manualDownload: true,
+          progress: undefined,
+          lastCheckedAt: now,
+          message: `发现新版本 v${result.version}，Linux 版请前往 Releases 下载安装包（tar.gz / deb / rpm）`
+        })
+      }
+      if (result.status === 'latest') {
+        return publish({
+          phase: 'not-available',
+          latestVersion: result.version,
+          canInstall: false,
+          progress: undefined,
+          lastCheckedAt: now,
+          message: undefined
+        })
+      }
+      return publish({ phase: 'error', message: result.error ?? '检查更新失败', lastCheckedAt: now })
+    } catch (error) {
+      return publish({ phase: 'error', message: errorMessage(error), lastCheckedAt: new Date().toISOString() })
+    } finally {
+      checking = false
+    }
+  }
+
   const check = async (checkOptions: { manual?: boolean } = {}): Promise<UpdateStatus> => {
     if (!options.enabled) return status
     if (checking) return status
+    if (linuxCheckOnly) return checkLinuxRelease(Boolean(checkOptions.manual))
     const active = ensureUpdater()
     if (!active) return status
     if (checkOptions.manual) {

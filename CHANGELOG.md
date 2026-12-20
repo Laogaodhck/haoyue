@@ -16,6 +16,14 @@
 - **可访问性基线**：新增 `useFocusTrap`（打开聚焦首个可交互元素、Tab 循环、关闭回焦），已接入关于、首次引导、产物中心、文档预览四个弹窗。
 - **工具调用统一能力**：`ToolResult` 新增 `ErrorCode` / `Retryable` / `RetryAfterMs`；`ITool` 新增 `TimeoutSeconds` 与 `Idempotent`。Agent 执行层对带超时工具统一兜底、对只读幂等工具的可重试失败自动重试一次并提示重试原因。`WebFetch` 对 429/5xx/网络/超时返回可重试错误码与 `Retry-After`；`McpClient` 支持构造期配置超时，MCP 工具适配器声明 75 秒执行超时并区分瞬时传输错误。
 
+### 架构遗留三项落地（大组件 / MCP 按需发现 / Linux 更新与签名）
+
+- **`App.vue` 继续瘦身**：把会话消息派生（`buildConversationItems` / `buildActiveThreadSteps` / 分支构建 `buildBranchThread` / `branchTitleOf` / `branchKeepCount`）、虚拟列表高度测量指令（`v-measure.ts`）、全局快捷键处理（`useGlobalShortcuts`）与空任务工厂（`createEmptyThread`）拆为独立模块；`App.vue` 由 1974 行降至 1833 行，`check-line-budget.mjs` 行数预算同步由 2000 下调到 1850。
+- **MCP 工具按需检索**：新增内置工具 `mcp_tool_search`（`McpToolSearchTool`）与提示词 `prompts/tool/mcp_tool_search.txt`。注册的 MCP 工具超过 8 个时，`ActiveTools` 默认只暴露 `mcp_tool_search` 与本回合已激活的 MCP 工具；模型按关键词检索后，匹配工具的摘要与完整参数 schema 返回并写入 `TurnExecutionScope` 激活集合，后续步骤直接调用；小目录（≤8）保持全量直出并隐藏搜索工具。
+- **工具执行指标看板**：新增 `ToolMetricsStore`（按工具记录调用次数、失败、超时与耗时，追加写入 `~/.haoyue/tool-metrics.jsonl`，`HAOYUE_TOOL_METRICS_FILE` 可覆盖路径），Agent 工具执行完成后统一记录；新增 daemon RPC `tool.metrics`（契约同步、`contracts/daemon-contract.json` 快照与 TS SDK 更新，共 151 个 RPC）；设置 → 诊断与用量新增「工具执行指标」表，展示各工具调用量、成功率、平均 / P95 / 最大耗时与超时次数。
+- **Linux 桌面端自动更新**：`createUpdateManager` 新增 Linux 检查模式（`platform: 'linux'`）——打包版启动后自动检查 GitHub Releases 最新正式版，发现新版本进入 `available` 状态并标记 `manualDownload`，关于页展示「前往下载」与「跳过此版本」，不再只依赖启动时弹窗；Windows 仍走 `electron-updater` 静默下载安装。补充 Linux 检查模式单测。
+- **Windows 代码签名接入核对**：Release 工作流继续通过 `WINDOWS_CSC_LINK` / `WINDOWS_CSC_KEY_PASSWORD` 映射 `CSC_LINK` / `CSC_KEY_PASSWORD` 交给 electron-builder 签名，并在配置证书时用 `Get-AuthenticodeSignature` 强制校验安装包证书链；`RELEASING.md` 补充证书配置、本地校验与失败排查说明。
+
 ## [1.3.49] - 2026-12-20
 
 ### 新功能（P0 体验闭环）

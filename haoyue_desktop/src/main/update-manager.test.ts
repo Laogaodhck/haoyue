@@ -3,6 +3,7 @@ import { strToU8, zipSync } from 'fflate'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { UpdateCheckResult } from '../shared/ipc.js'
 import {
   createUpdateManager,
   normalizeReleaseNotes,
@@ -148,6 +149,62 @@ describe('update-manager 纯逻辑', () => {
     expect(long.length).toBeLessThanOrEqual(104)
     expect(long.endsWith('…')).toBe(true)
     expect(normalizeReleaseNotes(null)).toBe('')
+  })
+})
+
+describe('update-manager Linux 检查模式', () => {
+  it('发现新版本时标记 manualDownload 并引导前往 Releases', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'haoyue-updater-linux-'))
+    try {
+      const manager = createUpdateManager({
+        enabled: true,
+        platform: 'linux',
+        currentVersion: '1.3.49',
+        prefsFile: join(dir, 'update-prefs.json'),
+        autoCheckDelayMs: 0,
+        onStatus: () => undefined,
+        checkReleaseUpdate: async () => ({ status: 'update', version: '1.4.0', url: 'https://github.com/Laogaodhck/haoyue/releases' })
+      })
+      const available = await manager.check({ manual: true })
+      expect(available.phase).toBe('available')
+      expect(available.latestVersion).toBe('1.4.0')
+      expect(available.manualDownload).toBe(true)
+      expect(available.canInstall).toBe(false)
+      expect(available.message).toContain('Releases')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('已是最新 / 检查失败 / 跳过版本分支状态正确', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'haoyue-updater-linux-'))
+    try {
+      let next: UpdateCheckResult = { status: 'latest', version: '1.3.49', url: 'https://github.com/Laogaodhck/haoyue/releases' }
+      const manager = createUpdateManager({
+        enabled: true,
+        platform: 'linux',
+        currentVersion: '1.3.49',
+        prefsFile: join(dir, 'update-prefs.json'),
+        autoCheckDelayMs: 0,
+        onStatus: () => undefined,
+        checkReleaseUpdate: async () => next
+      })
+      expect((await manager.check()).phase).toBe('not-available')
+      next = { status: 'unavailable', error: 'HTTP 503' }
+      const failed = await manager.check()
+      expect(failed.phase).toBe('error')
+      expect(failed.message).toContain('503')
+      next = { status: 'update', version: '1.4.0', url: 'https://github.com/Laogaodhck/haoyue/releases' }
+      await manager.check()
+      await manager.skipVersion('1.4.0')
+      const skipped = await manager.check()
+      expect(skipped.phase).toBe('idle')
+      expect(skipped.message).toContain('已跳过')
+      const manual = await manager.check({ manual: true })
+      expect(manual.phase).toBe('available')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

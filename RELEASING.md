@@ -113,6 +113,22 @@ git push origin main --tags
 
 未配置时两个变量为空串，electron-builder 自动跳过签名，产物保持可用但带 SmartScreen 提示。签名后再分发到用户手上可减少「未知发布者」警告；证书轮换时只需更新 secret，无需改流水线。
 
+配置与排查要点：
+
+1. 将代码签名证书（EV / OV PFX）转为 base64 写入 `WINDOWS_CSC_LINK`，PFX 密码写入 `WINDOWS_CSC_KEY_PASSWORD`；也可直接填 https URL。
+2. 配置后重新触发 Release 流水线，`desktop-windows` 作业会先由 electron-builder 对 Setup 与便携版 exe 做 Authenticode 签名（含 RFC 3161 时间戳），随后执行 `Get-AuthenticodeSignature`，状态不是 `Valid` 时直接失败，避免发布未签名或证书链不完整的包。
+3. 本地复核：`Get-AuthenticodeSignature .\publish\Haoyue-Setup-<版本>-win-x64.exe | Format-List Status, StatusMessage, SignerCertificate`；若流水线在校验步骤失败，优先检查 PFX 是否过期、密码是否正确以及证书链是否包含中间证书。
+4. 若仓库改用硬件令牌 / 云签名服务（Azure Trusted Signing 等），保留两个 secret 的注入位置，改为在 `desktop-windows` 作业调用对应签名工具即可；校验步骤无需改动。
+
+## Linux 桌面端更新策略
+
+Linux 官方产物为 `deb / rpm / tar.gz`，没有 AppImage 自更新载体，因此不启用 `electron-updater` 静默安装，而是采用「自动检查 + 引导下载」模式：
+
+- 打包版启动后由主进程 `createUpdateManager`（`platform === 'linux'` 分支）静默请求 GitHub Releases 最新正式版并比较版本号；
+- 发现新版本时 `UpdateStatus.phase = 'available'` 且 `manualDownload = true`，关于页展示「前往下载」与「跳过此版本」，不显示下载进度；
+- 手动「检查更新」会重新纳入已跳过版本；检查失败（离线 / 限流 / 超时）展示错误信息并可重试；
+- Windows 平台行为不变：`electron-updater` 静默下载，下载完成后在关于页「重启并安装」。
+
 ## 平台支持范围
 
 - 桌面端（Electron）：**Windows x64**（NSIS 安装包 / 便携版）与 **Linux x64**（deb / rpm / 便携版）。

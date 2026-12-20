@@ -214,7 +214,7 @@ public sealed partial class Agent
         var model = turnHasImages ? ResolveVisionModel(s.Workspace) : ResolveStepModel(s.Workspace);
         var requiresVision = turnHasImages && model.Model.Capabilities.Vision;
         var effectiveNetworkEnabled = s.Session.Header.NetworkEnabled && s.Config.NetworkEnabled;
-        var tools = ActiveTools(s.Workspace, model, effectiveNetworkEnabled, s.SkillTriggerContext);
+        var tools = ActiveTools(s.Workspace, model, effectiveNetworkEnabled, s.SkillTriggerContext, s.Scope);
         // 工具调用能力探测（P1-2.1）：Capabilities.ToolCalling 是纯用户声明，
         // 本地客户端直接忽略 request.Tools。探测明确不支持时不注入工具 schema——
         // 否则模型空谈工具且每步白烧 schema token。Unknown（探测失败）保持旧行为。

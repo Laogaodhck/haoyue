@@ -1109,6 +1109,12 @@ export class DaemonClient {
     usageGet: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
       this.call("usage.get", params),
     /**
+     * 查询按工具维度的调用次数、成功率与耗时指标
+     * 终态事件：result, error
+     */
+    toolMetrics: (params: Record<string, unknown> = {}): Promise<DaemonEvent> =>
+      this.call("tool.metrics", params),
+    /**
      * 查询按日用量时间线
      * 终态事件：result, error
      */

@@ -218,6 +218,7 @@ export const DAEMON_METHODS = [
   'agent.subagents.save',
   'agent.subagents.delete',
   'usage.get',
+  'tool.metrics',
   'usage.timeline',
   'session.list',
   'session.search',

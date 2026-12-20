@@ -25,6 +25,29 @@ export function plainImages(images?: ImageAttachment[]): ImageAttachment[] {
 }
 
 export const makeId = (): string => crypto.randomUUID()
+
+/** 创建一个「未开始的新任务」线程对象（默认推理强度 High、联网开启、统计清零）。 */
+export function createEmptyThread(projectId?: string): ThreadItem {
+  return {
+    id: makeId(),
+    title: '新任务',
+    projectId,
+    updatedAt: Date.now(),
+    messages: [],
+    reasoningLevel: ReasoningLevel.High,
+    networkEnabled: true,
+    archived: false,
+    stats: {
+      llmRounds: 0,
+      executionSteps: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalInputTokens: 0,
+      cachedInputTokens: 0,
+      outputElapsedMs: 0
+    }
+  }
+}
 export const pathName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
 export const normalizePath = (path: string): string => path.replace(/\\/g, '/').replace(/\/$/, '').toLocaleLowerCase()
 export const samePath = (left?: string, right?: string): boolean => Boolean(left && right && normalizePath(left) === normalizePath(right))

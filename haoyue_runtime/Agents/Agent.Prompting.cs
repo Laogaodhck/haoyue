@@ -119,7 +119,7 @@ public sealed partial class Agent
         return basePrompt;
     }
 
-    private IReadOnlyList<ITool> ActiveTools(WorkspaceInfo workspace, ModelInfo model, bool networkEnabled, string? skillTriggerContext = null)
+    private IReadOnlyList<ITool> ActiveTools(WorkspaceInfo workspace, ModelInfo model, bool networkEnabled, string? skillTriggerContext = null, TurnExecutionScope? scope = null)
     {
         var rawMode = workspace.Config?.Mode ?? configStore.Config.Agent.Mode;
         var mode = AgentModeExtensions.Parse(rawMode);
@@ -172,6 +172,21 @@ public sealed partial class Agent
         if (mode.IsReadOnly())
         {
             available = available.Where(t => !t.Mutating).ToList();
+        }
+
+        // MCP 按需发现：远程工具全量注入会显著膨胀工具 schema 与提示词前缀。
+        // 超过阈值时只直出本回合已通过 mcp_tool_search 激活的工具，并保留搜索工具；
+        // 小目录隐藏搜索工具、保持全量直出（行为与历史一致）。
+        var mcpCount = available.Count(t => t.Name.StartsWith("mcp__", StringComparison.OrdinalIgnoreCase));
+        if (mcpCount > Tools.Builtin.McpToolSearchTool.DeferThreshold)
+        {
+            available = available.Where(t =>
+                !t.Name.StartsWith("mcp__", StringComparison.OrdinalIgnoreCase)
+                || scope?.IsMcpToolActivated(t.Name) == true).ToList();
+        }
+        else
+        {
+            available = available.Where(t => t.Name != Tools.Builtin.McpToolSearchTool.ToolName).ToList();
         }
 
         // The complete tool schema is part of the provider's cached prompt prefix. MCP

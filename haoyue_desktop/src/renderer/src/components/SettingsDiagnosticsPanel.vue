@@ -41,11 +41,23 @@ interface UsageInfo {
   successRate: number
 }
 
+interface ToolMetricInfo {
+  tool: string
+  calls: number
+  failures: number
+  successRate: number
+  avgMs: number
+  p95Ms: number
+  maxMs: number
+  timeouts: number
+}
+
 const loading = ref(false)
 const action = ref('')
 const usageDays = ref(14)
 const checks = ref<HealthCheck[]>([])
 const usage = ref<UsageInfo[]>([])
+const toolMetrics = ref<ToolMetricInfo[]>([])
 const timeline = ref<TimelinePoint[]>([])
 const desktopInfo = ref<AppInfo | null>(null)
 const logTail = ref('')
@@ -90,14 +102,16 @@ async function loadDiagnostics(): Promise<void> {
   if (!props.connected) return
   loading.value = true
   try {
-    const [healthData, usageData, timelineData] = await Promise.all([
+    const [healthData, usageData, timelineData, toolMetricData] = await Promise.all([
       requestJson<HealthCheck[]>('doctor.run'),
       requestJson<UsageInfo[]>('usage.get', { days: usageDays.value }),
-      requestJson<TimelinePoint[]>('usage.timeline', { days: usageDays.value })
+      requestJson<TimelinePoint[]>('usage.timeline', { days: usageDays.value }),
+      requestJson<ToolMetricInfo[]>('tool.metrics', { days: usageDays.value }).catch(() => [] as ToolMetricInfo[])
     ])
     checks.value = healthData
     usage.value = usageData
     timeline.value = timelineData
+    toolMetrics.value = toolMetricData
     void loadDaemonLogTail()
   } catch (reason) {
     emit('error', reason instanceof Error ? reason.message : String(reason))
@@ -376,6 +390,48 @@ onMounted(() => { void loadDiagnostics() })
             </strong>
           </td>
           <td>{{ Math.round(item.avgLatencyMs) }} ms</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Per-tool success rate & latency metrics -->
+  <div class="diagnostics-sub-heading">
+    <div>
+      <h4>工具执行指标</h4>
+      <small>
+        {{ toolMetrics.length > 0 ? `共 ${toolMetrics.length} 个工具 · 反映成功率、平均 / P95 耗时与超时` : '暂无工具调用记录；执行一次工具后重新检查' }}
+      </small>
+    </div>
+  </div>
+
+  <section v-if="toolMetrics.length > 0" class="usage-table-wrap">
+    <table class="usage-table">
+      <thead>
+        <tr>
+          <th style="text-align: left;">工具</th>
+          <th>调用</th>
+          <th>成功率</th>
+          <th>平均耗时</th>
+          <th>P95</th>
+          <th>最大耗时</th>
+          <th>超时</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="item in toolMetrics" :key="item.tool">
+          <td style="text-align: left;">
+            <strong>{{ item.tool }}</strong>
+            <small v-if="item.failures > 0" class="table-sub-detail">失败 {{ item.failures }} 次</small>
+          </td>
+          <td>{{ item.calls.toLocaleString() }}</td>
+          <td>
+            <span :class="['cache-rate', { 'rate-warn': item.successRate < 90 }]">{{ Math.round(item.successRate) }}%</span>
+          </td>
+          <td>{{ Math.round(item.avgMs).toLocaleString() }} ms</td>
+          <td>{{ item.p95Ms.toLocaleString() }} ms</td>
+          <td>{{ item.maxMs.toLocaleString() }} ms</td>
+          <td>{{ item.timeouts.toLocaleString() }}</td>
         </tr>
       </tbody>
     </table>

@@ -346,6 +346,7 @@ public sealed partial class DaemonServer : IAsyncDisposable
                     case "agent.subagents.save": await Handle_agent_subagents_save(request, id, context).ConfigureAwait(false); break;
                     case "agent.subagents.delete": await Handle_agent_subagents_delete(request, id, context).ConfigureAwait(false); break;
                     case "usage.get": await Handle_usage_get(request, id, context).ConfigureAwait(false); break;
+                case "tool.metrics": await Handle_tool_metrics(request, id, context).ConfigureAwait(false); break;
                     case "usage.timeline": await Handle_usage_timeline(request, id, context).ConfigureAwait(false); break;
                     case "doctor.run": await Handle_doctor_run(request, id, context).ConfigureAwait(false); break;
                     case "project.list": await Handle_project_list(request, id, context).ConfigureAwait(false); break;

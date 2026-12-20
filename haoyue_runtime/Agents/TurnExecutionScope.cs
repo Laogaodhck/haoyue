@@ -59,12 +59,32 @@ public sealed class TurnExecutionScope(string sessionId, string workspaceRoot)
     // 刻意不做成图引擎或消息总线——TurnExecutionScope 的定位是回合内的执行台账，
     // 黑板只是它多出的一块可读写白板，生命周期随回合结束而清空。
     private readonly List<BlackboardEntry> _blackboard = [];
+    // MCP 按需发现：本回合经 mcp_tool_search 激活的远程工具名。
+    private readonly HashSet<string> _activatedMcpTools = new(StringComparer.OrdinalIgnoreCase);
 
     public string SessionId => sessionId;
     public string WorkspaceRoot => workspaceRoot;
     public bool CompensationTruncated { get; private set; }
     public IReadOnlyList<TurnStepRecord> Steps { get { lock (_gate) return [.. _steps]; } }
     public IReadOnlyList<UndoableFileChange> Changes { get { lock (_gate) return [.. _changes]; } }
+
+    /// <summary>激活一个 MCP 工具（本回合后续模型步会带上它的 schema）。</summary>
+    public void ActivateMcpTool(string name)
+    {
+        lock (_gate) _activatedMcpTools.Add(name);
+    }
+
+    /// <summary>该 MCP 工具是否已在本回合被检索激活。</summary>
+    public bool IsMcpToolActivated(string name)
+    {
+        lock (_gate) return _activatedMcpTools.Contains(name);
+    }
+
+    /// <summary>本回合已激活的 MCP 工具名快照。</summary>
+    public IReadOnlyList<string> ActivatedMcpTools()
+    {
+        lock (_gate) return [.. _activatedMcpTools];
+    }
 
     /// <summary>崩溃对账观察者（daemon 逐步骤重写 active-turns 日志）。放在台账上而不是 Agent 实例上，
     /// 是为了让共享父台账的子代理步骤同样进日志：否则一次崩溃会留下「文件已改但日志里没有」的

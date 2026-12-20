@@ -326,6 +326,7 @@ public sealed partial class Agent
             break;
         }
         stopwatch.Stop();
+        ToolMetricsStore.Record(tool.Name, result.Success, stopwatch.ElapsedMilliseconds, result.ErrorCode);
 
         events.Publish(new ToolCallCompletedEvent(
             call.Id, call.Name, result.Success,

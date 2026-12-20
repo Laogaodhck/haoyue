@@ -230,6 +230,18 @@ const percent = computed(() => {
             已是最新版本<span v-if="status?.currentVersion">（v{{ status.currentVersion }}）</span>。
           </p>
           <template v-else-if="phase === 'available' || phase === 'downloading'">
+            <template v-if="status?.manualDownload">
+              <p class="about-update-status about-update-available">
+                发现新版本 v{{ status?.latestVersion }}，请下载对应 Linux 安装包（tar.gz / deb / rpm）覆盖安装。
+              </p>
+              <div class="about-update-actions">
+                <button type="button" class="about-update-primary" @click="openReleasesPage">
+                  <Download :size="13" /> 前往下载
+                </button>
+                <button type="button" class="about-update-link" @click="skipCurrentVersion">跳过此版本</button>
+              </div>
+            </template>
+            <template v-else>
             <p class="about-update-status about-update-available">
               发现新版本 v{{ status?.latestVersion }}，正在后台下载
               <span v-if="percent > 0">（{{ percent }}%<template v-if="formatBytes(status?.transferred)"> · {{ formatBytes(status?.transferred) }} / {{ formatBytes(status?.total) }}</template>）</span>
@@ -238,6 +250,7 @@ const percent = computed(() => {
               <span :style="{ width: `${percent}%` }" />
             </div>
             <button type="button" class="about-update-link" @click="skipCurrentVersion">跳过此版本</button>
+            </template>
           </template>
           <template v-else-if="phase === 'downloaded'">
             <p class="about-update-status about-update-available">

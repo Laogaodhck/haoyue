@@ -7,7 +7,7 @@
 export const CONTRACT_VERSION = "1.0";
 export const PROTOCOL_VERSION = "2.2";
 
-/** 契约声明的全部 RPC 方法名（150 个）。 */
+/** 契约声明的全部 RPC 方法名（151 个）。 */
 export type MethodName =
   "ping" | "protocol.info" | "contract.export" | "daemon.lan.get"
   | "daemon.lan.set" | "events.recent" | "shutdown" | "chat"
@@ -40,13 +40,13 @@ export type MethodName =
   | "facts.pin" | "facts.restore" | "facts.confirm" | "team.list"
   | "team.save" | "team.delete" | "team.copy" | "team.run"
   | "team.cancel" | "team.runs" | "agent.subagents.list" | "agent.subagents.save"
-  | "agent.subagents.delete" | "usage.get" | "usage.timeline" | "session.list"
-  | "session.search" | "session.get" | "session.image" | "session.truncate"
-  | "session.fork" | "session.update" | "session.archive" | "session.delete"
-  | "session.new" | "project.list" | "project.upsert" | "project.remove"
-  | "evolution.inspect" | "evolution.reflect" | "evolution.pending-list" | "evolution.decide"
-  | "evolution.history" | "evolution.stats" | "evolution.config.get" | "evolution.config.set"
-  | "doctor.run" | "factory.reset"
+  | "agent.subagents.delete" | "usage.get" | "tool.metrics" | "usage.timeline"
+  | "session.list" | "session.search" | "session.get" | "session.image"
+  | "session.truncate" | "session.fork" | "session.update" | "session.archive"
+  | "session.delete" | "session.new" | "project.list" | "project.upsert"
+  | "project.remove" | "evolution.inspect" | "evolution.reflect" | "evolution.pending-list"
+  | "evolution.decide" | "evolution.history" | "evolution.stats" | "evolution.config.get"
+  | "evolution.config.set" | "doctor.run" | "factory.reset"
 
 /** 方法元数据：参数 schema、类别、终态事件。 */
 export interface MethodInfo {
@@ -937,6 +937,13 @@ export const METHODS: readonly MethodInfo[] = [
     name: "usage.get",
     category: "usage",
     description: "\u67e5\u8be2\u7528\u91cf\u805a\u5408",
+    paramsSchema: {"properties": {"days": {"description": "统计最近 N 天，缺省全量", "type": "integer"}}, "type": "object"},
+    terminalEvents: ["result", "error"],
+  },
+  {
+    name: "tool.metrics",
+    category: "usage",
+    description: "\u67e5\u8be2\u6309\u5de5\u5177\u7ef4\u5ea6\u7684\u8c03\u7528\u6b21\u6570\u3001\u6210\u529f\u7387\u4e0e\u8017\u65f6\u6307\u6807",
     paramsSchema: {"properties": {"days": {"description": "统计最近 N 天，缺省全量", "type": "integer"}}, "type": "object"},
     terminalEvents: ["result", "error"],
   },

@@ -1009,7 +1009,18 @@ public static class DaemonContract
         ("failures", SInteger("失败次数")),
         ("avgLatencyMs", SNumber("平均延迟毫秒"))));
 
-    /// <summary>体检结果项（doctor.run：运行时检查 + 提供商探测两类）。</summary>
+    /// <summary>工具执行指标行（tool.metrics 返回按 tool 分组的数组）。</summary>
+   private static readonly JsonObject ToolMetricsResult = RArray(RObject(
+   ("tool", SString("工具名称")),
+   ("calls", SInteger("调用次数")),
+   ("failures", SInteger("失败次数")),
+   ("successRate", SNumber("成功率（百分比 0-100）")),
+   ("avgMs", SNumber("平均耗时（毫秒）")),
+   ("p95Ms", SInteger("P95 耗时（毫秒）")),
+   ("maxMs", SInteger("最大耗时（毫秒）")),
+   ("timeouts", SInteger("超时次数"))));
+
+   /// <summary>体检结果项（doctor.run：运行时检查 + 提供商探测两类）。</summary>
     private static readonly JsonObject DoctorCheckResult = RArray(RObject(
         ("name", SString("检查项")),
         ("ok", SBoolean("是否通过")),
@@ -2000,6 +2011,9 @@ public static class DaemonContract
         M("usage.get", "usage", "查询用量聚合", parameters: SObject(
             ("days", SInteger("统计最近 N 天，缺省全量"), false)),
             result: UsageResult, errors: E(DaemonErrorCode.InvalidParams)),
+        M("tool.metrics", "usage", "查询按工具维度的调用次数、成功率与耗时指标", parameters: SObject(
+            ("days", SInteger("统计最近 N 天，缺省全量"), false)),
+            result: ToolMetricsResult, errors: E(DaemonErrorCode.InvalidParams)),
         M("usage.timeline", "usage", "查询按日用量时间线", parameters: SObject(
             ("days", SInteger("1..90，缺省 14"), false)),
             result: UsageTimelineResult, errors: E(DaemonErrorCode.InvalidParams)),

@@ -151,6 +151,13 @@ public sealed partial class DaemonServer
             _ => Task.FromResult(_admin.Usage(Params(request))), context.ConnectionCt).ConfigureAwait(false);
     }
 
+    private async Task Handle_tool_metrics(JsonObject request, long id, ConnectionContext context)
+    {
+        await RunAdminAsync(context.Writer, context.WriterGate, id, false,
+            _ => Task.FromResult(Haoyue.Runtime.Tools.ToolMetricsStore.ToJson(Params(request)["days"]?.GetValue<int?>())),
+            context.ConnectionCt).ConfigureAwait(false);
+    }
+
     private async Task Handle_usage_timeline(JsonObject request, long id, ConnectionContext context)
     {
         await RunAdminAsync(context.Writer, context.WriterGate, id, false,

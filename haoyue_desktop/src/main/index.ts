@@ -1397,10 +1397,10 @@ if (!hasSingleInstanceLock) {
     }
     createWindow()
     registerGlobalShortcuts()
-    const updaterEnabled = app.isPackaged && process.platform === 'win32' && process.env.HAOYUE_E2E !== '1'
+    const updaterEnabled = app.isPackaged && (process.platform === 'win32' || process.platform === 'linux') && process.env.HAOYUE_E2E !== '1'
     updateManager = createUpdateManager({
       enabled: updaterEnabled,
-      disabledReason: process.platform === 'win32'
+      disabledReason: process.platform === 'win32' || process.platform === 'linux'
         ? '开发模式或未打包版本不启用自动更新'
         : '当前平台暂不支持应用内自动更新，请从发布页下载新版本',
       currentVersion: app.getVersion(),
@@ -1415,8 +1415,8 @@ if (!hasSingleInstanceLock) {
       }
     })
     nativeTheme.on('updated', syncNativeWindowTheme)
-    // Windows 安装版由 electron-updater 静默检查；其它平台退回「发现新版本 → 发布页」提示。
-    if (!updaterEnabled && process.platform !== 'win32') {
+    // Windows 安装版由 electron-updater 静默下载安装；Linux 打包版自动检查并引导前往 Releases 下载；其它平台保留提示。
+    if (!updaterEnabled && process.platform !== 'win32' && process.platform !== 'linux') {
       void promptForUpdates().catch(() => undefined)
     }
 

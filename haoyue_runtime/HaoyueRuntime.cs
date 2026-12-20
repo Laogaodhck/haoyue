@@ -381,6 +381,7 @@ public sealed class HaoyueRuntime : IAsyncDisposable, IDisposable
                      new TextToSpeechTool(prompts, _services.GetRequiredService<IConfigStore>()),
                      new DocRenderTool(prompts, _services.GetRequiredService<IConfigStore>()),
                      new DeclareSkillTool(_services.GetRequiredService<ISkillManager>(), prompts),
+                     new McpToolSearchTool(prompts, Tools),
                  })
             Tools.Register(tool);
 

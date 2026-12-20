@@ -128,12 +128,20 @@ jobs:
           if ($proc.ExitCode -ne 0) { Write-Error "Tauri installer exited with $($proc.ExitCode)" }
           if (-not (Test-Path (Join-Path $dir "runtime/haoyue.exe"))) { Write-Error "runtime/haoyue.exe missing from installed layout" }
           if (Test-Path (Join-Path $dir "runtime/runtimes/win-x64/native/cuda12")) { Write-Error "slim installer must not bundle cuda12 native backend" }
+          if (-not (Test-Path (Join-Path $dir "runtime/runtimes/win-x64/native/avx2/llama.dll"))) { Write-Error "CPU native backend missing from installed layout" }
           $env:HAOYUE_E2E = "1"
           $app = Start-Process -FilePath (Join-Path $dir "haoyue-desktop.exe") -ArgumentList "--hidden" -PassThru
           Start-Sleep -Seconds 15
           if ($app.HasExited) { Write-Error "installed Tauri app exited early with $($app.ExitCode)" }
-          $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe"
-          if (-not $child) { Write-Error "installed Tauri app did not spawn the managed runtime daemon" }
+          $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe" | Select-Object -First 1
+          # 首次冷启动可能超过 15 s：轮询等待 Runtime 子进程，最多再 45 s
+          $deadline = (Get-Date).AddSeconds(45)
+          while (-not $child -and (Get-Date) -lt $deadline) {
+            if ($app.HasExited) { Write-Error "installed Tauri app exited early with $($app.ExitCode)" }
+            Start-Sleep -Milliseconds 500
+            $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe" | Select-Object -First 1
+          }
+          if (-not $child) { Write-Error "installed Tauri app did not spawn the managed runtime daemon within 60 s" }
           if ($child.ExecutablePath -notlike "$dir*") { Write-Error "runtime spawned from unexpected path: $($child.ExecutablePath)" }
           Write-Host "Tauri installed smoke passed: runtime at $($child.ExecutablePath)"
           taskkill /PID $app.Id /T /F | Out-Null

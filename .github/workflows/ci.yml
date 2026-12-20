@@ -290,8 +290,15 @@ jobs:
           $app = Start-Process -FilePath (Join-Path $dir "haoyue-desktop.exe") -ArgumentList "--hidden" -PassThru
           Start-Sleep -Seconds 15
           if ($app.HasExited) { Write-Error "installed app exited early with $($app.ExitCode)" }
-          $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe"
-          if (-not $child) { Write-Error "installed app did not spawn the managed runtime daemon" }
+          $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe" | Select-Object -First 1
+          # 首次冷启动（WebView2 初始化 + 杀软扫描精简 Runtime）可能超过 15 s：轮询等待 Runtime 子进程，最多再 45 s
+          $deadline = (Get-Date).AddSeconds(45)
+          while (-not $child -and (Get-Date) -lt $deadline) {
+            if ($app.HasExited) { Write-Error "installed app exited early with $($app.ExitCode)" }
+            Start-Sleep -Milliseconds 500
+            $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe" | Select-Object -First 1
+          }
+          if (-not $child) { Write-Error "installed app did not spawn the managed runtime daemon within 60 s" }
           if ($child.ExecutablePath -notlike "$dir*") { Write-Error "runtime spawned from unexpected path: $($child.ExecutablePath)" }
           Write-Host "installed smoke passed: runtime at $($child.ExecutablePath)"
           taskkill /PID $app.Id /T /F | Out-Null

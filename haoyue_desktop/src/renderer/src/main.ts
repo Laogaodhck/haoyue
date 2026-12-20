@@ -1,3 +1,5 @@
+// Rust/Tauri 壳兼容桥必须最先求值：它在 Tauri 中注入 window.haoyue，Electron 中为空操作。
+import './desktop/tauri-bridge'
 import { createApp } from 'vue'
 import App from './App.vue'
 import './styles.css'

@@ -119,4 +119,21 @@ describe('readDaemonLogTail', () => {
     expect(tail.text).toContain('llama_kv_cache: out of memory')
     expect(redactLogSecrets('sk-abcdef0123456789')).toBe('sk-<已脱敏>')
   })
+
+  it('redacts bearer credentials without leaving the raw token behind', () => {
+    // 回归：曾先执行键名规则，把 `Authorization: Bearer xxx` 里的 `Bearer` 当作值替换，
+    // 令牌原文 xxx 反而完整留在日志里。需与 Rust 壳 log.rs 的脱敏顺序一致。
+    const header = redactLogSecrets('Authorization: Bearer abcdefghijklmnop')
+    expect(header).not.toContain('abcdefghijklmnop')
+    expect(header).toContain('<已脱敏>')
+
+    const basic = redactLogSecrets('Proxy-Authorization: Basic dXNlcjpwYXNzd29yZA==')
+    expect(basic).not.toContain('dXNlcjpwYXNzd29yZA==')
+    expect(basic).toContain('<已脱敏>')
+
+    // 独立的 `token` 键同样需要脱敏（例如 Runtime 错误里回显的 token=... 片段）。
+    const tokenKey = redactLogSecrets('handshake failed token=supersecrettoken123')
+    expect(tokenKey).not.toContain('supersecrettoken123')
+    expect(tokenKey).toContain('token=<已脱敏>')
+  })
 })

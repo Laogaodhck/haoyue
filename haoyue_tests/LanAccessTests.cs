@@ -109,21 +109,31 @@ public sealed class LanAccessTests : IAsyncDisposable
     public async Task LanAccess_ApplyPersistsAndValidatesSettings()
     {
         var (lan, _, configStore) = await StartLanAsync(enabled: false);
-        var port = GetFreePort();
 
-        var status = JsonNode.Parse(lan.Apply(new JsonObject
+        // GetFreePort 释放端口到监听真正 bind 之间存在窗口：并行测试的客户端套接字或系统临时端口
+        // 可能抢占该端口，导致首次 bind 失败（Linux CI 曾偶发 "listener did not rebind"）。
+        // 这里换新空闲端口重试 Apply（同时也在验证重复热重启），而不是偶然失败一次就判死。
+        const int maxAttempts = 6;
+        var port = 0;
+        var running = false;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            ["enabled"] = true,
-            ["bindAddress"] = "127.0.0.1",
-            ["port"] = port,
-        }))!.AsObject();
-        Assert.True(status["enabled"]!.GetValue<bool>());
-        Assert.Equal(port, status["port"]!.GetValue<int>());
-        // 热生效：daemon.lan.set 之后监听循环按新配置重新绑定，无需重启进程。
-        var deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!lan.Status()["running"]!.GetValue<bool>() && DateTime.UtcNow < deadline)
-            await Task.Delay(25);
-        Assert.True(lan.Status()["running"]!.GetValue<bool>(), "listener did not rebind after daemon.lan.set");
+            port = GetFreePort();
+            var status = JsonNode.Parse(lan.Apply(new JsonObject
+            {
+                ["enabled"] = true,
+                ["bindAddress"] = "127.0.0.1",
+                ["port"] = port,
+            }))!.AsObject();
+            Assert.True(status["enabled"]!.GetValue<bool>());
+            Assert.Equal(port, status["port"]!.GetValue<int>());
+            // 热生效：daemon.lan.set 之后监听循环按新配置重新绑定，无需重启进程。
+            running = await WaitLanRunningAsync(lan, TimeSpan.FromSeconds(1.5));
+            if (running) break;
+        }
+        Assert.True(
+            running,
+            $"listener did not rebind after daemon.lan.set (attempts={maxAttempts}, last error: {lan.Status()["error"]})");
 
         var persisted = File.ReadAllText(Path.Combine(_tempDir, "config.json"));
         Assert.Contains("\"daemon\"", persisted, StringComparison.Ordinal);
@@ -184,12 +194,30 @@ public sealed class LanAccessTests : IAsyncDisposable
         if (enabled)
         {
             // 监听启动是异步的：先确认真正进入监听态，再让测试连端口。
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!lan.Status()["running"]!.GetValue<bool>() && DateTime.UtcNow < deadline)
-                await Task.Delay(25);
-            Assert.True(lan.Status()["running"]!.GetValue<bool>(), "LAN listener did not start in time");
+            var running = await WaitLanRunningAsync(lan, TimeSpan.FromSeconds(2));
+            for (var attempt = 1; !running && attempt <= 4; attempt++)
+            {
+                // 探测空闲端口与实际 bind 之间可能被并行测试抢占，换端口重试而不是偶发失败。
+                lan.Apply(new JsonObject { ["port"] = GetFreePort() });
+                running = await WaitLanRunningAsync(lan, TimeSpan.FromSeconds(2));
+            }
+            Assert.True(
+                running,
+                $"LAN listener did not start in time (last error: {lan.Status()["error"]})");
         }
         return (lan, server, configStore);
+    }
+
+    /// <summary>轮询等待监听进入 running 态；超时返回 false，由调用方决定换端口重试。</summary>
+    private static async Task<bool> WaitLanRunningAsync(LanAccessServer lan, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (lan.Status()["running"]!.GetValue<bool>()) return true;
+            await Task.Delay(25);
+        }
+        return lan.Status()["running"]!.GetValue<bool>();
     }
 
     private static async Task<TcpClient> ConnectAsync(int port)

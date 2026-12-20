@@ -190,11 +190,90 @@ jobs:
         run: pnpm test
       - name: Typecheck & build
         run: pnpm build
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: haoyue_desktop/src-tauri -> target
+      - name: Rust fmt
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - name: Rust clippy (deny warnings)
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: E2E smoke (Playwright Electron)
         # 真实拉起 Electron 主进程 + preload + 渲染进程：验证首屏可交互、
         # 设置工作台 17 个分区可切换、「新增提供商」弹窗可开可关。
         # Playwright 只装 @playwright/test（不使用浏览器），无需 playwright install。
         run: pnpm test:e2e
+
+  desktop-rust-package:
+    # Rust/Tauri 原生壳安装包纳入每次 push 的打包冒烟：验证 NSIS 安装器真实产出，
+    # 且静默安装后 exe 能从安装目录旁的 runtime\ 拉起受管 Runtime 并完成启动。
+    name: Desktop Rust shell package smoke (NSIS)
+    runs-on: windows-latest
+    if: github.event_name == 'push'
+    defaults:
+      run:
+        working-directory: haoyue_desktop
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: haoyue_desktop/pnpm-lock.yaml
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: haoyue_desktop/src-tauri -> target
+      - name: Install desktop dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Stage runtime + renderer (reuse build.py)
+        # runtime/ 不入库（.gitignore），由 build.py 用同一套 .NET 自包含发布流程产出到
+        # haoyue_desktop/runtime/win-x64，Tauri 的 tauri.windows.conf.json 再把它整体打进安装器。
+        working-directory: .
+        run: python build.py --platform windows --target portable --use-current-version --skip-install --skip-tests
+      - name: Build NSIS installer (Tauri)
+        run: pnpm desktop:rust:dist
+      - name: Silent install + launch smoke test
+        shell: pwsh
+        working-directory: .
+        run: |
+          $setup = Get-ChildItem haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe | Select-Object -First 1
+          if (-not $setup) { Write-Error "NSIS installer not found" }
+          $dir = Join-Path $env:RUNNER_TEMP "haoyue-rust-install"
+          $proc = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$dir" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { Write-Error "installer exited with $($proc.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir "runtime/haoyue.exe"))) { Write-Error "runtime/haoyue.exe missing from installed layout" }
+          $env:HAOYUE_E2E = "1"
+          $app = Start-Process -FilePath (Join-Path $dir "haoyue-desktop.exe") -ArgumentList "--hidden" -PassThru
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { Write-Error "installed app exited early with $($app.ExitCode)" }
+          $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe"
+          if (-not $child) { Write-Error "installed app did not spawn the managed runtime daemon" }
+          if ($child.ExecutablePath -notlike "$dir*") { Write-Error "runtime spawned from unexpected path: $($child.ExecutablePath)" }
+          Write-Host "installed smoke passed: runtime at $($child.ExecutablePath)"
+          taskkill /PID $app.Id /T /F | Out-Null
+          if (Test-Path (Join-Path $dir "uninstall.exe")) {
+            Start-Process -FilePath (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-rust-windows
+          path: haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe
+          if-no-files-found: error
 
   desktop-package:
     # Release-time electron-builder configuration is validated on every push to

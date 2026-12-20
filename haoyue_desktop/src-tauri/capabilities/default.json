@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "主窗口、电脑操作浮层与审批弹窗的默认能力：仅允许调用应用自身命令与事件监听。",
+  "windows": ["main", "computer-overlay", "approval"],
+  "permissions": ["core:default"]
+}

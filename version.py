@@ -4,6 +4,8 @@
 统一版本号（major.minor.patch）同时存在于以下版本源，必须始终一致：
   - haoyue_cli/Ui/Banner.cs                         CLI 横幅与版本输出的展示来源
   - haoyue_desktop/package.json                     桌面端应用版本（electron-builder 安装包版本）
+  - haoyue_desktop/src-tauri/tauri.conf.json        Rust/Tauri 壳与 NSIS 安装器版本
+  - haoyue_desktop/src-tauri/Cargo.toml             Rust/Tauri 壳 crate 版本
   - haoyue_runtime/Providers/ApiVersionContract.cs  运行时产品版本（连接器 minRuntimeVersion 基准）
   - packaging/npm/staging/packages/*/package.json   npm 包快照（含 optionalDependencies 中的平台子包版本）
 
@@ -37,11 +39,15 @@ BANNER_FILE = REPO_ROOT / "haoyue_cli" / "Ui" / "Banner.cs"
 DESKTOP_PACKAGE = REPO_ROOT / "haoyue_desktop" / "package.json"
 STAGING_PACKAGES_ROOT = REPO_ROOT / "packaging" / "npm" / "staging" / "packages"
 API_VERSION_FILE = REPO_ROOT / "haoyue_runtime" / "Providers" / "ApiVersionContract.cs"
+TAURI_CONF = REPO_ROOT / "haoyue_desktop" / "src-tauri" / "tauri.conf.json"
+TAURI_CARGO = REPO_ROOT / "haoyue_desktop" / "src-tauri" / "Cargo.toml"
 
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 BANNER_RE = re.compile(r'(public const string Version = ")([^"]+)(")')
 API_VERSION_RE = re.compile(r'(public const string ProductVersion = ")([^"]+)(")')
 PACKAGE_VERSION_RE = re.compile(r'("version"\s*:\s*")([^"]+)(")')
+# 只匹配行首的 `version = "..."`（[package] 段）；依赖项里的 `{ version = ... }` 带缩进不会被误改。
+CARGO_VERSION_RE = re.compile(r'(?m)^(version\s*=\s*")([^"]+)(")')
 OPTIONAL_DEP_RE = re.compile(r'("haoyue-cli-[a-z0-9-]+"\s*:\s*")([^"]+)(")')
 
 
@@ -50,6 +56,8 @@ def version_pattern(path: Path) -> re.Pattern[str]:
         return BANNER_RE
     if path == API_VERSION_FILE:
         return API_VERSION_RE
+    if path == TAURI_CARGO:
+        return CARGO_VERSION_RE
     return PACKAGE_VERSION_RE
 
 
@@ -69,7 +77,7 @@ def write_text(path: Path, text: str) -> None:
 
 
 def version_files() -> list[Path]:
-    files = [BANNER_FILE, DESKTOP_PACKAGE, API_VERSION_FILE]
+    files = [BANNER_FILE, DESKTOP_PACKAGE, TAURI_CONF, TAURI_CARGO, API_VERSION_FILE]
     if STAGING_PACKAGES_ROOT.is_dir():
         files.extend(sorted(STAGING_PACKAGES_ROOT.glob("*/package.json")))
     return files
@@ -150,7 +158,7 @@ def report() -> bool:
         print("Haoyue 版本号不一致：")
     for path, version in versions.items():
         mark = "✓" if version == all_values[0] else "✗"
-        print(f"  {mark} {str(path.relative_to(REPO_ROOT)):<47} {version}")
+        print(f"  {mark} {str(path.relative_to(REPO_ROOT)):<58} {version}")
         for value in optional_deps.get(path, []):
             dep_mark = "✓" if value == all_values[0] else "✗"
             print(f"    {dep_mark} optionalDependencies <- {value}")

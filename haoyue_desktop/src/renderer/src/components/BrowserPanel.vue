@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, ArrowRight, ExternalLink, Globe2, RotateCw, X } from '@lucide/vue'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 /**
  * 右侧工作区「浏览」页签：内嵌 Electron <webview> 的可视化网页浏览。
@@ -9,6 +9,10 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
  * 地址栏提交前经主进程 web:check-url 校验；页面内的链接点击与 target=_blank
  * 由主进程 will-navigate / webContents.setWindowOpenHandler 兜底，命中白名单外
  * 站点时通过 web:blocked 事件回到这里展示原因。
+ *
+ * Tauri 壳没有 Electron <webview>：降级为 <iframe>，地址栏导航仍走同一份白名单校验，
+ * 但 iframe 内部的跳转无法被宿主拦截（跨源隔离）；且目标站点若禁止被嵌入
+ * （X-Frame-Options / CSP frame-ancestors）会显示空白，此时请用「在系统浏览器中打开」。
  */
 interface WebviewElement extends HTMLElement {
   loadURL(url: string): Promise<void>
@@ -26,7 +30,12 @@ const props = withDefaults(defineProps<{ open?: boolean }>(), { open: false })
 // WorkDock 关闭会连同本组件一起卸载，重开时用模块级变量恢复上次地址，避免「关掉就忘」。
 let lastUrl = ''
 
+/** Tauri 壳（tauri-bridge.ts 在启动时写入 data-runtime）没有 <webview>，改用 iframe 降级。 */
+const isTauri = document.documentElement.dataset.runtime === 'tauri'
+
 const view = ref<WebviewElement | null>(null)
+const frame = ref<HTMLIFrameElement | null>(null)
+const frameSrc = ref('')
 const address = ref('')
 const currentUrl = ref('')
 const loading = ref(false)
@@ -42,16 +51,32 @@ async function navigate(raw: string): Promise<void> {
     error.value = check.reason ?? '无法访问该地址'
     return
   }
-  const element = view.value
-  if (!element) return
   error.value = ''
   address.value = check.url
   currentUrl.value = check.url
   lastUrl = check.url
+  if (isTauri) {
+    loading.value = true
+    frameSrc.value = check.url
+    return
+  }
+  const element = view.value
+  if (!element) return
   void element.loadURL(check.url).catch(() => undefined)
 }
 
 function reload(): void {
+  if (isTauri) {
+    const url = currentUrl.value
+    if (!url) return
+    // 同源复用 iframe：先清空 src 触发重新导航。
+    loading.value = true
+    frameSrc.value = ''
+    void nextTick(() => {
+      frameSrc.value = url
+    })
+    return
+  }
   const element = view.value
   if (!element) return
   if (loading.value) {
@@ -59,6 +84,15 @@ function reload(): void {
     return
   }
   element.reload()
+}
+
+function handleFrameLoad(): void {
+  loading.value = false
+  if (frameSrc.value) {
+    currentUrl.value = frameSrc.value
+    address.value = frameSrc.value
+    lastUrl = frameSrc.value
+  }
 }
 
 function goBack(): void {
@@ -171,9 +205,15 @@ watch(() => props.open, (open) => {
     </div>
 
     <p v-if="error" class="browser-error" role="alert">{{ error }}</p>
+    <p v-if="isTauri" class="browser-error" style="opacity: 0.65" role="note">
+      Tauri 版以 iframe 嵌入：仅地址栏导航经白名单校验；站点禁止嵌入时请改用「在系统浏览器中打开」。
+    </p>
+
+    <iframe v-if="isTauri" ref="frame" class="browser-view" :src="frameSrc || undefined"
+      referrerpolicy="no-referrer" allowfullscreen @load="handleFrameLoad" />
 
     <!-- allowpopups 仅为不丢弃 target=_blank：主进程 setWindowOpenHandler 一律 deny，
          放行的目标改在同一视图内加载（见 web-guard.ts）。 -->
-    <webview ref="view" class="browser-view" partition="persist:haoyue-browser" allowpopups />
+    <webview v-else ref="view" class="browser-view" partition="persist:haoyue-browser" allowpopups />
   </div>
 </template>

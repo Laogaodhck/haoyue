@@ -84,11 +84,18 @@ const maxTailLines = 2000
  * 用户目录，但 UI 展示与「导出诊断包」是外发链路，出口处统一抹一遍。
  */
 export function redactLogSecrets(text: string): string {
-  return text
-    // JSON 里键与冒号之间还有一层引号（"api_key":"...")，两类写法都要覆盖。
-    .replace(/(api[_-]?key|authorization|proxy[_-]?authorization|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|secret)\s*"?\s*[=:]\s*"?\s*[^\s"',;}\]]+/gi, (_m, key: string) => `${key}=<已脱敏>`)
-    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/=._-]{8,}/gi, '$1 <已脱敏>')
-    .replace(/\bsk-[A-Za-z0-9_-]{12,}/g, 'sk-<已脱敏>')
+  return (
+    text
+      // 顺序与 Rust 壳 log.rs 保持一致：先抹 `Bearer/Basic xxx`，再抹键值对。
+      // 若反过来，`Authorization: Bearer xxx` 会被键名规则先吃掉 `Bearer`，令牌原文残留。
+      .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/=._-]{8,}/gi, '$1 <已脱敏>')
+      // JSON 里键与冒号之间还有一层引号（"api_key":"...")，两类写法都要覆盖。
+      .replace(
+        /(api[_-]?key|authorization|proxy[_-]?authorization|access[_-]?token|refresh[_-]?token|token|client[_-]?secret|password|secret)\s*"?\s*[=:]\s*"?\s*[^\s"',;}\]]+/gi,
+        (_m, key: string) => `${key}=<已脱敏>`
+      )
+      .replace(/\bsk-[A-Za-z0-9_-]{12,}/g, 'sk-<已脱敏>')
+  )
 }
 
 export interface DaemonLogTail {

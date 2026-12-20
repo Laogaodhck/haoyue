@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue'
+import { getCurrentScope, onScopeDispose, ref, type Ref } from 'vue'
 import { getFileExtension } from './app-helpers'
 import type { FileAttachment, ImageAttachment } from './types'
 
@@ -295,6 +295,68 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
     if (notices.length > 0) {
       dropNotice.value = notices.join('，')
       window.setTimeout(() => { dropNotice.value = '' }, 3000)
+    }
+  }
+
+  /**
+   * Tauri 壳专用：系统拖入的文件没有 HTML5 Drop 事件，只有原生拖放给出的绝对路径列表。
+   * 与 selectFiles 同语义：支持的图片走图片卡片（读 base64），其余按路径加入文件附件。
+   */
+  async function addDroppedPaths(paths: string[]): Promise<void> {
+    if (options.disabled() || paths.length === 0) return
+    let addedFileCount = 0
+    let addedImageCount = 0
+    const warnings: string[] = []
+
+    for (const path of paths) {
+      const name = path.split(/[/\\]/).pop() || 'file'
+      if (isImageFile(name) && options.supportsImages()) {
+        const fileData = await window.haoyue?.readFileBase64?.(path)
+        if (fileData) {
+          const warning = addImages([{
+            name,
+            mediaType: fileData.mediaType,
+            data: fileData.data,
+            sizeBytes: fileData.sizeBytes,
+            path
+          }])
+          if (warning) warnings.push(warning)
+          else addedImageCount++
+          continue
+        }
+      }
+      if (addFileByPath(path)) addedFileCount++
+    }
+
+    const notices: string[] = []
+    if (warnings.length > 0) notices.push(warnings.join(' '))
+    if (addedImageCount > 0) notices.push(`已添加 ${addedImageCount} 张图片`)
+    if (addedFileCount > 0) notices.push(`已附加 ${addedFileCount} 个文件`)
+    if (notices.length > 0) {
+      dropNotice.value = notices.join('，')
+      window.setTimeout(() => { dropNotice.value = '' }, 3000)
+    }
+  }
+
+  // Tauri 壳没有 Electron 的 getPathForFile，改为订阅主进程原生拖放事件（仅 Tauri 桥接提供该扩展）。
+  const onDropFiles = (window as unknown as {
+    haoyue?: { onDropFiles?: (listener: (paths: string[]) => void) => Promise<() => void> }
+  }).haoyue?.onDropFiles
+  if (typeof onDropFiles === 'function') {
+    let disposed = false
+    let disposeDrop: (() => void) | null = null
+    void onDropFiles((paths) => { void addDroppedPaths(paths) })
+      .then((dispose) => {
+        if (disposed) dispose()
+        else disposeDrop = dispose
+      })
+      .catch(() => undefined)
+    if (getCurrentScope()) {
+      onScopeDispose(() => {
+        disposed = true
+        disposeDrop?.()
+        disposeDrop = null
+      })
     }
   }
 

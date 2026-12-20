@@ -94,8 +94,9 @@ git push origin main --tags
 | 产物 | 说明 |
 | --- | --- |
 | `haoyue-cli-<版本>-<rid>.zip / .tar.gz` | CLI 自包含二进制 ×6（win/linux/macos × x64/arm64）；Windows 为 `.zip`，其余为 `.tar.gz` |
-| `Haoyue-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（配置签名证书后自动 Authenticode 签名；未配置则未签名，安装时有 SmartScreen 提示） |
-| `latest.yml` + `Haoyue-Setup-<版本>-win-x64.exe.blockmap` | 应用内自动更新元数据（electron-updater GitHub provider）：`latest.yml` 给出最新版本号 / 下载地址 / SHA-512，`.blockmap` 支持增量下载；两者与安装包一起随 Release 上传，`latest.yml` 的 `path` 必须与安装包文件名一致（由 `package.json` 的 `build.win.artifactName` 保证）。**每个正式版本的 Release 都不能省略这两个文件**，否则已安装桌面端检查更新会失败 |
+| `Haoyue-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Electron 壳，**当前主推包**；配置签名证书后自动 Authenticode 签名；未配置则未签名，安装时有 SmartScreen 提示） |
+| `Haoyue-Rust-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Rust / Tauri 2 原生壳，灰度同发；内含同一份 `runtime\`，复用 `WINDOWS_CSC_LINK` 签名；不进入 `latest.yml` 自动更新链路，升级仍引导前往 Releases） |
+| `latest.yml` + `Haoyue-Setup-<版本>-win-x64.exe.blockmap` | 应用内自动更新元数据（electron-updater GitHub provider）：`latest.yml` 给出最新版本号 / 下载地址 / SHA-512，`.blockmap` 支持增量下载；两者与安装包一起随 Release 上传，`latest.yml` 的 `path` 必须与安装包文件名一致（由 `package.json` 的 `build.win.artifactName` 保证）。**每个正式版本的 Release 都不能省略这两个文件**，否则已安装桌面端检查更新会失败；只指向 Electron 安装器，切换主推包前不得改动 |
 | `Haoyue-portable-<版本>-win-x64.zip` | Windows 免安装便携版 |
 | `Haoyue-portable-<版本>-linux-x64.tar.gz` | Linux 免安装便携版 |
 | `Haoyue-<版本>_amd64.deb` / `Haoyue-<版本>.x86_64.rpm` | Debian/Ubuntu 与 RHEL/Fedora 安装包 |
@@ -113,12 +114,30 @@ git push origin main --tags
 
 未配置时两个变量为空串，electron-builder 自动跳过签名，产物保持可用但带 SmartScreen 提示。签名后再分发到用户手上可减少「未知发布者」警告；证书轮换时只需更新 secret，无需改流水线。
 
+同一组 secret 也会被 Rust 壳打包脚本（`haoyue_desktop/scripts/tauri-dist.mjs`）读取：脚本按相同约定解析证书（文件路径 / https URL / Base64 `.pfx`），临时导入当前用户证书存储，通过 `--config` 把 `bundle.windows.certificateThumbprint`、`sha256` 摘要与时间戳地址传给 Tauri CLI（由 signtool 完成签名），构建结束（无论成败）移除临时证书。可选覆盖变量：`WINDOWS_CSC_DIGEST_ALGORITHM`、`WINDOWS_CSC_TIMESTAMP_URL`（默认 `http://timestamp.digicert.com`）。
+
 配置与排查要点：
 
 1. 将代码签名证书（EV / OV PFX）转为 base64 写入 `WINDOWS_CSC_LINK`，PFX 密码写入 `WINDOWS_CSC_KEY_PASSWORD`；也可直接填 https URL。
-2. 配置后重新触发 Release 流水线，`desktop-windows` 作业会先由 electron-builder 对 Setup 与便携版 exe 做 Authenticode 签名（含 RFC 3161 时间戳），随后执行 `Get-AuthenticodeSignature`，状态不是 `Valid` 时直接失败，避免发布未签名或证书链不完整的包。
-3. 本地复核：`Get-AuthenticodeSignature .\publish\Haoyue-Setup-<版本>-win-x64.exe | Format-List Status, StatusMessage, SignerCertificate`；若流水线在校验步骤失败，优先检查 PFX 是否过期、密码是否正确以及证书链是否包含中间证书。
+2. 配置后重新触发 Release 流水线，`desktop-windows` 作业会先由 electron-builder 对 Setup 与便携版 exe 做 Authenticode 签名（含 RFC 3161 时间戳），Tauri 壳安装器随后以同一证书签名；两套安装器都会执行 `Get-AuthenticodeSignature`，任一状态不是 `Valid` 时直接失败，避免发布未签名或证书链不完整的包。
+3. 本地复核：`Get-AuthenticodeSignature .\publish\Haoyue-Setup-<版本>-win-x64.exe | Format-List Status, StatusMessage, SignerCertificate`（Tauri 安装器对 `haoyue_desktop\src-tauri\target\release\bundle\nsis\Haoyue_*_x64-setup.exe` 同样复核）；若流水线在校验步骤失败，优先检查 PFX 是否过期、密码是否正确以及证书链是否包含中间证书。
 4. 若仓库改用硬件令牌 / 云签名服务（Azure Trusted Signing 等），保留两个 secret 的注入位置，改为在 `desktop-windows` 作业调用对应签名工具即可；校验步骤无需改动。
+
+## Windows 主推包决策（Electron 与 Rust / Tauri 双轨）
+
+当前执行**双轨灰度**：`Haoyue-Setup`（Electron）为默认推荐与自动更新通道，`Haoyue-Rust-Setup`（Tauri 2 原生壳）同名发布供先行试用。公共说明与 Release Notes 按以下口径书写：
+
+- 默认下载 / 普通用户：选择 `Haoyue-Setup-<版本>-win-x64.exe`；`latest.yml` 与 `.blockmap` 只服务这套安装包。
+- 愿意尝鲜 / 关注体积与内存：选择 `Haoyue-Rust-Setup-<版本>-win-x64.exe`（安装器约 122 MiB、安装后约 626 MB，与 Electron 共用同一份 `runtime\` 与 `%APPDATA%\haoyue-desktop` 数据目录）；升级暂需手动前往 Releases，不接入 `electron-updater`。
+- 两套安装器使用不同安装目录（Electron 默认 `%LOCALAPPDATA%\Programs\haoyue-desktop`，Tauri `%LOCALAPPDATA%\Haoyue`），可并存但同一时刻只运行一个（单实例锁按数据目录生效，切换前请退出另一套）。
+
+**切换 Tauri 为 Windows 主推包的准入清单**（全部满足后再改 Release Notes 与下载入口）：
+
+1. 连续至少 2 个正式版本 `desktop-rust-package` 与 Release Tauri 步骤在 GitHub runner 全绿，且 `Haoyue-Rust-Setup` 进入 `SHA256SUMS.txt` 并签名 `Valid`。
+2. 自建更新下载器（`ureq` 下载 + 校验 + 拉起 NSIS 静默安装）落地并通过实机升级验证，取代「前往 Releases 手动下载」。
+3. `applyUpdate` 等「重启并安装」相关路径在 Tauri 壳上与 Electron 行为对齐，且关于页/自动检查提示无误导。
+4. 关键用户路径（审批交互弹窗、BrowserPanel、托盘菜单、全局快捷键、拖放附件、截图、电脑操作浮层）在 Windows 10/11 实机完成回归。
+5. `latest.yml` / 安装器命名约定明确迁移方案（例如保留 `Haoyue-Setup` 命名或提供过渡期），并同步更新本文件与 README。
 
 ## Linux 桌面端更新策略
 
@@ -132,6 +151,8 @@ Linux 官方产物为 `deb / rpm / tar.gz`，没有 AppImage 自更新载体，�
 ## 平台支持范围
 
 - 桌面端（Electron）：**Windows x64**（NSIS 安装包 / 便携版）与 **Linux x64**（deb / rpm / 便携版）。
+- 桌面端（Rust / Tauri 2 原生壳）：**仅 Windows x64**（`Haoyue-Rust-Setup-<版本>-win-x64.exe`，另可用 `pnpm desktop:rust:dev` / `pnpm desktop:rust:build` 本地运行与构建裸 exe）。
+- **Linux 暂留 Electron（已决策）**：Rust 壳目前只有 `tauri.windows.conf.json` 打包配置，未提供 `tauri.linux.conf.json`（Linux WebKitGTK 运行库依赖、deb/rpm 资源布局与无边框等差异需单独适配）；在补齐前，Linux 官方产物继续由 Electron 版提供，不发布 Tauri Linux 安装器。后续接入条件：新增 `tauri.linux.conf.json`（`bundle.linux` 的 deb/rpm 依赖与 `runtime/linux-x64` 资源映射）、在 `desktop-linux` 或独立 job 增加 Linux 构建冒烟（`cargo clippy/test` 已由 CI `desktop` job 覆盖），并复核通知、托盘、全局快捷键与自动更新在 WebKitGTK 下的行为。
 - macOS 桌面端**不在支持范围**：仓库不构建、不发布 `.dmg`/`.app`，`electron-builder` 配置中也已移除 `mac` 目标，避免产出缺少自管 runtime 的残缺包。macOS 用户可用 CLI + Runtime 的 `osx-x64`/`osx-arm64` 自包含二进制。
 
 ## 启用 npm 自动发布（一次性）

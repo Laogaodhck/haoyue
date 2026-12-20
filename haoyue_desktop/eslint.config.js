@@ -14,7 +14,9 @@ export default [
       'dist/**',
       'runtime/**',
       'scripts/**',
-      'resources/**'
+      'resources/**',
+      // Tauri 构建产物（Rust target 与生成的 schema/JS 资产）不参与前端 lint。
+      'src-tauri/**'
     ]
   },
   js.configs.recommended,

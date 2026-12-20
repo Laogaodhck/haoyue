@@ -79,7 +79,8 @@ jobs:
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
       ELECTRON_BUILDER_BINARIES_MIRROR: https://github.com/electron-userland/electron-builder-binaries/releases/download/
       # Authenticode：配置 WINDOWS_CSC_LINK（base64/PFX 或 URL）与 WINDOWS_CSC_KEY_PASSWORD
-      # 即对 exe 签名；未配置时为空串，electron-builder 按「无证书」跳过，产物仍是未签名。
+      # 即对 exe 签名（Electron 安装器走 electron-builder，Tauri 安装器由 scripts/tauri-dist.mjs 读取同组变量
+      # 临时导入证书后交给 signtool）；未配置时为空串，两套安装器都按「无证书」跳过，产物仍是未签名。
       CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
     steps:
@@ -97,18 +98,56 @@ jobs:
       - name: Install desktop dependencies
         working-directory: haoyue_desktop
         run: pnpm install --frozen-lockfile
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: haoyue_desktop/src-tauri -> target
       - name: Build desktop installers
         run: python build.py --platform windows --target all --use-current-version --skip-install
+      - name: Build Rust shell installer (Tauri NSIS)
+        # runtime/win-x64 已由上一步 build.py 发布到 haoyue_desktop/runtime，与 Electron 安装包共用同一份 Runtime；
+        # tauri.windows.conf.json 把它整体打进安装器（安装后位于 exe 旁 runtime\）。
+        working-directory: haoyue_desktop
+        run: pnpm desktop:rust:dist
+      - name: Smoke test Rust shell installer (silent install + launch + uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe | Select-Object -First 1
+          if (-not $setup) { Write-Error "Tauri NSIS installer not found" }
+          $dir = Join-Path $env:RUNNER_TEMP "haoyue-rust-install"
+          $proc = Start-Process -FilePath $setup.FullName -ArgumentList "/S", "/D=$dir" -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { Write-Error "Tauri installer exited with $($proc.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir "runtime/haoyue.exe"))) { Write-Error "runtime/haoyue.exe missing from installed layout" }
+          $env:HAOYUE_E2E = "1"
+          $app = Start-Process -FilePath (Join-Path $dir "haoyue-desktop.exe") -ArgumentList "--hidden" -PassThru
+          Start-Sleep -Seconds 15
+          if ($app.HasExited) { Write-Error "installed Tauri app exited early with $($app.ExitCode)" }
+          $child = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($app.Id)" | Where-Object Name -eq "haoyue.exe"
+          if (-not $child) { Write-Error "installed Tauri app did not spawn the managed runtime daemon" }
+          if ($child.ExecutablePath -notlike "$dir*") { Write-Error "runtime spawned from unexpected path: $($child.ExecutablePath)" }
+          Write-Host "Tauri installed smoke passed: runtime at $($child.ExecutablePath)"
+          taskkill /PID $app.Id /T /F | Out-Null
+          if (Test-Path (Join-Path $dir "uninstall.exe")) {
+            Start-Process -FilePath (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
+          }
       - name: Verify Authenticode signature (when signing is configured)
-        # 配置了 WINDOWS_CSC_LINK 时校验 Setup 证书链有效；未配置（无签名构建）时跳过。
+        # 配置了 WINDOWS_CSC_LINK 时校验 Electron 与 Tauri 两套 Setup 证书链都有效；未配置（无签名构建）时跳过。
         if: env.CSC_LINK != ''
         shell: pwsh
         run: |
-          $setup = Get-ChildItem publish/Haoyue-Setup-*.exe | Select-Object -First 1
-          if (-not $setup) { Write-Error "Setup executable not found in publish/" }
-          $sig = Get-AuthenticodeSignature $setup.FullName
-          if ($sig.Status -ne 'Valid') { Write-Error "Authenticode signature invalid: $($sig.Status) — $($sig.StatusMessage)"; exit 1 }
-          Write-Host "Authenticode signature valid: $($sig.SignerCertificate.Subject)"
+          $targets = @()
+          $targets += Get-ChildItem publish/Haoyue-Setup-*.exe -ErrorAction SilentlyContinue
+          $targets += Get-ChildItem haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe -ErrorAction SilentlyContinue
+          if ($targets.Count -lt 2) { Write-Error "Expected both Electron and Tauri Setup executables, found $($targets.Count)"; exit 1 }
+          foreach ($file in $targets) {
+            $sig = Get-AuthenticodeSignature $file.FullName
+            if ($sig.Status -ne 'Valid') { Write-Error "Authenticode signature invalid for $($file.Name): $($sig.Status) — $($sig.StatusMessage)"; exit 1 }
+            Write-Host "Authenticode signature valid: $($file.Name) -> $($sig.SignerCertificate.Subject)"
+          }
       - name: Collect assets
         shell: bash
         run: |
@@ -118,6 +157,11 @@ jobs:
           for f in publish/latest.yml publish/*.blockmap; do
             if [ -f "$f" ]; then cp "$f" dist/desktop-win/; fi
           done
+          # Rust/Tauri 原生壳安装器（NSIS，内含同一份 runtime）。与 Electron 安装器分名并存，
+          # 便于灰度验证；配置了 WINDOWS_CSC_LINK 时同样完成 Authenticode 签名。
+          # 当前主推包与切换准入清单见 docs/RELEASING.md。
+          ver=$(node -p "require('./haoyue_desktop/package.json').version")
+          cp haoyue_desktop/src-tauri/target/release/bundle/nsis/Haoyue_*_x64-setup.exe "dist/desktop-win/Haoyue-Rust-Setup-${ver}-win-x64.exe"
           ls -la dist/desktop-win/
       # 7.7 发布健康验证：便携包解压实际启动，30 秒内存活才算数——electron 主进程
       # 立即退出（native 模块缺失 / asar 损坏 / 主进程异常）在此阻断发布。

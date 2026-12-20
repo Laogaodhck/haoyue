@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { RefreshCw } from '@lucide/vue'
 import { onMounted, ref } from 'vue'
-import type { StartupItemState } from '../../../shared/ipc'
+import type { ShortcutBindingState, StartupItemState } from '../../../shared/ipc'
 import { readSendKeyPreference } from '../app-helpers'
 import SelectMenu from './SelectMenu.vue'
 import ToolPolicyPanel from './ToolPolicyPanel.vue'
@@ -76,8 +76,45 @@ async function toggleStartup(event: Event): Promise<void> {
   }
 }
 
+// 全局快捷键：可自定义 / 禁用，主进程返回注册结果（被占用时给出明确原因）。
+const shortcuts = ref<ShortcutBindingState[]>([])
+const shortcutDraft = ref<Record<string, string>>({})
+const shortcutBusy = ref(false)
+const shortcutError = ref('')
+
+async function loadShortcuts(): Promise<void> {
+  if (!window.haoyue.app?.getShortcuts) return
+  try {
+    shortcuts.value = await window.haoyue.app.getShortcuts()
+    shortcutDraft.value = Object.fromEntries(shortcuts.value.map((item) => [item.id, item.accelerator]))
+  } catch (error) {
+    shortcutError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+async function saveShortcuts(next?: Record<string, string>): Promise<void> {
+  if (shortcutBusy.value || !window.haoyue.app?.setShortcuts) return
+  shortcutBusy.value = true
+  shortcutError.value = ''
+  try {
+    const payload = next ?? shortcutDraft.value
+    shortcuts.value = await window.haoyue.app.setShortcuts(payload)
+    shortcutDraft.value = Object.fromEntries(shortcuts.value.map((item) => [item.id, item.accelerator]))
+  } catch (error) {
+    shortcutError.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    shortcutBusy.value = false
+  }
+}
+
+function resetShortcuts(): void {
+  const defaults = Object.fromEntries(shortcuts.value.map((item) => [item.id, item.defaultAccelerator]))
+  void saveShortcuts(defaults)
+}
+
 onMounted(() => {
   void loadStartupState()
+  void loadShortcuts()
 })
 </script>
 
@@ -133,12 +170,30 @@ onMounted(() => {
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </div>
-    <div class="settings-row">
+    <div class="settings-row settings-row-column">
       <div>
         <strong>全局快捷键</strong>
-        <small>
-          Ctrl+Alt+Space 显示/隐藏窗口 · Ctrl+Alt+N 新建任务 · Ctrl+Alt+Shift+S 截图提问 · Ctrl+Alt+A 产物中心
-        </small>
+        <small>Electron 加速键写法（如 Control+Alt+N）；留空表示禁用该项，保存后立即生效{{ shortcutError ? ` · ${shortcutError}` : '' }}</small>
+      </div>
+      <div class="shortcut-editor">
+        <div v-for="item in shortcuts" :key="item.id" class="shortcut-row">
+          <span class="shortcut-label">{{ item.label }}</span>
+          <input
+            v-model="shortcutDraft[item.id]"
+            type="text"
+            class="shortcut-input"
+            :placeholder="item.defaultAccelerator"
+            :aria-label="`${item.label}快捷键`"
+            spellcheck="false"
+          />
+          <span class="shortcut-state" :class="{ error: !item.registered && Boolean(item.accelerator) }">
+            {{ !item.accelerator ? '已禁用' : item.registered ? '已生效' : (item.error || '未注册') }}
+          </span>
+        </div>
+        <div class="shortcut-actions">
+          <button type="button" class="secondary-button" :disabled="shortcutBusy || shortcuts.length === 0" @click="saveShortcuts()">保存快捷键</button>
+          <button type="button" class="secondary-button" :disabled="shortcutBusy || shortcuts.length === 0" @click="resetShortcuts">恢复默认</button>
+        </div>
       </div>
     </div>
   </section>
@@ -152,3 +207,48 @@ onMounted(() => {
     <ToolPolicyPanel />
   </section>
 </template>
+
+<style scoped>
+.settings-row-column {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 8px;
+}
+.shortcut-editor {
+  display: grid;
+  gap: 6px;
+}
+.shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 150px) minmax(160px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.shortcut-label {
+  opacity: 0.85;
+}
+.shortcut-input {
+  border: 1px solid rgba(128, 128, 128, 0.3);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.shortcut-state {
+  font-size: 11.5px;
+  color: #34c759;
+  min-width: 72px;
+  text-align: right;
+}
+.shortcut-state.error {
+  color: #e0a84a;
+}
+.shortcut-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+</style>

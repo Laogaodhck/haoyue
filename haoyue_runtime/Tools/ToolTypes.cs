@@ -151,6 +151,12 @@ public sealed record ToolResult
     public string? FilePath { get; init; }
     /// <summary>Optional multi-modal image attachments produced by the tool (e.g. capture_screen).</summary>
     public IReadOnlyList<ChatImageAttachment>? Images { get; init; }
+    /// <summary>结构化错误码（如 timeout / mcp_timeout / http_5xx）；成功时为 null。</summary>
+    public string? ErrorCode { get; init; }
+    /// <summary>瞬时故障：只读幂等工具在 Agent 执行层最多自动重试一次。</summary>
+    public bool Retryable { get; init; }
+    /// <summary>建议重试等待毫秒数（执行层会钳制在 50..2000ms）。</summary>
+    public int RetryAfterMs { get; init; }
 
     public static ToolResult Ok(string output, string? summary = null) =>
         new() { Success = true, Output = output, Summary = summary };
@@ -160,6 +166,18 @@ public sealed record ToolResult
 
     public static ToolResult Fail(string error) =>
         new() { Success = false, Output = error, Summary = error.Split('\n')[0] };
+
+    /// <summary>结构化失败：执行层据此决定是否自动重试并给诊断提供错误分类。</summary>
+    public static ToolResult Fail(string error, string? errorCode, bool retryable = false, int retryAfterMs = 0) =>
+        new()
+        {
+            Success = false,
+            Output = error,
+            Summary = error.Split('\n')[0],
+            ErrorCode = errorCode,
+            Retryable = retryable,
+            RetryAfterMs = retryAfterMs,
+        };
 }
 
 /// <summary>
@@ -207,6 +225,10 @@ public interface ITool
     bool RequiresVision => false;
     /// <summary>Status label for the renderer while the tool runs (Reading files, Searching…).</summary>
     string StatusLabel { get; }
+    /// <summary>统一执行超时（秒）；null 表示沿用工具内部超时。Agent 执行层会统一兜底。</summary>
+    int? TimeoutSeconds => null;
+    /// <summary>幂等工具（通常是只读）失败且可重试时，执行层允许自动重试一次。</summary>
+    bool Idempotent => !Mutating;
 
     Task<ToolResult> ExecuteAsync(JsonObject arguments, ToolContext context, CancellationToken ct);
 }

@@ -4,11 +4,119 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  createUpdateManager,
   normalizeReleaseNotes,
   normalizeUpdateChannel,
   readUpdatePrefs,
   writeUpdatePrefs
 } from './update-manager.js'
+
+function fakeUpdater() {
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
+  let downloads = 0
+  const updater = {
+    autoDownload: true,
+    autoInstallOnAppQuit: false,
+    allowPrerelease: false,
+    channel: null as string | null,
+    logger: null as unknown,
+    downloads: () => downloads,
+    emit(event: string, ...args: unknown[]) {
+      for (const listener of listeners.get(event) ?? []) listener(...args)
+    },
+    on(event: string, listener: (...args: unknown[]) => void) {
+      const list = listeners.get(event) ?? []
+      list.push(listener)
+      listeners.set(event, list)
+      return updater
+    },
+    async checkForUpdates() {
+      updater.emit('checking-for-update')
+      return null
+    },
+    async downloadUpdate() {
+      downloads++
+      updater.emit('download-progress', { percent: 42, transferred: 420, total: 1000 })
+      updater.emit('update-downloaded', { version: '1.4.0', releaseNotes: '- 修复' })
+      return []
+    },
+    quitAndInstall: () => undefined
+  }
+  return updater
+}
+
+describe('update-manager 状态机（注入假 autoUpdater）', () => {
+  it('发现新版本自动下载、记录检查时间并可跳过版本', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'haoyue-updater-'))
+    try {
+      const fake = fakeUpdater()
+      const statuses: Array<{ phase: string; lastCheckedAt?: string; progress?: number }> = []
+      const manager = createUpdateManager({
+        enabled: true,
+        currentVersion: '1.3.49',
+        prefsFile: join(dir, 'prefs.json'),
+        autoCheckDelayMs: 0,
+        loadAutoUpdater: () => fake,
+        onStatus: (status) => statuses.push({ phase: status.phase, lastCheckedAt: status.lastCheckedAt, progress: status.progress })
+      })
+      await manager.check()
+      fake.emit('update-available', { version: '1.4.0', releaseNotes: '- 修复' })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(fake.downloads()).toBe(1)
+      expect(manager.getStatus().phase).toBe('downloaded')
+      expect(manager.getStatus().canInstall).toBe(true)
+      expect(manager.getStatus().lastCheckedAt).toBeTruthy()
+      expect(statuses.some((entry) => entry.phase === 'downloading' && entry.progress === 42)).toBe(true)
+
+      await manager.skipVersion('1.4.0')
+      expect(manager.getStatus().skippedVersion).toBe('1.4.0')
+      expect(readUpdatePrefs(join(dir, 'prefs.json')).skippedVersion).toBe('1.4.0')
+
+      await manager.check()
+      fake.emit('update-available', { version: '1.4.0' })
+      expect(manager.getStatus().phase).toBe('idle')
+      expect(manager.getStatus().message).toContain('已跳过版本')
+
+      // 手动检查会忽略跳过版本并重新下载
+      await manager.check({ manual: true })
+      fake.emit('update-available', { version: '1.4.0' })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(manager.getStatus().phase).toBe('downloaded')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('检查失败进入 error 并记录时间；切换通道同步到 updater', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'haoyue-updater-'))
+    try {
+      const fake = fakeUpdater()
+      const manager = createUpdateManager({
+        enabled: true,
+        currentVersion: '1.3.49',
+        prefsFile: join(dir, 'prefs.json'),
+        autoCheckDelayMs: 0,
+        loadAutoUpdater: () => fake,
+        onStatus: () => undefined
+      })
+      fake.checkForUpdates = async () => { throw new Error('network down') }
+      await manager.check()
+      expect(manager.getStatus().phase).toBe('error')
+      expect(manager.getStatus().message).toContain('network down')
+      expect(manager.getStatus().lastCheckedAt).toBeTruthy()
+
+      fake.checkForUpdates = async () => null
+      await manager.setChannel('beta')
+      expect(fake.allowPrerelease).toBe(true)
+      expect(fake.channel).toBe('beta')
+      expect(manager.getStatus().channel).toBe('beta')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('update-manager 纯逻辑', () => {
   it('通道只接受 stable / beta，其它值回退 stable', () => {

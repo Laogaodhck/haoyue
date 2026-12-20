@@ -1576,6 +1576,14 @@ const integrations = useDesktopIntegrations({
   openSettings: (section) => openSettings(section),
   openAssets,
   openAbout: () => { aboutOpen.value = true },
+  openApproval: (callId) => {
+    const target = callId
+      ? threads.value.find((thread) => thread.pendingApproval?.callId === callId)
+      : threads.value.find((thread) => Boolean(thread.pendingApproval))
+    if (target && target.id !== activeThreadId.value) {
+      void selectThread(target.id).catch(() => undefined)
+    }
+  },
   openTaskSession: (payload) => openTaskSession(payload),
   closePage,
   notify: (title, message) => { void window.haoyue?.notify?.(title, message) }

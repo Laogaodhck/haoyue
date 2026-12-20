@@ -334,7 +334,14 @@ public sealed class WebFetchTool(IPromptProvider prompts, IConfigStore configSto
 
             using var response = await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
-                return ToolResult.Fail($"HTTP request to {url} failed with status code {(int)response.StatusCode} ({response.ReasonPhrase}).");
+            {
+                var status = (int)response.StatusCode;
+                var transient = status == 429 || status >= 500;
+                return ToolResult.Fail(
+                    $"HTTP request to {url} failed with status code {status} ({response.ReasonPhrase}).",
+                    $"http_{status}", retryable: transient,
+                    retryAfterMs: response.Headers.RetryAfter?.Delta is { } wait ? (int)wait.TotalMilliseconds : 500);
+            }
 
             // Content-type branching (L1): binary resources used to run through the HTML
             // strip pipeline and return mojibake. Redirect the model to a suitable tool
@@ -376,11 +383,11 @@ public sealed class WebFetchTool(IPromptProvider prompts, IConfigStore configSto
         }
         catch (HttpRequestException ex)
         {
-            return ToolResult.Fail($"Network error fetching {url}: {ex.Message}");
+            return ToolResult.Fail($"Network error fetching {url}: {ex.Message}", "network_error", retryable: true, retryAfterMs: 400);
         }
         catch (TaskCanceledException)
         {
-            return ToolResult.Fail($"Request to {url} timed out.");
+            return ToolResult.Fail($"Request to {url} timed out.", "timeout", retryable: true, retryAfterMs: 400);
         }
         catch (Exception ex)
         {

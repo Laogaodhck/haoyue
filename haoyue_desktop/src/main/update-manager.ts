@@ -97,6 +97,8 @@ export interface UpdateManagerOptions {
   prefsFile: string
   onStatus: (status: UpdateStatus) => void
   onDownloaded?: (status: UpdateStatus) => void
+  /** 仅测试注入：替换 electron-updater 的加载逻辑。 */
+  loadAutoUpdater?: () => ElectronUpdaterLike | null
   /** 启动后静默检查的延迟（毫秒），0 表示不自动检查。 */
   autoCheckDelayMs?: number
   logger?: (message: string) => void
@@ -148,10 +150,16 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
     if (!options.enabled) return null
     if (updater) return updater
     try {
-      const require = createRequire(import.meta.url)
-      const loaded = require('electron-updater') as { autoUpdater?: ElectronUpdaterLike } | null
-      if (!loaded?.autoUpdater) throw new Error('electron-updater 未导出 autoUpdater')
-      updater = loaded.autoUpdater
+      if (options.loadAutoUpdater) {
+        const injected = options.loadAutoUpdater()
+        if (!injected) throw new Error('electron-updater 未导出 autoUpdater')
+        updater = injected
+      } else {
+        const require = createRequire(import.meta.url)
+        const loaded = require('electron-updater') as { autoUpdater?: ElectronUpdaterLike } | null
+        if (!loaded?.autoUpdater) throw new Error('electron-updater 未导出 autoUpdater')
+        updater = loaded.autoUpdater
+      }
     } catch (error) {
       publish({ phase: 'disabled', message: `自动更新组件不可用：${errorMessage(error)}` })
       return null
@@ -178,6 +186,7 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
           releaseDate: info.releaseDate,
           canInstall: false,
           progress: undefined,
+          lastCheckedAt: new Date().toISOString(),
           message: `已跳过版本 v${version}`
         })
         return
@@ -191,6 +200,7 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
         releaseDate: info.releaseDate,
         canInstall: false,
         progress: 0,
+        lastCheckedAt: new Date().toISOString(),
         message: '正在后台下载更新…'
       })
       void updater?.downloadUpdate().catch((error: unknown) => {
@@ -206,6 +216,7 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
         latestVersion: typeof info.version === 'string' ? info.version : undefined,
         canInstall: false,
         progress: undefined,
+        lastCheckedAt: new Date().toISOString(),
         message: undefined
       })
     })
@@ -240,7 +251,7 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
       checking = false
       const message = errorMessage(raw)
       log(message)
-      publish({ phase: 'error', message })
+      publish({ phase: 'error', message, lastCheckedAt: new Date().toISOString() })
     })
     return updater
   }
@@ -265,7 +276,7 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
       await active.checkForUpdates()
     } catch (error) {
       checking = false
-      publish({ phase: 'error', message: errorMessage(error) })
+      publish({ phase: 'error', message: errorMessage(error), lastCheckedAt: new Date().toISOString() })
     } finally {
       // checkForUpdates 的 Promise 在下载开始前就 resolve；检查态由事件推进。
       setTimeout(() => {

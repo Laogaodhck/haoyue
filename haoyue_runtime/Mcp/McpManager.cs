@@ -649,6 +649,8 @@ public sealed class McpToolAdapter : ITool
     // lists and the fail-closed default must be stable for the adapter's lifetime.
     public bool Mutating => _isMutating;
     public string StatusLabel => $"Calling {_client.ServerName}";
+    // 执行层统一超时略大于 MCP 客户端内部 60s 请求超时，保证先拿到可读的 MCP 超时错误。
+    public int? TimeoutSeconds => 75;
 
     public async Task<ToolResult> ExecuteAsync(JsonObject arguments, ToolContext context, CancellationToken ct)
     {
@@ -658,11 +660,13 @@ public sealed class McpToolAdapter : ITool
             var output = context.TruncateTailPrioritized(text.Length == 0 ? "(no output)" : text, "MCP output");
             return success
                 ? ToolResult.Ok(output, $"{_tool.Name} via {_client.ServerName}")
-                : ToolResult.Fail(output);
+                : ToolResult.Fail(output, "mcp_tool_error");
         }
         catch (McpException ex)
         {
-            return ToolResult.Fail(ex.Message);
+            var transient = ex.Message.Contains("did not answer", StringComparison.OrdinalIgnoreCase)
+                || ex.Message.Contains("transport error", StringComparison.OrdinalIgnoreCase);
+            return ToolResult.Fail(ex.Message, "mcp_error", retryable: transient, retryAfterMs: transient ? 500 : 0);
         }
     }
 

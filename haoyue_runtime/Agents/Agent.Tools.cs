@@ -288,17 +288,42 @@ public sealed partial class Agent
         var stopwatch = Stopwatch.StartNew();
         ToolResult result;
         var changesBefore = turnScope.Changes.Count;
-        try
+        const int maxAttempts = 2;
+        for (var attempt = 1; ; attempt++)
         {
-            result = await tool.ExecuteAsync(arguments, context, ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            result = ToolResult.Fail($"{tool.Name} crashed: {ex.Message}");
+            var timeoutSeconds = tool.TimeoutSeconds;
+            using var timeoutCts = timeoutSeconds is > 0
+                ? CancellationTokenSource.CreateLinkedTokenSource(ct)
+                : null;
+            timeoutCts?.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds!.Value));
+            try
+            {
+                result = await tool.ExecuteAsync(arguments, context, timeoutCts?.Token ?? ct).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (timeoutCts is { IsCancellationRequested: true } && !ct.IsCancellationRequested)
+            {
+                result = ToolResult.Fail(
+                    $"Tool '{tool.Name}' timed out after {timeoutSeconds}s.",
+                    "timeout", retryable: tool.Idempotent);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                result = ToolResult.Fail($"{tool.Name} crashed: {ex.Message}", "tool_crashed");
+            }
+
+            // 只读幂等工具遇到标记为可重试的瞬时失败（超时 / 上游 5xx / MCP 传输错误）最多自动重试一次。
+            if (!result.Success && result.Retryable && tool.Idempotent && attempt < maxAttempts)
+            {
+                var delayMs = Math.Clamp(result.RetryAfterMs > 0 ? result.RetryAfterMs : 300, 50, 2000);
+                events.Publish(new StatusEvent($"重试 {tool.Name}（{result.ErrorCode ?? "transient"}）", argsSummary));
+                await Task.Delay(delayMs, ct).ConfigureAwait(false);
+                continue;
+            }
+            break;
         }
         stopwatch.Stop();
 

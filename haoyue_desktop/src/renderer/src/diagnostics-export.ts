@@ -18,6 +18,24 @@ export interface DiagnosticsExportOptions {
   logLines?: number
 }
 
+/** 单次诊断包日志最多保留的字符数，避免日志很长时生成超大文件。 */
+const MAX_LOG_CHARS = 160_000
+
+/** 诊断包脱敏：遮蔽常见 API Key / Token 形态，日志里不会带出真实密钥。 */
+export function redactDiagnostics(text: string): string {
+  return text
+    .replace(/\b(sk-[A-Za-z0-9_-]{12,})\b/g, 'sk-***')
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{16,})\b/g, 'gh***')
+    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/-]{12,}=*/gi, '$1***')
+    .replace(/\b((?:api[_-]?key|token|secret|password|authorization)\s*[=:]\s*)[^\s,;"']{8,}/gi, '$1***')
+    .replace(/("(?:apiKey|api_key|token|secret|password)"\s*:\s*")[^"]{6,}(")/gi, '$1***$2')
+}
+
+export function capDiagnosticsLog(text: string, maxChars = MAX_LOG_CHARS): string {
+  if (text.length <= maxChars) return text
+  return `${text.slice(0, maxChars)}\n…（已截断，原始长度 ${text.length} 字符）`
+}
+
 function totalFromUsage(usage: BundleModelUsage[]): BundleTotals {
   let calls = 0
   let failures = 0
@@ -80,7 +98,7 @@ export async function exportDiagnosticsToFile(options: DiagnosticsExportOptions)
   totals.cacheEfficiency = totals.tokens > 0 ? Math.min(100, Math.round((cachedTokens / totals.tokens) * 100)) : 0
 
   const generatedAt = new Date()
-  const logTail = tail.error ? `读取失败：${tail.error}` : tail.text
+  const logTail = tail.error ? `读取失败：${tail.error}` : redactDiagnostics(capDiagnosticsLog(tail.text))
   const bundle = buildDiagnosticsBundle({
     generatedAt,
     appVersion: options.appInfo.version,
@@ -99,6 +117,7 @@ export async function exportDiagnosticsToFile(options: DiagnosticsExportOptions)
   })
   const crashSection = [
     '',
+    '> 本诊断包已对常见 API Key / Token 形态脱敏，发送前仍建议自行检查是否包含路径、会话标题等隐私信息。',
     '## 本地崩溃转储（未上传）',
     `- 目录：${crashDumps.dir || '（无）'}`,
     ...(crashDumps.files.length > 0

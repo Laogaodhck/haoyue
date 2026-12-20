@@ -3,6 +3,7 @@ import { ExternalLink, FileText, LoaderCircle, X } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import type { AssetItem, DocumentPreviewResult } from '../../../shared/ipc'
 import { useEscapeClose } from '../use-escape-close'
+import { useFocusTrap } from '../use-focus-trap'
 
 /** 应用内产物预览：docx/xlsx/pptx 解析为 HTML，文本类展示原文，图片加载数据 URL。 */
 const props = defineProps<{
@@ -27,7 +28,9 @@ function close(): void {
   emit('close')
 }
 
+const dialogEl = ref<HTMLElement | null>(null)
 useEscapeClose(() => Boolean(props.asset), close)
+useFocusTrap(() => Boolean(props.asset), () => dialogEl.value)
 
 async function openWithSystem(): Promise<void> {
   if (!props.asset) return
@@ -77,7 +80,7 @@ watch(() => props.asset, (asset) => { void loadPreview(asset) }, { immediate: tr
 <template>
   <Transition name="modal-fade">
     <div v-if="asset" class="modal-backdrop asset-preview-backdrop" @mousedown.self="close">
-      <section class="asset-preview-dialog" role="dialog" aria-modal="true" aria-label="产物预览">
+      <section ref="dialogEl" class="asset-preview-dialog" role="dialog" aria-modal="true" aria-label="产物预览" tabindex="-1">
         <header class="asset-preview-header">
           <div class="asset-preview-title">
             <FileText :size="16" />
@@ -101,7 +104,11 @@ watch(() => props.asset, (asset) => { void loadPreview(asset) }, { immediate: tr
           <p v-else-if="isVideo" class="asset-preview-state">
             视频产物请使用「系统打开」播放（Chrome 内核不支持在此处预览常见视频封装）。
           </p>
-          <div v-else-if="result?.ok && result.kind === 'html'" class="asset-preview-html" v-html="result.content" />
+          <template v-else-if="result?.ok && result.kind === 'html'">
+            <p class="asset-preview-note">Office 简化预览（仅段落 / 工作表 / 幻灯片文本，不保留图片、图表与版式）</p>
+            <!-- 安全沙箱：OOXML 解析结果只允许出现静态排版，禁止脚本、表单与同源访问。 -->
+            <iframe class="asset-preview-frame" :srcdoc="result.content" sandbox="" title="文档预览" />
+          </template>
           <pre v-else-if="result?.ok" class="asset-preview-text">{{ result.content }}</pre>
           <p v-else class="asset-preview-state asset-preview-error">
             {{ result?.error || '暂不支持预览该文件' }}
@@ -179,6 +186,23 @@ watch(() => props.asset, (asset) => { void loadPreview(asset) }, { immediate: tr
   overflow: auto;
   flex: 1;
   min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.asset-preview-note {
+  margin: 0;
+  font-size: 11.5px;
+  opacity: 0.65;
+  flex: none;
+}
+.asset-preview-frame {
+  width: 100%;
+  flex: 1;
+  min-height: 420px;
+  border: 1px solid rgba(128, 128, 128, 0.24);
+  border-radius: 10px;
+  background: #ffffff;
 }
 .asset-preview-state {
   display: flex;
@@ -206,56 +230,5 @@ watch(() => props.asset, (asset) => { void loadPreview(asset) }, { immediate: tr
   font-size: 12.5px;
   line-height: 1.6;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-.asset-preview-html {
-  font-size: 13px;
-  line-height: 1.65;
-  word-break: break-word;
-}
-.asset-preview-html :deep(h1),
-.asset-preview-html :deep(h2),
-.asset-preview-html :deep(h3),
-.asset-preview-html :deep(h4),
-.asset-preview-html :deep(h5) {
-  margin: 12px 0 6px;
-  line-height: 1.35;
-}
-.asset-preview-html :deep(p) {
-  margin: 0 0 8px;
-}
-.asset-preview-html :deep(table) {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 12px;
-}
-.asset-preview-html :deep(td) {
-  border: 1px solid rgba(128, 128, 128, 0.28);
-  padding: 4px 8px;
-  vertical-align: top;
-  min-width: 48px;
-}
-.asset-preview-html :deep(tr:first-child td) {
-  background: rgba(128, 128, 128, 0.12);
-  font-weight: 600;
-}
-.asset-preview-html :deep(.ooxml-table-wrap) {
-  overflow: auto;
-  max-width: 100%;
-}
-.asset-preview-html :deep(.ooxml-slide) {
-  border: 1px solid rgba(128, 128, 128, 0.22);
-  border-radius: 10px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-}
-.asset-preview-html :deep(.ooxml-slide-index) {
-  font-size: 11px;
-  opacity: 0.55;
-  margin-bottom: 4px;
-}
-.asset-preview-html :deep(.ooxml-empty),
-.asset-preview-html :deep(.ooxml-truncated) {
-  opacity: 0.6;
-  font-style: italic;
 }
 </style>

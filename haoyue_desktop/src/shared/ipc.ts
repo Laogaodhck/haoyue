@@ -303,6 +303,8 @@ export interface UpdateStatus {
   skippedVersion?: string
   /** phase=disabled 的原因（如开发模式未打包）或错误信息。 */
   message?: string
+  /** 最近一次完成检查（成功或失败）的时间（ISO 8601）。 */
+  lastCheckedAt?: string
 }
 
 /** 主进程 → 渲染进程的应用级动作（全局快捷键 / 托盘菜单 / 系统通知触发）。 */
@@ -330,6 +332,15 @@ export interface StartupItemState {
   /** 是否允许在设置页切换（便携版/开发模式可能不可用）。 */
   configurable: boolean
   message?: string
+}
+
+export interface ShortcutBindingState {
+  id: 'toggle-window' | 'new-task' | 'screenshot' | 'open-assets'
+  label: string
+  accelerator: string
+  defaultAccelerator: string
+  registered: boolean
+  error?: string
 }
 
 export interface CrashDumpFile {
@@ -364,6 +375,8 @@ export interface EnvironmentDetection {
   cpuCount: number
   totalMemoryGB: number
   freeMemoryGB: number
+  /** 当前用户目录所在磁盘可用空间（GB）。 */
+  diskFreeGB?: number
   gpus: string[]
   localRuntimes: DetectedLocalRuntime[]
   recommendations: LocalModelRecommendation[]
@@ -438,6 +451,9 @@ export interface DesktopApi {
     onAction(listener: (action: AppAction) => void): () => void
     getStartupState(): Promise<StartupItemState>
     setStartupEnabled(enabled: boolean): Promise<StartupItemState>
+    getShortcuts(): Promise<ShortcutBindingState[]>
+    /** 传入 id → accelerator 映射；空字符串表示禁用该快捷键。 */
+    setShortcuts(bindings: Record<string, string>): Promise<ShortcutBindingState[]>
     getCrashDumps(): Promise<CrashDumpInfo>
     /** 用系统默认程序打开绝对路径文件；返回空字符串表示成功，否则为错误信息。 */
     /** Readonly path open used by the asset hub "open with system app" action. */
@@ -454,6 +470,10 @@ export interface DesktopApi {
     trash(paths: string[]): Promise<AssetTrashResult>
     /** 应用内预览：docx / xlsx / pptx 解析为 HTML，文本类返回原文。 */
     preview(path: string): Promise<DocumentPreviewResult>
+    /** 主进程生成缩略图（data URL），避免把整张原图经 IPC 传到渲染进程。 */
+    thumbnail(path: string): Promise<string | null>
+    /** 监听工作区 `.haoyue/outputs` 变化（防抖后通知）。返回取消订阅函数。 */
+    onChanged(listener: () => void): () => void
   }
   project: {
     openTerminal(path: string): Promise<void>

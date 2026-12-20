@@ -60,10 +60,12 @@ describe('onboarding-detect', () => {
       platform: 'win32',
       cpuCount: 16,
       totalMemoryBytes: 32 * 1024 ** 3,
-      freeMemoryBytes: 12 * 1024 ** 3
+      freeMemoryBytes: 12 * 1024 ** 3,
+      diskFreeBytes: 200 * 1024 ** 3
     })
     expect(env.totalMemoryGB).toBe(32)
     expect(env.freeMemoryGB).toBe(12)
+    expect(env.diskFreeGB).toBe(200)
     expect(env.gpus).toEqual(['RTX 3070 Ti'])
     expect(env.cpuCount).toBe(16)
     expect(env.recommendations.map((entry) => entry.label)).toEqual(['14B（Q4）', '32B（Q4）'])

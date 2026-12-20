@@ -162,7 +162,8 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 - **诊断包与崩溃转储**：帮助菜单与「设置 → 诊断与用量」均可导出脱敏诊断包（应用与后台状态、健康体检、用量汇总、后台日志尾部、本地崩溃转储清单），并预填环境信息打开 GitHub Issue 反馈入口；`crashReporter` 本地留存 minidump（不上传）
 - **全局快捷键与系统集成**：`Ctrl+Alt+Space` 显示 / 隐藏窗口、`Ctrl+Alt+N` 新建任务、`Ctrl+Alt+Shift+S` 截图提问（主屏截图自动放入输入框）、`Ctrl+Alt+A` 产物中心；托盘菜单含最近 5 个会话、暂停 / 恢复全部计划任务；设置 → 常规提供开机自启开关（后台 `--hidden` 启动不抢前台）；窗口不在前台时审批请求弹出「允许 / 拒绝」可操作通知
 - **产物中心（Asset Hub）**：侧栏「产物」汇总各项目与用户目录 `.haoyue/outputs` 下的图片 / 视频 / Office 文档 / 文本产物，支持类型与工作区筛选、搜索、缩略图画廊；可应用内预览（docx / xlsx / pptx 解析为 HTML，文本类直读，图片原图查看）、一键「引用」回输入框（图片作附件、文档作文件）、资源管理器定位与批量移入回收站
-- **诊断入口**：设置页直达 daemon.log 与诊断包导出；关于页可查看自动更新状态并手动「检查更新」
+- **诊断入口**：设置页直达 daemon.log 与诊断包导出；关于页可查看自动更新状态、上次检查时间并手动「检查更新」
+- **语言范围**：界面文案目前仅提供简体中文（`README_EN.md` 为英文文档）；暂未接入 i18n 字典
 - **语音输入与朗读**：输入框工具条左侧（附件按钮之后）的录音按钮——点击开始录音、再点停止即转写并追加进输入框（未配置语音服务时提示去「设置 → 外部能力 → 语音服务」填 API Key）；每条助手消息带朗读按钮，点击合成并就地播放、再点停止；消息中的视频 / 音频产物自动以内联播放器展示
 
 ### 💻 现代化终端体验
@@ -555,7 +556,7 @@ parameters:          # 提示末尾追加参数收集说明
 dotnet test Haoyue.slnx -c Release       # 运行时 + CLI 测试（haoyue_tests 1429 / haoyue_cli_tests 27 用例）
 
 # 桌面端（需先 pnpm install）
-cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 618 用例（74 个文件）
+cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 622 用例（75 个文件）
 ```
 
 门槛：`haoyue_runtime` 行覆盖 ≥70% / 分支 ≥55%；CLI（`haoyue_cli`）行 ≥15% / 分支 ≥15%；webserver 行 ≥45% / 分支 ≥15%——三者各自单跑，低于门槛 `dotnet test` 直接失败。契约快照漂移、Runbook 章节齐全性、文档统计数字（docs-facts，README 数字与源码现场推导对齐）、巨型类行数预算、`wwwroot/lib` vendor 清单（哈希 / 版本下限 / 引用覆盖）均有护栏测试强制。桌面端在 CI 的 desktop job 中执行 `pnpm lint`、组件行数预算、`pnpm test` 与 `pnpm typecheck && pnpm build`；`benchmarks/*` 三个评测工程已纳入 `Haoyue.slnx`（CI 编译把关），agent-eval 另有每周 scheduled workflow（用仓库 secrets 播种提供商配置，未配置时自动跳过）。CI 同时执行 NuGet 脆弱依赖扫描（发现即失败）、`pnpm audit`（生产依赖 high 门槛）、TS SDK 契约自检与 locked-mode restore（`packages.lock.json` 锁定依赖图）；另有 Linux 作业覆盖 Unix socket、符号链接解析、Python 连接器与 TS SDK 集成测试。runtime 与测试工程构建均开启 `TreatWarningsAsErrors`，runtime 另开 AOT / 裁剪分析器，JSON 序列化统一走源生成上下文。
@@ -629,7 +630,7 @@ kit.parse("扫描件.pdf", ocr_fallback=True)          # 扫描件 PDF 逐页 OC
 - Agent 架构四组件加强方案（H-A~H-E、M-C/M-D、L-D 等 22 项增量加强，已实施项逐条对账）
 - 本地模型加载机制深度优化报告（多模型驻留、启动预热、加载进度、元数据缓存、空闲回收五项能力）
 - 本地GGUF模型加载与量化优化报告（hybrid 架构逐层 KV 头解析修复 + FA 全开 + Q4/Q5/Q8 量化对比实测：nemotron 解码 +22%、长上下文 +45%，requantize 提档买不到质量；含 benchmarks/model-opt 复现方式）
-- 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1429+27+618、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
+- 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1429+27+622、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
 - 桌面端 UI 审查——三栏布局与按键绑定（布局职责 / 死键 / 重复入口 / 零入口能力面 22 项发现按 P1-P3 排序，附 14 条分批建议与逐条修复对账：后台任务面板、本地推理看板、路由容灾、工作区配置、专家参数、设置搜索与离线只读）
 - 全链路闭环审查报告（2026-11-03：32 内置工具 + ComputerUse 8 / NetworkOps 扩展 + MCP 60+ 工具、图片生成、doc_render、桌面端 54 组件全链路「配置 → 注册 → 门控 → 调用 → 产物 → 交付」闭环核对；4 处断点均为外部资源——本地模型路径与 MCP git 停用两处已按用户授权修复，剩余 ark 账户欠费、语音 Key、视频开通三项待外部资源到位，见 [`docs/审查报告-全链路闭环-20261103.md`](docs/审查报告-全链路闭环-20261103.md)）
 - 桌面端 UI 功能与按键核查报告（2026-12-19：74 个组件 / 467 个按钮 / 643 处事件绑定的静态接线全量核对 + 57 个组件 emit 消费、IPC 通道与 daemon 150 方法契约对账；类型检查、601 条桌面用例（2026-12-19 基线）与组件预算护栏全过，修复 1 条随运行日期失效的单测，见 [`docs/核查报告-UI功能与按键-20261219.md`](docs/核查报告-UI功能与按键-20261219.md)）

@@ -11,10 +11,10 @@ public sealed record McpPrompt(string Name, string? Description);
 public sealed record McpResource(string Uri, string? Name, string? Description);
 
 /// <summary>Minimal MCP (Model Context Protocol) JSON-RPC 2.0 client with request correlation.</summary>
-public sealed class McpClient(string serverName, IMcpTransport transport) : IAsyncDisposable
+public sealed class McpClient(string serverName, IMcpTransport transport, TimeSpan? requestTimeout = null) : IAsyncDisposable
 {
     private const string ProtocolVersion = "2024-11-05";
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(60);
+    private readonly TimeSpan RequestTimeout = requestTimeout ?? TimeSpan.FromSeconds(60);
 
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonObject>> _pending = new();
     private long _nextId;

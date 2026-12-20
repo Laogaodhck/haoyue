@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { totalmem, freemem, cpus } from 'node:os'
+import { statfs } from 'node:fs/promises'
+import { totalmem, freemem, cpus, homedir } from 'node:os'
 import type {
   DetectedLocalRuntime,
   EnvironmentDetection,
@@ -81,8 +82,29 @@ export async function detectLocalRuntimes(
 }
 
 /** Windows 下读取显卡名称（失败或超时返回空数组，绝不阻塞引导）。 */
-export async function detectGpuNames(platform: string = process.platform): Promise<string[]> {
-  if (platform !== 'win32') return []
+let gpuNamesCache: Promise<string[]> | null = null
+
+export function detectGpuNames(platform: string = process.platform): Promise<string[]> {
+  if (platform !== 'win32') return Promise.resolve([])
+  if (!gpuNamesCache) gpuNamesCache = detectGpuNamesUncached()
+  return gpuNamesCache
+}
+
+/** 测试/环境变化时清空显卡探测缓存。 */
+export function resetGpuNamesCache(): void {
+  gpuNamesCache = null
+}
+
+async function detectDiskFreeBytes(target: string = homedir()): Promise<number | undefined> {
+  try {
+    const info = await statfs(target)
+    return Number(info.bavail) * Number(info.bsize)
+  } catch {
+    return undefined
+  }
+}
+
+function detectGpuNamesUncached(): Promise<string[]> {
   return new Promise((resolve) => {
     try {
       const child = execFile(
@@ -117,14 +139,16 @@ export interface DetectEnvironmentOptions {
   cpuCount?: number
   totalMemoryBytes?: number
   freeMemoryBytes?: number
+  diskFreeBytes?: number
   timeoutMs?: number
 }
 
 export async function detectEnvironment(options: DetectEnvironmentOptions = {}): Promise<EnvironmentDetection> {
   const platform = options.platform ?? process.platform
-  const [localRuntimes, gpus] = await Promise.all([
+  const [localRuntimes, gpus, diskFreeBytes] = await Promise.all([
     detectLocalRuntimes(options.fetchImpl ?? fetch, options.timeoutMs ?? 800),
-    options.gpuNames ? Promise.resolve(options.gpuNames) : detectGpuNames(platform)
+    options.gpuNames ? Promise.resolve(options.gpuNames) : detectGpuNames(platform),
+    options.diskFreeBytes !== undefined ? Promise.resolve(options.diskFreeBytes) : detectDiskFreeBytes()
   ])
   const totalMemoryGB = roundGb(options.totalMemoryBytes ?? totalmem())
   const freeMemoryGB = roundGb(options.freeMemoryBytes ?? freemem())
@@ -133,6 +157,7 @@ export async function detectEnvironment(options: DetectEnvironmentOptions = {}):
     cpuCount: options.cpuCount ?? cpus().length,
     totalMemoryGB,
     freeMemoryGB,
+    diskFreeGB: diskFreeBytes === undefined ? undefined : roundGb(diskFreeBytes),
     gpus,
     localRuntimes,
     recommendations: recommendLocalModels(totalMemoryGB)

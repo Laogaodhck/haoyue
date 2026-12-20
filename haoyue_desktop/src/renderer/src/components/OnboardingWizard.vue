@@ -7,6 +7,7 @@ import type { EnvironmentDetection } from '../../../shared/ipc'
 import logoUrl from '../../../../resources/logo.png?url'
 import { useModelCatalog } from '../model-catalog'
 import { useEscapeClose } from '../use-escape-close'
+import { useFocusTrap } from '../use-focus-trap'
 
 /**
  * 首次启动新手引导：无任何模型提供商时自动弹出一次（每台设备可永久跳过）。
@@ -25,7 +26,9 @@ const emit = defineEmits<{
   choose: [option: 'local' | 'cloud' | 'lan']
 }>()
 
+const dialogEl = ref<HTMLElement | null>(null)
 useEscapeClose(() => props.open, () => emit('close'))
+useFocusTrap(() => props.open, () => dialogEl.value)
 
 const { providers } = useModelCatalog()
 const detecting = ref(false)
@@ -39,6 +42,25 @@ const availableRuntimes = computed(() =>
   (detection.value?.localRuntimes ?? []).filter((runtime) => runtime.available)
 )
 const recommendedLocal = computed(() => detection.value?.recommendations ?? [])
+const ollamaPullTag = computed(() => {
+  const memory = detection.value?.totalMemoryGB ?? 8
+  if (memory >= 32) return 'qwen2.5:32b'
+  if (memory >= 16) return 'qwen2.5:14b'
+  if (memory >= 8) return 'qwen2.5:7b'
+  return 'qwen2.5:3b'
+})
+const pullCommand = computed(() => `ollama pull ${ollamaPullTag.value}`)
+const copiedCommand = ref(false)
+
+async function copyPullCommand(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(pullCommand.value)
+    copiedCommand.value = true
+    setTimeout(() => { copiedCommand.value = false }, 1800)
+  } catch {
+    detectError.value = `请手动执行：${pullCommand.value}`
+  }
+}
 const gpuSummary = computed(() => {
   const gpus = detection.value?.gpus ?? []
   return gpus.length > 0 ? gpus.join(' / ') : '未检测到独立显卡（可使用 CPU 或云端 API）'
@@ -83,7 +105,7 @@ function runtimeSummary(): string {
 <template>
   <Transition name="modal-fade">
     <div v-if="open" class="modal-backdrop onboarding-backdrop" @mousedown.self="emit('close')">
-      <section class="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
+      <section ref="dialogEl" class="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" tabindex="-1">
         <header class="onboarding-header">
           <div class="onboarding-brand">
             <img :src="logoUrl" alt="" />
@@ -120,7 +142,7 @@ function runtimeSummary(): string {
             <div v-if="detection" class="onboarding-detect-grid">
               <div class="onboarding-detect-item">
                 <HardDrive :size="14" />
-                <span>内存 {{ detection.totalMemoryGB }} GB（可用 {{ detection.freeMemoryGB }} GB）· {{ detection.cpuCount }} 核 CPU</span>
+                <span>内存 {{ detection.totalMemoryGB }} GB（可用 {{ detection.freeMemoryGB }} GB）· {{ detection.cpuCount }} 核 CPU<template v-if="detection.diskFreeGB !== undefined"> · 磁盘可用 {{ detection.diskFreeGB }} GB</template></span>
               </div>
               <div class="onboarding-detect-item">
                 <Sparkles :size="14" />
@@ -155,10 +177,16 @@ function runtimeSummary(): string {
                   <strong>{{ entry.label }}</strong>：{{ entry.note }}
                 </li>
                 <li v-if="recommendedLocal.length === 0">推荐先配置 1.5B–3B 小模型，或改用云端 API。</li>
+                <li v-if="(detection?.diskFreeGB ?? 0) < 8 && detection">磁盘可用空间不足 8 GB，下载本地模型前请先清理磁盘。</li>
               </ul>
-              <button type="button" class="onboarding-primary" @click="emit('choose', 'local')">
-                <Server :size="15" /> 配置本地模型 <ArrowRight :size="14" />
-              </button>
+              <div class="onboarding-option-actions">
+                <button type="button" class="onboarding-primary" @click="emit('choose', 'local')">
+                  <Server :size="15" /> 配置本地模型 <ArrowRight :size="14" />
+                </button>
+                <button type="button" class="onboarding-secondary" title="复制当前内存档位推荐的 Ollama 拉取命令" @click="copyPullCommand">
+                  {{ copiedCommand ? '已复制' : `复制命令：${pullCommand}` }}
+                </button>
+              </div>
             </article>
 
             <article class="onboarding-option">
@@ -346,6 +374,16 @@ function runtimeSummary(): string {
   line-height: 1.6;
   opacity: 0.82;
   flex: 1;
+}
+.onboarding-option-actions {
+  display: grid;
+  gap: 6px;
+}
+.onboarding-option-actions .onboarding-secondary {
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .onboarding-primary,
 .onboarding-secondary {

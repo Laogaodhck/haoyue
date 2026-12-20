@@ -3,10 +3,11 @@ import {
   Eye, FileSpreadsheet, FileText, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Music, Package,
   Presentation, RefreshCw, Search, Trash2, Upload, X
 } from '@lucide/vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { AssetItem, AssetKind } from '../../../shared/ipc'
 import { confirmAction } from '../confirmation'
 import { useEscapeClose } from '../use-escape-close'
+import { useFocusTrap } from '../use-focus-trap'
 import DocumentPreviewDialog from './DocumentPreviewDialog.vue'
 
 /**
@@ -25,7 +26,9 @@ const emit = defineEmits<{
   reference: [asset: AssetItem]
 }>()
 
+const hubEl = ref<HTMLElement | null>(null)
 useEscapeClose(() => props.open, () => emit('close'))
+useFocusTrap(() => props.open, () => hubEl.value)
 
 const KIND_FILTERS: Array<{ value: 'all' | AssetKind; label: string }> = [
   { value: 'all', label: '全部' },
@@ -42,7 +45,8 @@ const PREVIEWABLE_EXT = new Set([
   'docx', 'xlsx', 'pptx', 'txt', 'md', 'markdown', 'json', 'jsonl', 'csv', 'tsv', 'log',
   'xml', 'yaml', 'yml', 'ini', 'toml', 'html', 'htm', 'py', 'cs', 'ts', 'js', 'sql', 'css'
 ])
-const THUMBNAIL_LIMIT = 80
+const THUMBNAIL_LIMIT = 120
+const PAGE_SIZE = 120
 
 const assets = ref<AssetItem[]>([])
 const loading = ref(false)
@@ -54,8 +58,10 @@ const selected = ref<Set<string>>(new Set())
 const previewAsset = ref<AssetItem | null>(null)
 const trashing = ref(false)
 const thumbnails = ref<Record<string, string>>({})
+const visibleCount = ref(PAGE_SIZE)
 let loadToken = 0
 let unmounted = false
+let unsubscribeAssets: (() => void) | null = null
 
 const workspaceOptions = computed(() => {
   const map = new Map<string, string>()
@@ -74,7 +80,12 @@ const filtered = computed(() => {
   })
 })
 
+const visibleFiltered = computed(() => filtered.value.slice(0, visibleCount.value))
 const totalBytes = computed(() => filtered.value.reduce((sum, asset) => sum + asset.sizeBytes, 0))
+
+watch([kindFilter, workspaceFilter, query], () => {
+  visibleCount.value = PAGE_SIZE
+})
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -125,8 +136,16 @@ async function loadThumbnails(items: AssetItem[], token: number): Promise<void> 
       const asset = queue.shift()
       if (!asset) return
       try {
-        const media = await window.haoyue.readFileBase64(asset.path)
-        if (media) next[asset.path] = media.data
+        // 优先让主进程生成 320px 缩略图，避免把整张原图经 IPC 搬进渲染进程；旧版/失败时回退原文读取。
+        let data: string | null = null
+        if (typeof window.haoyue.assets.thumbnail === 'function') {
+          data = await window.haoyue.assets.thumbnail(asset.path).catch(() => null)
+        }
+        if (!data) {
+          const media = await window.haoyue.readFileBase64(asset.path)
+          data = media?.data ?? null
+        }
+        if (data) next[asset.path] = data
       } catch {
         /* 单张缩略图失败不影响列表 */
       }
@@ -161,10 +180,19 @@ watch(
     if (open) {
       selected.value = new Set()
       previewAsset.value = null
+      visibleCount.value = PAGE_SIZE
       void refresh()
     }
   }
 )
+
+onMounted(() => {
+  if (typeof window.haoyue.assets.onChanged === 'function') {
+    unsubscribeAssets = window.haoyue.assets.onChanged(() => {
+      if (props.open && !loading.value) void refresh()
+    })
+  }
+})
 
 watch(() => props.open, (open) => {
   if (!open) {
@@ -176,6 +204,8 @@ watch(() => props.open, (open) => {
 onBeforeUnmount(() => {
   unmounted = true
   loadToken++
+  unsubscribeAssets?.()
+  unsubscribeAssets = null
 })
 
 function toggleSelect(path: string): void {
@@ -229,7 +259,7 @@ function reveal(asset: AssetItem): void {
 </script>
 
 <template>
-  <section v-if="open" class="asset-hub" aria-label="产物中心">
+  <section v-if="open" ref="hubEl" class="asset-hub" aria-label="产物中心" role="dialog" aria-modal="true" tabindex="-1">
     <header class="asset-hub-header">
       <div>
         <h2>产物中心</h2>
@@ -288,7 +318,7 @@ function reveal(asset: AssetItem): void {
 
     <div v-else class="asset-hub-grid">
       <article
-        v-for="asset in filtered"
+        v-for="asset in visibleFiltered"
         :key="asset.path"
         class="asset-card"
         :class="{ selected: selected.has(asset.path) }"
@@ -319,11 +349,17 @@ function reveal(asset: AssetItem): void {
           </button>
         </div>
       </article>
+      <button
+        v-if="visibleFiltered.length < filtered.length"
+        type="button"
+        class="asset-hub-more"
+        @click="visibleCount += PAGE_SIZE"
+      >显示更多（还有 {{ filtered.length - visibleFiltered.length }} 个）</button>
     </div>
 
     <footer class="asset-hub-footer">
-      <span>共 {{ filtered.length }} 个产物 · {{ formatBytes(totalBytes) }}</span>
-      <span v-if="filtered.some((asset) => asset.kind === 'image')">缩略图最多加载前 {{ THUMBNAIL_LIMIT }} 张图片</span>
+      <span>共 {{ filtered.length }} 个产物 · {{ formatBytes(totalBytes) }}<template v-if="visibleFiltered.length < filtered.length"> · 已显示 {{ visibleFiltered.length }}</template></span>
+      <span v-if="filtered.some((asset) => asset.kind === 'image')">缩略图按需加载前 {{ THUMBNAIL_LIMIT }} 张图片（主进程生成，最长边 320px）</span>
     </footer>
 
     <DocumentPreviewDialog :asset="previewAsset" @close="previewAsset = null" />
@@ -451,6 +487,21 @@ function reveal(asset: AssetItem): void {
   border-radius: 12px;
   overflow: hidden;
   background: rgba(128, 128, 128, 0.06);
+}
+.asset-hub-more {
+  grid-column: 1 / -1;
+  justify-self: center;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 7px 18px;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.asset-hub-more:hover {
+  border-color: var(--accent-color, #5b7cfa);
+  color: var(--accent-color, #5b7cfa);
 }
 .asset-card.selected {
   border-color: var(--accent-color, #5b7cfa);

@@ -108,6 +108,17 @@ class BuildCleanupTests(unittest.TestCase):
         sleep.assert_called_once()
 
 
+class ReleaseAssetsTests(unittest.TestCase):
+    def test_build_script_disables_electron_builder_publish_and_copies_update_metadata(self) -> None:
+        source = (REPO_ROOT / "build.py").read_text(encoding="utf-8")
+        self.assertGreaterEqual(source.count('"never"'), 2)
+        self.assertIn('latest.yml', source)
+        self.assertIn('.blockmap', source)
+        workflow = (REPO_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+        self.assertIn("latest.yml", workflow)
+        self.assertIn("*.blockmap", workflow)
+
+
 class OutputDirConfigTests(unittest.TestCase):
     def test_configure_output_dirs_overrides_env_and_allows_external_paths(self) -> None:
         saved = (

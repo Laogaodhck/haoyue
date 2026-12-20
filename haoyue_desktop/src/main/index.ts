@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'
 import { release } from 'node:os'
@@ -12,6 +12,7 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  nativeImage,
   nativeTheme,
   Notification,
   screen,
@@ -34,6 +35,7 @@ import type {
   DaemonRequestOptions,
   DaemonRpcResult,
   RevertDiffItem,
+  ShortcutBindingState,
   StartupItemState,
   UpdateCheckResult,
   UpdateStatus
@@ -108,8 +110,60 @@ function mergedConnectionUpdate(update: ConnectionUpdate): ConnectionSettings {
 const trayFlagPath = (): string => join(app.getPath('userData'), 'tray-close-explained')
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
+let trayRefreshTimer: NodeJS.Timeout | null = null
 let isQuitting = false
 let updateManager: UpdateManager | null = null
+// 产物目录监听：工作区 `.haoyue/outputs` 有新产物时防抖通知渲染进程刷新。
+const assetWatchers = new Map<string, FSWatcher>()
+let assetWatchTimer: NodeJS.Timeout | null = null
+const THUMBNAIL_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'])
+const MAX_THUMBNAIL_SOURCE_BYTES = 40 * 1024 * 1024
+
+function scheduleAssetChange(): void {
+  if (assetWatchTimer) return
+  assetWatchTimer = setTimeout(() => {
+    assetWatchTimer = null
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('assets:changed')
+  }, 350)
+  assetWatchTimer.unref?.()
+}
+
+function ensureAssetWatchers(roots: string[]): void {
+  for (const root of roots) {
+    const dir = join(root, '.haoyue', 'outputs')
+    if (assetWatchers.has(dir) || !existsSync(dir)) continue
+    try {
+      // Windows / macOS 支持 recursive；Linux 上 Node 20+ 亦支持，失败时退化为不监听（仍可手动刷新）。
+      const watcher = watch(dir, { recursive: true }, () => scheduleAssetChange())
+      watcher.on('error', () => {
+        watcher.close()
+        assetWatchers.delete(dir)
+      })
+      assetWatchers.set(dir, watcher)
+    } catch {
+      /* 目录不可监听（权限/平台限制）：保留手动刷新 */
+    }
+  }
+}
+
+async function createAssetThumbnail(target: string): Promise<string | null> {
+  if (!THUMBNAIL_EXTENSIONS.has(extname(target).toLowerCase())) return null
+  try {
+    const info = await stat(target)
+    if (!info.isFile() || info.size > MAX_THUMBNAIL_SOURCE_BYTES) return null
+    let image = await nativeImage.createThumbnailFromPath(target, { width: 320, height: 320 }).catch(() => nativeImage.createEmpty())
+    if (image.isEmpty()) image = nativeImage.createFromPath(target)
+    if (image.isEmpty()) return null
+    const size = image.getSize()
+    if (size.width > 320 || size.height > 320) {
+      image = size.width >= size.height ? image.resize({ width: 320 }) : image.resize({ height: 320 })
+    }
+    return image.toDataURL()
+  } catch {
+    return null
+  }
+}
+
 // 开机自启（setLoginItemSettings args=['--hidden']）时后台启动，不抢占前台窗口。
 let startHidden = process.argv.includes('--hidden')
 
@@ -606,14 +660,16 @@ function createTray(): void {
           .catch(() => undefined)
       })
     } else {
-      tray.setContextMenu(
-        Menu.buildFromTemplate([
-          { label: '显示', click: () => showMainWindow() },
-          { label: '新建任务', click: () => sendAppAction({ type: 'new-task' }) },
-          { type: 'separator' },
-          trayExitItem()
-        ])
-      )
+      const refreshContextMenu = (): void => {
+        void buildTrayMenu()
+          .then((menu) => tray?.setContextMenu(menu))
+          .catch(() => undefined)
+      }
+      refreshContextMenu()
+      // 非 Windows 平台菜单需显式 setContextMenu；定时刷新让最近会话与计划任务保持最新。
+      const refreshTimer = setInterval(refreshContextMenu, 60_000)
+      refreshTimer.unref?.()
+      trayRefreshTimer = refreshTimer
     }
     tray.on('click', () => {
       showMainWindow()
@@ -665,6 +721,17 @@ async function captureScreenshotForAsk(): Promise<void> {
     }
     const dir = join(app.getPath('temp'), 'haoyue-screenshots')
     mkdirSync(dir, { recursive: true })
+    // 临时截图最多保留 24 小时，避免长期使用后堆积占满临时目录。
+    try {
+      const cutoff = Date.now() - 24 * 60 * 60 * 1000
+      for (const name of readdirSync(dir)) {
+        if (!name.startsWith('screenshot-') || !name.endsWith('.png')) continue
+        const full = join(dir, name)
+        try {
+          if (statSync(full).mtimeMs < cutoff) unlinkSync(full)
+        } catch { /* 清理失败忽略 */ }
+      }
+    } catch { /* 目录清理失败不影响本次截图 */ }
     const file = join(dir, `screenshot-${Date.now()}.png`)
     writeFileSync(file, source.thumbnail.toPNG())
     sendAppAction({ type: 'screenshot', path: file })
@@ -673,23 +740,81 @@ async function captureScreenshotForAsk(): Promise<void> {
   }
 }
 
-function registerGlobalShortcuts(): void {
-  if (process.env.HAOYUE_E2E === '1') return
-  const bindings: Array<[string, () => void]> = [
-    ['Control+Alt+Space', () => toggleMainWindow()],
-    ['Control+Alt+N', () => sendAppAction({ type: 'new-task' })],
-    ['Control+Alt+Shift+S', () => void captureScreenshotForAsk()],
-    ['Control+Alt+A', () => sendAppAction({ type: 'open-assets' })]
-  ]
-  for (const [accelerator, handler] of bindings) {
-    try {
-      if (!globalShortcut.register(accelerator, handler)) {
-        console.warn(`全局快捷键被占用，已跳过：${accelerator}`)
-      }
-    } catch (error) {
-      console.warn(`全局快捷键注册失败：${accelerator}`, error)
+interface ShortcutDef {
+  id: ShortcutBindingState['id']
+  label: string
+  defaultAccelerator: string
+  run: () => void
+}
+
+const SHORTCUT_DEFS: ShortcutDef[] = [
+  { id: 'toggle-window', label: '显示 / 隐藏窗口', defaultAccelerator: 'Control+Alt+Space', run: () => toggleMainWindow() },
+  { id: 'new-task', label: '新建任务', defaultAccelerator: 'Control+Alt+N', run: () => sendAppAction({ type: 'new-task' }) },
+  { id: 'screenshot', label: '截图提问', defaultAccelerator: 'Control+Alt+Shift+S', run: () => void captureScreenshotForAsk() },
+  { id: 'open-assets', label: '产物中心', defaultAccelerator: 'Control+Alt+A', run: () => sendAppAction({ type: 'open-assets' }) }
+]
+let shortcutStates: ShortcutBindingState[] = SHORTCUT_DEFS.map((def) => ({
+  id: def.id, label: def.label, accelerator: def.defaultAccelerator,
+  defaultAccelerator: def.defaultAccelerator, registered: false
+}))
+
+const shortcutPrefsFile = (): string => join(app.getPath('userData'), 'shortcuts.json')
+
+function readShortcutPrefs(): Record<string, string> {
+  try {
+    const raw = JSON.parse(readFileSync(shortcutPrefsFile(), 'utf8')) as Record<string, unknown>
+    const result: Record<string, string> = {}
+    for (const def of SHORTCUT_DEFS) {
+      if (typeof raw[def.id] === 'string') result[def.id] = (raw[def.id] as string).trim()
     }
+    return result
+  } catch {
+    return {}
   }
+}
+
+function registerGlobalShortcuts(): ShortcutBindingState[] {
+  const prefs = readShortcutPrefs()
+  try { globalShortcut.unregisterAll() } catch { /* 首次注册 */ }
+  shortcutStates = SHORTCUT_DEFS.map((def) => {
+    const accelerator = prefs[def.id] ?? def.defaultAccelerator
+    const state: ShortcutBindingState = {
+      id: def.id, label: def.label, accelerator, defaultAccelerator: def.defaultAccelerator, registered: false
+    }
+    if (process.env.HAOYUE_E2E === '1') {
+      state.registered = true
+      return state
+    }
+    if (!accelerator) return state
+    try {
+      const ok = globalShortcut.register(accelerator, def.run)
+      state.registered = ok
+      if (!ok) state.error = '快捷键已被其它应用占用'
+    } catch (error) {
+      state.error = error instanceof Error ? error.message : String(error)
+    }
+    return state
+  })
+  for (const state of shortcutStates) {
+    if (!state.registered && !state.error && state.accelerator) console.warn(`全局快捷键被占用，已跳过：${state.accelerator}`)
+    if (state.error) console.warn(`全局快捷键注册失败：${state.accelerator || '(已禁用)'} — ${state.error}`)
+  }
+  return shortcutStates
+}
+
+function saveGlobalShortcuts(bindings: Record<string, string>): ShortcutBindingState[] {
+  const next: Record<string, string> = {}
+  for (const def of SHORTCUT_DEFS) {
+      const value = bindings[def.id]
+      if (typeof value === 'string') next[def.id] = value.trim()
+    }
+  try {
+    mkdirSync(app.getPath('userData'), { recursive: true })
+    writeFileSync(shortcutPrefsFile(), `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+  } catch (error) {
+    console.warn('保存全局快捷键失败:', error)
+  }
+  return registerGlobalShortcuts()
 }
 
 function startupState(): StartupItemState {
@@ -756,6 +881,14 @@ function startCrashReporting(): void {
   try {
     const crashDir = join(app.getPath('userData'), 'crash-dumps')
     mkdirSync(crashDir, { recursive: true })
+    // 只保留最近 10 个转储（.dmp / .meta），避免长期使用无限增长。
+    try {
+      const dumps = readdirSync(crashDir)
+        .map((name) => ({ name, full: join(crashDir, name), mtime: statSync(join(crashDir, name)).mtimeMs }))
+        .filter((item) => item.name.endsWith('.dmp') || item.name.endsWith('.meta'))
+        .sort((left, right) => right.mtime - left.mtime)
+      for (const stale of dumps.slice(10)) unlinkSync(stale.full)
+    } catch { /* 清理失败不影响崩溃上报初始化 */ }
     app.setPath('crashDumps', crashDir)
     crashReporter.start({
       submitURL: '',
@@ -1065,6 +1198,13 @@ function registerIpc(): void {
 
   handle('app:startup-get', () => startupState())
   handle('app:startup-set', (_event, enabled: boolean) => applyStartup(Boolean(enabled)))
+  handle('app:shortcuts-get', () => shortcutStates)
+  handle('app:shortcuts-set', (_event, bindings: unknown) => {
+    const record = bindings && typeof bindings === 'object' && !Array.isArray(bindings)
+      ? bindings as Record<string, string>
+      : {}
+    return saveGlobalShortcuts(record)
+  })
   handle('app:crash-dumps', () => listCrashDumps())
   handle('app:open-path', async (_event, path: string) => {
     const target = requireAbsolutePath(path)
@@ -1080,8 +1220,10 @@ function registerIpc(): void {
     const list = Array.isArray(roots)
       ? roots.filter((root): root is string => typeof root === 'string').slice(0, 64).map((root) => requireAbsolutePath(root))
       : []
+    ensureAssetWatchers(list)
     return listWorkspaceAssets(list)
   })
+  handle('assets:thumbnail', async (_event, path: string) => createAssetThumbnail(requireAbsolutePath(path)))
   handle('assets:trash', async (_event, paths: unknown) => {
     const list = Array.isArray(paths)
       ? paths.filter((path): path is string => typeof path === 'string').slice(0, 500).map((path) => requireAbsolutePath(path))
@@ -1292,11 +1434,21 @@ app.on('before-quit', (event) => {
     /* 退出阶段忽略 */
   }
   updateManager?.dispose()
+  for (const watcher of assetWatchers.values()) watcher.close()
+  assetWatchers.clear()
+  if (assetWatchTimer) {
+    clearTimeout(assetWatchTimer)
+    assetWatchTimer = null
+  }
   if (daemonRestartTimer) {
     clearTimeout(daemonRestartTimer)
     daemonRestartTimer = null
   }
   destroyComputerOverlay()
+  if (trayRefreshTimer) {
+    clearInterval(trayRefreshTimer)
+    trayRefreshTimer = null
+  }
   if (tray) {
     tray.destroy()
     tray = null

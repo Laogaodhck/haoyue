@@ -29,6 +29,8 @@ export interface DesktopIntegrationDeps {
   openSettings: (section: 'models' | 'network') => void
   openAssets: () => void
   openAbout: () => void
+  /** 审批通知点击：切到持有该 callId 待审批请求的会话。 */
+  openApproval: (callId: string) => void
   openTaskSession: (payload: { sessionId: string }) => Promise<void> | void
   closePage: () => void
   notify: (title: string, message: string) => void
@@ -212,7 +214,9 @@ export function useDesktopIntegrations(deps: DesktopIntegrationDeps) {
         deps.openAbout()
         break
       case 'open-approval':
-        // 审批弹窗绑定当前会话；主窗口已被唤起，用户可直接看到弹窗。这里只兜底提醒。
+        // 主进程原生通知点击：切到挂起该审批请求的会话，让审批弹窗直接可见。
+        deps.closePage()
+        deps.openApproval(action.callId ?? '')
         break
     }
   }

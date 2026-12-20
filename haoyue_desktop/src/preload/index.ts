@@ -56,6 +56,8 @@ const api: DesktopApi = {
     },
     getStartupState: () => ipcRenderer.invoke('app:startup-get'),
     setStartupEnabled: (enabled: boolean) => ipcRenderer.invoke('app:startup-set', enabled),
+    getShortcuts: () => ipcRenderer.invoke('app:shortcuts-get'),
+    setShortcuts: (bindings: Record<string, string>) => ipcRenderer.invoke('app:shortcuts-set', bindings),
     getCrashDumps: () => ipcRenderer.invoke('app:crash-dumps'),
     openPath: (path: string) => ipcRenderer.invoke('app:open-path', path)
   },
@@ -65,7 +67,13 @@ const api: DesktopApi = {
   assets: {
     list: (roots: string[]) => ipcRenderer.invoke('assets:list', roots),
     trash: (paths: string[]) => ipcRenderer.invoke('assets:trash', paths),
-    preview: (path: string) => ipcRenderer.invoke('assets:preview', path)
+    preview: (path: string) => ipcRenderer.invoke('assets:preview', path),
+    thumbnail: (path: string) => ipcRenderer.invoke('assets:thumbnail', path),
+    onChanged: (listener: () => void) => {
+      const wrapped = (): void => listener()
+      ipcRenderer.on('assets:changed', wrapped)
+      return () => { ipcRenderer.removeListener('assets:changed', wrapped) }
+    }
   },
   project: {
     openTerminal: (path) => ipcRenderer.invoke('project:open-terminal', path),

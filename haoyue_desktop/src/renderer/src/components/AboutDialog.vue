@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { AppInfo, UpdateChannel, UpdateStatus } from '../../../shared/ipc'
 import logoUrl from '../../../../resources/logo.png?url'
 import { useEscapeClose } from '../use-escape-close'
+import { useFocusTrap } from '../use-focus-trap'
 
 const props = defineProps<{
   open: boolean
@@ -15,7 +16,9 @@ const emit = defineEmits<{
   close: []
 }>()
 
+const aboutEl = ref<HTMLElement | null>(null)
 useEscapeClose(() => props.open, () => emit('close'))
+useFocusTrap(() => props.open, () => aboutEl.value)
 
 const platformNames: Record<string, string> = {
   win32: 'Windows',
@@ -36,6 +39,14 @@ let unsubscribeStatus: (() => void) | null = null
 const phase = computed(() => status.value?.phase ?? 'idle')
 const disabled = computed(() => phase.value === 'disabled')
 const checking = computed(() => phase.value === 'checking' || busy.value)
+const lastCheckedLabel = computed(() => {
+  const raw = status.value?.lastCheckedAt
+  if (!raw) return ''
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+})
 
 function applyStatus(next: UpdateStatus): void {
   status.value = next
@@ -142,7 +153,7 @@ const percent = computed(() => {
       class="modal-backdrop about-backdrop"
       @mousedown.self="emit('close')"
     >
-      <section class="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <section ref="aboutEl" class="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title" tabindex="-1">
         <header class="about-header">
           <div class="brand-lockup about-lockup">
             <img :src="logoUrl" alt="" />
@@ -253,6 +264,9 @@ const percent = computed(() => {
             点击「检查更新」获取最新版本，更新会在后台静默下载。
           </p>
           <p v-if="actionError" class="about-update-status about-update-error">{{ actionError }}</p>
+          <p v-if="lastCheckedLabel" class="about-update-status about-update-meta">
+            上次检查：{{ lastCheckedLabel }}<template v-if="status?.skippedVersion"> · 已跳过版本 v{{ status.skippedVersion }}（手动检查可恢复）</template>
+          </p>
 
           <details v-if="status?.releaseNotes" class="about-release-notes" open>
             <summary>更新说明（v{{ status.latestVersion }}）</summary>
@@ -279,6 +293,10 @@ const percent = computed(() => {
 </template>
 
 <style scoped>
+.about-update-meta {
+  font-size: 11.5px;
+  opacity: 0.6;
+}
 .about-channel {
   display: inline-flex;
   gap: 6px;

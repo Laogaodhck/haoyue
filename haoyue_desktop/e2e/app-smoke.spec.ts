@@ -107,9 +107,9 @@ test('模型与提供商：打开「新增提供商」弹窗并取消（离线�
 })
 
 test('帮助菜单：可打开首次使用引导与产物中心，并展示关于页更新通道', async () => {
-  // 先关掉上一个用例可能仍打开的设置弹窗
+  // 先关掉上一个用例可能仍打开的设置弹窗（期间可能冒出断线遮罩，统一经 clickPastReconnect 点击）
   if (await win.locator('.settings-dialog').isVisible()) {
-    await win.locator('.settings-dialog .page-back-button').click()
+    await clickPastReconnect(win.locator('.settings-dialog .page-back-button'))
     await expect(win.locator('.settings-dialog')).toBeHidden()
   }
 
@@ -127,7 +127,7 @@ test('帮助菜单：可打开首次使用引导与产物中心，并展示关�
     await expect(onboarding).toContainText('局域网 Runtime')
     await expect(onboarding.locator('.onboarding-detect-grid')).toContainText('内存', { timeout: 15000 })
   }
-  await onboarding.locator('button[title="关闭"]').click()
+  await clickPastReconnect(onboarding.locator('button[title="关闭"]'))
   await expect(onboarding).toBeHidden()
 
   // 产物中心：侧栏入口打开统一资产库页面
@@ -135,7 +135,7 @@ test('帮助菜单：可打开首次使用引导与产物中心，并展示关�
   const hub = win.locator('.asset-hub')
   await expect(hub).toBeVisible()
   await expect(hub).toContainText('产物中心')
-  await hub.locator('button[title="关闭"]').click()
+  await clickPastReconnect(hub.locator('button[title="关闭"]'))
   await expect(hub).toBeHidden()
 
   // 关于页：展示更新通道与当前环境更新状态

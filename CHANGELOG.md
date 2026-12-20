@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [1.3.49] - 2026-12-20
+
 ### 新功能（P0 体验闭环）
 
 - **桌面端自动更新与版本中心**：Windows 安装版接入 `electron-updater`（`src/main/update-manager.ts`）——静默检查、后台下载、`update-prefs.json` 记录跳过版本与更新通道（稳定版 / 测试版），下载完成推送系统通知；关于弹窗重构为版本中心，展示当前版本、更新通道、更新说明、下载进度，支持「检查更新」「重启并安装」「跳过此版本」；`package.json` 增加 GitHub publish 配置与 `artifactName`（`Haoyue-Setup-${version}-win-x64.exe`），`build.py` 复制 `latest.yml` 与增量 `.blockmap` 到 publish 产物，Release 工作流随资产上传（electron-builder 调用加 `--publish never` 避免与 `gh release create` 冲突）。

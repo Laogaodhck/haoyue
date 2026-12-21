@@ -203,16 +203,21 @@ impl Inner {
 
     /// 拒绝所有在途请求（默认 code=unknown，与 TS 的普通 Error 等价）。
     fn reject_pending(&mut self, message: &str) {
-        for (_, pending) in self.pending.drain() {
-            if let Some(timer) = pending.timer {
-                timer.abort();
-            }
-            let _ = pending.tx.send(Err(DaemonError {
-                code: "unknown".into(),
-                message: message.to_string(),
-                method: Some(pending.method),
-            }));
+        fail_pending(std::mem::take(&mut self.pending), message);
+    }
+}
+
+/// 向一批在途请求发送失败结果（先取出 pending 再调用，避免在持锁期间触发调用方唤醒）。
+fn fail_pending(pending: HashMap<i64, Pending>, message: &str) {
+    for (_, pending) in pending {
+        if let Some(timer) = pending.timer {
+            timer.abort();
         }
+        let _ = pending.tx.send(Err(DaemonError {
+            code: "unknown".into(),
+            message: message.to_string(),
+            method: Some(pending.method),
+        }));
     }
 }
 
@@ -755,7 +760,7 @@ async fn reader_task(
     }
 
     // 连接关闭：只有仍是「当前连接」时才做清理，避免旧连接把新连接的状态抹掉。
-    let disconnected_state = {
+    let disconnected = {
         let mut inner = client.inner.lock().unwrap();
         if inner.generation == epoch
             && inner.conn.as_ref().map(|conn| conn.token) == Some(conn_token)
@@ -763,14 +768,16 @@ async fn reader_task(
             if let Some(conn) = inner.conn.take() {
                 conn.writer.abort();
             }
-            inner.reject_pending("Daemon connection closed");
-            Some(inner.disconnect_state())
+            Some((inner.disconnect_state(), std::mem::take(&mut inner.pending)))
         } else {
             None
         }
     };
-    if let Some(state) = disconnected_state {
+    if let Some((state, pending)) = disconnected {
+        // 先广播 disconnected 状态，再拒绝在途请求：调用方收到连接错误时状态必然已更新，
+        // 避免测试/上层在请求返回后立刻读取状态时与事件广播发生竞态。
         client.emit_state(&state);
+        fail_pending(pending, "Daemon connection closed");
     }
 }
 

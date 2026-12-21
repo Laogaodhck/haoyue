@@ -84,7 +84,7 @@ pnpm desktop:rust:dist
 | 变量 | 作用 |
 | --- | --- |
 | `HAOYUE_DEV=1` | 开发态行为（默认工作区指向仓库根、允许切换开机自启的判断） |
-| `HAOYUE_E2E=1` | E2E 冒烟：跳过阻塞式对话框、跳过真实全局热键注册 |
+| `HAOYUE_E2E=1` | E2E 冒烟：跳过阻塞式对话框、跳过真实全局热键注册；同时放开仅 debug 构建可用的 E2E 探针命令 |
 | `HAOYUE_MANAGED_BY_DESKTOP=1` | 由壳注入给受管 Runtime，表明由桌面端托管 |
 | `HAOYUE_RUNTIME_EXECUTABLE` | 显式指定受管 Runtime 可执行文件路径（优先于所有候选） |
 | `CARGO_NET_OFFLINE=true` | 依赖已 fetch 后离线编译 |
@@ -101,6 +101,7 @@ pnpm desktop:rust:dev   # 开发预览（需先 pnpm build 产出 out/renderer�
 pnpm desktop:rust:test  # cargo test
 pnpm desktop:rust:build # 仅产出裸可执行文件 target/release/haoyue-desktop.exe
 pnpm desktop:rust:dist  # 产出 NSIS 安装器（含 runtime，见上）
+pnpm test:e2e:tauri     # Rust 壳 UI 冒烟（需先 pnpm build + cargo build 产出 debug 可执行文件）
 cargo fmt     --manifest-path src-tauri/Cargo.toml --check
 cargo clippy  --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 cargo test    --manifest-path src-tauri/Cargo.toml
@@ -109,7 +110,8 @@ cargo run     --manifest-path src-tauri/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 ```
 
-- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（105 条测试，覆盖 25 个 Rust 源文件、69 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`MockRuntime` 下 `watch_daemon_exit_loop` 的退出回收 → 退避计时 → 自动重启闭环、`updates` 下载校验/官方摘要锚定/镜像回退/`Range` 断点续传/续传被篡改断点丢弃重下/服务器忽略 Range 重新下载/416 完成态直通/慢源切换判定/真实安装脚本拉起（含无钩子真实 `cmd.exe` 执行）、CUDA12 扩展检测/解压/卸载/本地导入/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限、Windows WebView2 原生历史栈快照优先与 `pushState` 地址栏同步等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
+- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（105 条测试，覆盖 25 个 Rust 源文件、71 个 Tauri 命令（含 2 个仅 debug + `HAOYUE_E2E=1` 可用的 E2E 探针命令）；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`MockRuntime` 下 `watch_daemon_exit_loop` 的退出回收 → 退避计时 → 自动重启闭环、`updates` 下载校验/官方摘要锚定/镜像回退/`Range` 断点续传/续传被篡改断点丢弃重下/服务器忽略 Range 重新下载/416 完成态直通/慢源切换判定/真实安装脚本拉起（含无钩子真实 `cmd.exe` 执行）、CUDA12 扩展检测/解压/卸载/本地导入/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限、Windows WebView2 原生历史栈快照优先与 `pushState` 地址栏同步等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact；`pnpm test:e2e:tauri` 在 `desktop` job 通过 WebView2 CDP 驱动 debug 应用跑 6 项 UI 冒烟（主窗口 / 自绘最大化还原 / 设置 17 分区 / 关于页 CUDA 12 面板 / 审批弹窗 / 托盘与快捷键探针）。
+- UI 端到端冒烟（`e2e/tauri-ui-smoke.mjs`）：仅 Windows，需先 `pnpm build` 与 `cargo build --manifest-path src-tauri/Cargo.toml`。主进程在 debug 且 `TAURI_WEBVIEW_AUTOMATION=true` 时会把 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 透传给主窗口、审批弹窗与操作浮层（`paths::automation_browser_args()`），脚本用 WebView2 CDP 驱动并在结束时清理应用进程；`tauri-driver 2.2 + msedgedriver` 因 EdgeDriver 临时用户数据目录与 Tauri `app_local_data_dir` 不兼容未采用。
 - 版本号：`python version.py check` / `python version.py set X.Y.Z` 同时管理 `tauri.conf.json` 与 `Cargo.toml` 的 `version`（`build.py` 升版时经 `version.py` 自动同步）。
 - 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射（含 `web.browser` 原生浏览器方法与 `accel` 加速扩展方法）、事件订阅与拖放扩展；`tauri-window.test.ts` 覆盖自绘窗口控制按钮桥接；`native-browser-bounds.test.ts` 覆盖内置浏览器占位元素 → 物理像素边界换算；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
 

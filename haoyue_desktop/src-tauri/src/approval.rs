@@ -65,19 +65,21 @@ fn ensure_approval_window(app: &AppHandle) -> Option<WebviewWindow> {
     if let Some(existing) = app.get_webview_window(APPROVAL_LABEL) {
         return Some(existing);
     }
-    let window = match WebviewWindowBuilder::new(
-        app,
-        APPROVAL_LABEL,
-        WebviewUrl::App("approval.html".into()),
-    )
-    .title("需要你的审批")
-    .inner_size(440.0, 220.0)
-    .resizable(false)
-    .always_on_top(true)
-    .center()
-    .visible(false)
-    .build()
-    {
+    let builder =
+        WebviewWindowBuilder::new(app, APPROVAL_LABEL, WebviewUrl::App("approval.html".into()))
+            .title("需要你的审批")
+            .inner_size(440.0, 220.0)
+            .resizable(false)
+            .always_on_top(true)
+            .center()
+            .visible(false);
+    // 自动化运行时与主窗口共用同一份 WebView2 调试参数，避免 EnvironmentOptions 不一致导致创建失败。
+    #[cfg(windows)]
+    let builder = match crate::paths::automation_browser_args() {
+        Some(args) => builder.additional_browser_args(&args),
+        None => builder,
+    };
+    let window = match builder.build() {
         Ok(window) => window,
         Err(error) => {
             eprintln!("[approval] 创建审批弹窗失败: {error}");

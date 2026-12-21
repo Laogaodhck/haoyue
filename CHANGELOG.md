@@ -18,6 +18,7 @@
 - **验证与实跑（第九轮）**：Rust `cargo test` 102 → 104 条（+2：原生历史栈快照优先、看护事件循环闭环），`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build --release --offline` 全部通过；前端未改动，Vitest 643 用例 / 78 文件保持通过。
 - **内置浏览器地址栏同步（`pushState` / `replaceState`）**：WebView2 `HistoryChanged` 回调同时读取 `ICoreWebView2::Source()` 修正历史栈当前条目 URL，修复实机发现的页内 `history.pushState` 后地址栏停留在旧 URL 的问题；新增单测 `native_history_source_updates_current_entry_url`。
 - **Windows 10 实机回归（第十轮）**：在 Windows 10 专业工作站版 22H2（19045）实机启动 `target/release/haoyue-desktop.exe` 走查通过——无边框主窗口（自绘最大化 / 双击还原 / 标题栏拖动 / 高 DPI 布局）、页签切换时子 WebView 显隐与边界、内置浏览器 WebView2 原生前进 / 后退状态（普通导航、重定向、`pushState`、后退 / 前进）及地址栏同步均正常；Rust `cargo test` 104 → 105 条。
+- **Rust 壳 UI 端到端冒烟（第十一轮）**：新增 `haoyue_desktop/e2e/tauri-ui-smoke.mjs` 与 `pnpm test:e2e:tauri`，通过 WebView2 CDP（Node 22 内置 `fetch` / `WebSocket`，零新增依赖）驱动真实 debug 应用；CI `desktop` 作业新增 debug 构建与 UI 冒烟，覆盖主窗口首屏、自绘最大化 / 还原、设置 17 分区、关于页 CUDA 12 扩展面板、真实审批弹窗、托盘创建与快捷键绑定探针 6 项。实测 `tauri-driver`/EdgeDriver 与 Tauri 强制 `app_local_data_dir` 不兼容，故采用同源 WebView2 CDP；debug-only 透传 WebView2 自动化参数（主窗口 / 审批 / 浮层）并新增仅 `debug_assertions && HAOYUE_E2E=1` 可用的 E2E 探针命令，release 安装包不受影响；Rust `cargo test` 105 条保持不变。
 
 ## [1.3.50] - 2026-12-21
 

@@ -35,7 +35,7 @@ fn ensure_overlay_window(app: &AppHandle) -> Option<WebviewWindow> {
         width = monitor.size().width as f64 / scale;
         height = monitor.size().height as f64 / scale;
     }
-    let window =
+    let builder =
         WebviewWindowBuilder::new(app, OVERLAY_LABEL, WebviewUrl::App("overlay.html".into()))
             .title("Haoyue Overlay")
             .position(x, y)
@@ -47,8 +47,14 @@ fn ensure_overlay_window(app: &AppHandle) -> Option<WebviewWindow> {
             .focused(false)
             .resizable(false)
             .shadow(false)
-            .visible(false)
-            .build();
+            .visible(false);
+    // 自动化运行时与主窗口共用同一份 WebView2 调试参数，避免 EnvironmentOptions 不一致导致创建失败。
+    #[cfg(windows)]
+    let builder = match crate::paths::automation_browser_args() {
+        Some(args) => builder.additional_browser_args(&args),
+        None => builder,
+    };
+    let window = builder.build();
     match window {
         Ok(window) => {
             // 不拦截鼠标、不抢焦点：浮层只是给用户看的提示层。

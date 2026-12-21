@@ -93,7 +93,7 @@ fn handle_main_close(app: &AppHandle) {
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
-    let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Haoyue（浩玥）")
         .inner_size(1280.0, 820.0)
         .min_inner_size(760.0, 620.0)
@@ -117,8 +117,16 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<()> {
                 let handle = window.app_handle().clone();
                 crate::state::flush_pending_actions(&handle);
             }
-        })
-        .build()?;
+        });
+
+    // 自动化运行时（WebDriver/CDP）把 WebView2 调试参数透传给主窗口，仅 debug 构建生效。
+    #[cfg(windows)]
+    let builder = match paths::automation_browser_args() {
+        Some(args) => builder.additional_browser_args(&args),
+        None => builder,
+    };
+
+    let window = builder.build()?;
 
     let start_hidden = app.state::<AppState>().start_hidden;
     let show_window = window.clone();
@@ -269,6 +277,8 @@ fn main() {
             commands::window_toggle_maximize,
             commands::window_maximized,
             commands::window_close,
+            commands::e2e_show_approval,
+            commands::e2e_runtime_probe,
         ])
         .build(tauri::generate_context!())
         .expect("Haoyue 桌面壳初始化失败");

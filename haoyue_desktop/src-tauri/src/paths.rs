@@ -43,6 +43,25 @@ pub fn is_e2e() -> bool {
     std::env::var("HAOYUE_E2E").ok().as_deref() == Some("1")
 }
 
+/// 自动化（WebDriver / CDP）运行时透传的 WebView2 调试参数。
+///
+/// wry 会无条件写入自己的 `additionalBrowserArguments`，从而覆盖 WebView2 的
+/// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 环境变量；这里在 debug 构建且
+/// `TAURI_WEBVIEW_AUTOMATION=true` 时把该环境变量显式交给所有自建 WebView
+/// （主窗口、审批弹窗、操作浮层），并保证它们共用同一份 WebView2 Environment 选项。
+/// 正式安装包（release）恒返回 None，不开启调试端口。
+pub fn automation_browser_args() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    if std::env::var("TAURI_WEBVIEW_AUTOMATION").ok().as_deref() != Some("true") {
+        return None;
+    }
+    std::env::var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS")
+        .ok()
+        .filter(|args| !args.trim().is_empty())
+}
+
 /// 平台标识与 Node 的 `process.platform` 保持一致。
 pub fn platform_name() -> &'static str {
     if cfg!(target_os = "windows") {

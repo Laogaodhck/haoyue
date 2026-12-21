@@ -891,3 +891,35 @@ pub fn window_close(app: AppHandle) {
         let _ = window.close();
     }
 }
+
+/// E2E 专用：模拟一条 daemon 审批请求以驱动审批弹窗（仅 debug 构建且 `HAOYUE_E2E=1` 时可用）。
+///
+/// WebDriver/CDP 冒烟无法让真实 Runtime 按需发出 `approval_request`，因此提供该受控入口；
+/// 正式安装包（release）与普通运行均返回错误，不暴露任何能力。
+#[tauri::command]
+pub async fn e2e_show_approval(app: AppHandle) -> Result<bool, String> {
+    if !cfg!(debug_assertions) || !paths::is_e2e() {
+        return Err("E2E 命令仅在 debug 构建且 HAOYUE_E2E=1 时可用".into());
+    }
+    let message: DaemonMessage = serde_json::from_value(serde_json::json!({
+        "event": "approval_request",
+        "data": "E2E 模拟命令执行",
+        "details": { "callId": "e2e-approval-1", "tool": "shell", "reason": "E2E UI 冒烟" }
+    }))
+    .map_err(|error| error.to_string())?;
+    Ok(crate::approval::show_approval(&app, &message))
+}
+
+/// E2E 专用：返回托盘与全局快捷键的注册状态，供 UI 冒烟断言（仅 debug + `HAOYUE_E2E=1`）。
+#[tauri::command]
+pub fn e2e_runtime_probe(app: AppHandle) -> Result<Value, String> {
+    if !cfg!(debug_assertions) || !paths::is_e2e() {
+        return Err("E2E 命令仅在 debug 构建且 HAOYUE_E2E=1 时可用".into());
+    }
+    let shortcuts = app.state::<AppState>().shortcuts.lock().unwrap().len();
+    let tray_ready = app.tray_by_id("main").is_some();
+    Ok(serde_json::json!({
+        "trayReady": tray_ready,
+        "shortcutCount": shortcuts,
+    }))
+}

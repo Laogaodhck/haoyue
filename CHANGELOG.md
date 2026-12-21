@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [1.3.51] - 2026-12-21
+
 ### 桌面端 Rust / Tauri 2 原生壳
 
 - **更新 / CUDA 12 扩展下载镜像回退与官方摘要锚定**：GitHub Release API 返回的资产 `digest`（`sha256:<hex>`）解析为安装器、`SHA256SUMS.txt` 与 CUDA 12 扩展包的信任锚点；下载时先校验清单本身摘要，再取目标条目并与目标资产摘要交叉核对。直连 `github.com` 失败时自动按「官方主站 → 镜像前缀 + 官方 URL」回退（默认 `https://gh-proxy.com/`，可用 `HAOYUE_DOWNLOAD_MIRRORS` 覆盖或设为空 / `none` 禁用）；任一候选源下载内容都必须匹配官方 SHA-256，镜像无法伪造内容。

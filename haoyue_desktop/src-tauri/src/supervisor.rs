@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 use tokio::io::AsyncReadExt;
 
 use crate::log::{redact_log_secrets, DaemonLogSink};
@@ -183,13 +183,13 @@ where
 ///
 /// 自动重启定时器会再次调用本函数，形成异步递归；把对外入口装箱成 trait object
 /// 以打破 `async fn` 不透明返回类型的循环推断。
-pub fn ensure_daemon_running<'a>(
-    app: &'a AppHandle,
+pub fn ensure_daemon_running<'a, R: Runtime>(
+    app: &'a AppHandle<R>,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
     Box::pin(ensure_daemon_running_inner(app))
 }
 
-async fn ensure_daemon_running_inner(app: &AppHandle) -> Result<(), String> {
+async fn ensure_daemon_running_inner<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let state = app.state::<AppState>();
     let existing = state.daemon.connect().await;
     if existing.connected {
@@ -310,7 +310,34 @@ async fn ensure_daemon_running_inner(app: &AppHandle) -> Result<(), String> {
     ))
 }
 
-async fn watch_daemon_exit(app: AppHandle, spawn_id: u64) {
+/// 退避计时结束后执行真正的自动重启（生产路径，由 `watch_daemon_exit` 注入）。
+fn schedule_default_restart<R: Runtime>(
+    app_handle: AppHandle<R>,
+    _spawn_id: u64,
+    backoff_ms: u64,
+) -> tauri::async_runtime::JoinHandle<()> {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+        let state = app_handle.state::<AppState>();
+        if state.is_quitting.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        if state.connection.lock().unwrap().mode != "local" {
+            return;
+        }
+        if let Err(error) = ensure_daemon_running(&app_handle).await {
+            show_notification(&app_handle, "Haoyue Runtime 重启失败", &error);
+        }
+    })
+}
+
+/// 看护主循环：轮询子进程退出 → 回收并落盘退出信息 → 按退避决策停止 / 放弃 / 安排重启计时器。
+/// `schedule_restart` 默认是生产重启路径，测试可注入替身以在 MockRuntime 下覆盖整条事件循环。
+async fn watch_daemon_exit_loop<R, F>(app: AppHandle<R>, spawn_id: u64, schedule_restart: F)
+where
+    R: Runtime,
+    F: Fn(AppHandle<R>, u64, u64) -> tauri::async_runtime::JoinHandle<()> + Send + Sync + 'static,
+{
     loop {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let exited = {
@@ -401,20 +428,7 @@ async fn watch_daemon_exit(app: AppHandle, spawn_id: u64) {
                 eprintln!(
                     "[supervisor] {backoff_ms}ms 后尝试第 {next_attempt}/{MAX_DAEMON_RESTART_ATTEMPTS} 次自动重启 Haoyue Runtime"
                 );
-                let app_handle = app.clone();
-                let timer = tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-                    let state = app_handle.state::<AppState>();
-                    if state.is_quitting.load(std::sync::atomic::Ordering::SeqCst) {
-                        return;
-                    }
-                    if state.connection.lock().unwrap().mode != "local" {
-                        return;
-                    }
-                    if let Err(error) = ensure_daemon_running(&app_handle).await {
-                        show_notification(&app_handle, "Haoyue Runtime 重启失败", &error);
-                    }
-                });
+                let timer = schedule_restart(app.clone(), spawn_id, backoff_ms);
                 let mut proc = state.daemon_proc.lock().unwrap();
                 if proc.spawn_id == spawn_id {
                     proc.restart_timer = Some(timer);
@@ -425,8 +439,13 @@ async fn watch_daemon_exit(app: AppHandle, spawn_id: u64) {
     }
 }
 
+/// 看护生产入口：使用默认重启调度（真实 `ensure_daemon_running`）。
+async fn watch_daemon_exit<R: Runtime>(app: AppHandle<R>, spawn_id: u64) {
+    watch_daemon_exit_loop(app, spawn_id, schedule_default_restart::<R>).await;
+}
+
 /// 退出前优雅停掉受管 Runtime：发 shutdown → 等 1.5s → 超时强杀；未托管时仅断开连接。
-pub async fn stop_managed_daemon(app: &AppHandle) {
+pub async fn stop_managed_daemon<R: Runtime>(app: &AppHandle<R>) {
     let state = app.state::<AppState>();
     let has_child = {
         let mut proc = state.daemon_proc.lock().unwrap();
@@ -726,5 +745,96 @@ mod tests {
             "健康运行超过 30s 后崩溃应清零重启计数"
         );
         assert_eq!(proc.restart_attempts, 1);
+    }
+
+    struct NoopSink;
+
+    impl crate::daemon::DaemonEventSink for NoopSink {
+        fn emit_state(&self, _state: &crate::models::DaemonState) {}
+        fn on_connected(&self) {}
+        fn on_message(&self, _message: &crate::models::DaemonMessage) {}
+    }
+
+    /// 整条看护事件循环（MockRuntime + 真实子进程 + Tauri 异步运行时计时器）：
+    /// 子进程异常退出 → 看护循环回收并记录退出码 → 安排指数退避计时器 → 计时结束触发自动重启。
+    #[tokio::test]
+    async fn watch_loop_reaps_child_schedules_backoff_and_fires_restart_on_mock_runtime() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tauri::test::{mock_app, MockRuntime};
+
+        let app = mock_app();
+        let daemon = Arc::new(crate::daemon::DaemonClient::with_sink(
+            Arc::new(NoopSink),
+            crate::daemon::DaemonTarget::Path("mock-daemon".into()),
+            crate::daemon::DaemonAuth::Local,
+        ));
+        let state = AppState::new(daemon);
+        state.connection.lock().unwrap().mode = "local".into();
+        {
+            let mut proc = state.daemon_proc.lock().unwrap();
+            proc.spawn_id = 7;
+            proc.started_at = None;
+            proc.restart_attempts = 0;
+            proc.child = Some(spawn_shell("exit 3"));
+        }
+        app.manage(state);
+
+        let restarted = Arc::new(AtomicUsize::new(0));
+        let backoffs = Arc::new(Mutex::new(Vec::<u64>::new()));
+        let restarted_for_timer = restarted.clone();
+        let backoffs_for_timer = backoffs.clone();
+        let scheduler =
+            move |_app: AppHandle<MockRuntime>, scheduled_spawn_id: u64, backoff_ms: u64| {
+                assert_eq!(scheduled_spawn_id, 7);
+                backoffs_for_timer.lock().unwrap().push(backoff_ms);
+                let restarted = restarted_for_timer.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    restarted.fetch_add(1, Ordering::SeqCst);
+                })
+            };
+
+        let watch_started = Instant::now();
+        let watcher =
+            tauri::async_runtime::spawn(watch_daemon_exit_loop(app.handle().clone(), 7, scheduler));
+
+        let mut scheduled = false;
+        for _ in 0..100 {
+            if !backoffs.lock().unwrap().is_empty() {
+                scheduled = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(scheduled, "看护循环应检测到子进程退出并安排重启计时器");
+        assert_eq!(*backoffs.lock().unwrap(), vec![1_000], "首次崩溃退避 1s");
+
+        {
+            let state = app.state::<AppState>();
+            let proc = state.daemon_proc.lock().unwrap();
+            assert!(proc.child.is_none(), "退出子进程应已被回收");
+            assert_eq!(proc.last_exit_code, Some(3));
+            assert_eq!(proc.restart_attempts, 1);
+            assert!(proc.restart_timer.is_some(), "重启计时器句柄应已记录");
+        }
+        tokio::time::timeout(Duration::from_secs(2), watcher)
+            .await
+            .expect("安排重启后看护循环应返回")
+            .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while restarted.load(Ordering::SeqCst) == 0 && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(
+            restarted.load(Ordering::SeqCst),
+            1,
+            "退避计时结束后应触发自动重启回调"
+        );
+        let elapsed = watch_started.elapsed();
+        assert!(
+            elapsed >= Duration::from_millis(900),
+            "应等待约 1s 退避后再重启（实际 {elapsed:?}）"
+        );
     }
 }

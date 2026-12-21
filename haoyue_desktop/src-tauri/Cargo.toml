@@ -33,10 +33,15 @@ ureq = "3.6.0"
 url = "2.5.9"
 zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 
+[dev-dependencies]
+tauri = { version = "2.13.1", features = ["test", "tray-icon", "devtools", "unstable"] }
+
 [profile.release]
 strip = true
 lto = "thin"
 codegen-units = 4
 
 [target."cfg(windows)".dependencies]
+webview2-com = "0.39.1"
+windows-core = "0.62.2"
 windows-sys = { version = "0.101.0", features = ["Win32_System_SystemInformation", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader"] }

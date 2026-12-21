@@ -97,12 +97,24 @@ impl BrowserBounds {
     }
 }
 
+/// Windows 上 WebView2 原生历史栈的前进 / 后退可用状态（非 Windows 无原生接口时回退启发式栈）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeHistory {
+    pub can_back: bool,
+    pub can_forward: bool,
+}
+
 /// Rust 侧浏览状态（历史栈 + 最近上报的边界）。
 #[derive(Debug, Clone, Default)]
 pub struct BrowserState {
     pub history: Vec<String>,
     /// 当前历史条目下标；`history` 为空时无意义。
     pub cursor: usize,
+    /// Windows WebView2 原生 CanGoBack / CanGoForward；存在时 `snapshot` 优先使用它。
+    pub native_history: Option<NativeHistory>,
+    /// 是否已给当前子 WebView 注册 WebView2 HistoryChanged 监听（关闭时复位）。
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub native_listener_attached: bool,
     pub loading: bool,
     pub error: Option<String>,
     pub bounds: Option<BrowserBounds>,
@@ -188,6 +200,11 @@ pub fn snapshot(state: &BrowserState) -> BrowserUiState {
     };
     let can_back = !state.history.is_empty() && state.cursor > 0;
     let can_forward = !state.history.is_empty() && state.cursor + 1 < state.history.len();
+    // Windows 上以 WebView2 原生历史栈为准，避免重定向 / pushState 导致启发式栈与真实栈偏差。
+    let (can_back, can_forward) = match state.native_history {
+        Some(native) => (native.can_back, native.can_forward),
+        None => (can_back, can_forward),
+    };
     BrowserUiState {
         url,
         loading: state.loading,
@@ -301,6 +318,125 @@ pub fn open(app: &AppHandle, raw_url: &str) -> Result<(), String> {
     create_child_webview(app, target)
 }
 
+#[cfg(windows)]
+mod native_history {
+    use super::*;
+    use webview2_com::HistoryChangedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
+
+    /// 查询 WebView2 真实历史栈的前进 / 后退可用状态（须在持有 CoreWebView2 的 UI 线程调用）。
+    fn query(core: &ICoreWebView2) -> Option<NativeHistory> {
+        let mut can_back = windows_core::BOOL(0);
+        let mut can_forward = windows_core::BOOL(0);
+        // SAFETY: core 来自当前子 WebView 的 controller，输出参数为栈上有效 BOOL。
+        unsafe {
+            core.CanGoBack(&mut can_back).ok()?;
+            core.CanGoForward(&mut can_forward).ok()?;
+        }
+        Some(NativeHistory {
+            can_back: can_back.as_bool(),
+            can_forward: can_forward.as_bool(),
+        })
+    }
+
+    pub(super) fn update(app: &AppHandle, history: NativeHistory) {
+        let state = app.state::<AppState>();
+        let changed = {
+            let mut guard = state.browser.lock().unwrap();
+            let changed = guard.native_history != Some(history);
+            guard.native_history = Some(history);
+            changed
+        };
+        if changed {
+            emit_state(app);
+        }
+    }
+
+    /// 注册 WebView2 `HistoryChanged` 监听并读取初始状态；同一子 WebView 生命周期内只注册一次。
+    pub(super) fn attach(app: &AppHandle) {
+        let Some(webview) = app.get_webview(BROWSER_LABEL) else {
+            return;
+        };
+        let event_app = app.clone();
+        let _ = webview.with_webview(move |platform| {
+            let controller = platform.controller();
+            // SAFETY: 闭包由 with_webview 在主线程执行，controller 有效。
+            let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+                return;
+            };
+            {
+                let state = event_app.state::<AppState>();
+                let mut guard = state.browser.lock().unwrap();
+                if guard.native_listener_attached {
+                    return;
+                }
+                guard.native_listener_attached = true;
+            }
+            if let Some(history) = query(&core) {
+                update(&event_app, history);
+            }
+            let handler_app = event_app.clone();
+            let handler = HistoryChangedEventHandler::create(Box::new(move |sender, _args| {
+                if let Some(core) = sender {
+                    if let Some(history) = query(&core) {
+                        update(&handler_app, history);
+                    }
+                }
+                Ok(())
+            }));
+            let mut token = 0i64;
+            // SAFETY: handler 由 WebView2 持有，token 仅用于移除事件（当前页面生命周期内不需要移除）。
+            let registered = unsafe { core.add_HistoryChanged(&handler, &mut token) };
+            if registered.is_err() {
+                let state = event_app.state::<AppState>();
+                state.browser.lock().unwrap().native_listener_attached = false;
+            }
+        });
+    }
+
+    /// 主动同步一次原生状态（页面加载完成等时机作为 HistoryChanged 的兜底）。
+    pub(super) fn sync(app: &AppHandle) {
+        let Some(webview) = app.get_webview(BROWSER_LABEL) else {
+            return;
+        };
+        let sync_app = app.clone();
+        let _ = webview.with_webview(move |platform| {
+            let controller = platform.controller();
+            // SAFETY: 闭包由 with_webview 在主线程执行，controller 有效。
+            let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+                return;
+            };
+            if let Some(history) = query(&core) {
+                update(&sync_app, history);
+            }
+        });
+    }
+
+    /// 使用 WebView2 原生 GoBack / GoForward；调度成功返回 true，否则由调用方回退到 JS `history.*`。
+    pub(super) fn navigate(app: &AppHandle, back: bool) -> bool {
+        let Some(webview) = app.get_webview(BROWSER_LABEL) else {
+            return false;
+        };
+        webview
+            .with_webview(move |platform| {
+                let controller = platform.controller();
+                // SAFETY: 闭包由 with_webview 在主线程执行，controller 有效。
+                let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
+                    return;
+                };
+                // SAFETY: 在持有 CoreWebView2 的 UI 线程调用原生历史导航。
+                let _ = unsafe {
+                    if back {
+                        core.GoBack()
+                    } else {
+                        core.GoForward()
+                    }
+                };
+            })
+            .is_ok()
+    }
+}
+
 fn create_child_webview(app: &AppHandle, url: Url) -> Result<(), String> {
     let Some(window) = app.get_window("main") else {
         return Err("主窗口不存在，无法创建内置浏览器视图".into());
@@ -340,11 +476,18 @@ fn create_child_webview(app: &AppHandle, url: Url) -> Result<(), String> {
                     apply_navigation(&mut guard, &url);
                 }
             }
+            #[cfg(windows)]
+            if finished {
+                native_history::attach(&load_app);
+                native_history::sync(&load_app);
+            }
             emit_state(&load_app);
         });
     let webview = window
         .add_child(builder, position, size)
         .map_err(|error| format!("创建内置浏览器视图失败：{error}"))?;
+    #[cfg(windows)]
+    native_history::attach(app);
     if !bounds.map(|value| value.is_visible()).unwrap_or(false) {
         let _ = webview.hide();
     }
@@ -391,6 +534,8 @@ pub fn close(app: &AppHandle) {
         let mut guard = state.browser.lock().unwrap();
         guard.history.clear();
         guard.cursor = 0;
+        guard.native_history = None;
+        guard.native_listener_attached = false;
         guard.loading = false;
         guard.error = None;
     }
@@ -404,10 +549,18 @@ fn eval_in_browser(app: &AppHandle, script: &str) {
 }
 
 pub fn go_back(app: &AppHandle) {
+    #[cfg(windows)]
+    if native_history::navigate(app, true) {
+        return;
+    }
     eval_in_browser(app, "history.back()");
 }
 
 pub fn go_forward(app: &AppHandle) {
+    #[cfg(windows)]
+    if native_history::navigate(app, false) {
+        return;
+    }
     eval_in_browser(app, "history.forward()");
 }
 
@@ -429,10 +582,31 @@ mod tests {
         BrowserState {
             history: urls.iter().map(|url| url.to_string()).collect(),
             cursor,
+            native_history: None,
+            native_listener_attached: false,
             loading: false,
             error: None,
             bounds: None,
         }
+    }
+
+    #[test]
+    fn snapshot_prefers_native_webview2_history_when_available() {
+        let mut state = history(&["https://a.test/", "https://b.test/"], 1);
+        assert!(!snapshot(&state).can_forward);
+        // 原生历史栈与启发式栈不一致时（重定向 / pushState），以原生值为准。
+        state.native_history = Some(NativeHistory {
+            can_back: true,
+            can_forward: true,
+        });
+        let snap = snapshot(&state);
+        assert!(snap.can_back && snap.can_forward);
+        state.native_history = Some(NativeHistory {
+            can_back: false,
+            can_forward: false,
+        });
+        let snap = snapshot(&state);
+        assert!(!snap.can_back && !snap.can_forward);
     }
 
     #[test]

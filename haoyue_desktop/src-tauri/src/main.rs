@@ -182,7 +182,7 @@ fn main() {
             commands::prepare_crash_dump_dir();
 
             let daemon = Arc::new(DaemonClient::new(handle.clone()));
-            let state = AppState::new(handle.clone(), daemon);
+            let state = AppState::new(daemon);
             // 连接偏好必须在任何 daemon 访问之前应用：它决定连接本机还是局域网。
             let settings = state.connection.lock().unwrap().clone();
             commands::apply_connection_settings(&state, settings);

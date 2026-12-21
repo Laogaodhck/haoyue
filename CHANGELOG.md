@@ -13,6 +13,9 @@
 - **修复 Windows 安装脚本拉起引号转义**：`updates.install()` 的隐藏 `cmd.exe` 改用 `CommandExt::raw_arg` 以 `/D /S /C "<脚本>"` 传入，修复 Rust 默认参数转义把脚本内引号变成 `\"` 导致带引号的安装器 / 重启路径无法执行的问题；新增无钩子真实拉起 `cmd.exe` 执行 `echo` 替身脚本的测试。
 - **修复 daemon 断线状态广播顺序竞态**：`reader_task` 读到连接关闭时改为先广播 `disconnected` 状态、再拒绝在途请求（`fail_pending`），避免 CI 上 `connection_drop_rejects_inflight_and_auto_reconnects` 在请求返回后立刻断言状态时偶发失败。
 - **验证与实跑（续）**：Rust `cargo test` 102 条（+6：断点续传、服务器忽略 Range 重下、被篡改断点丢弃重试、416 完成态直通、慢源判定、真实安装脚本拉起）；用真实 v1.3.50 Release 实测「下载至约 4 MiB 取消（`.part` 4,210,480 字节）→ 重试从该字节续传（主站过慢自动切备用源）→ 37,277,955 字节完整落盘并通过官方 SHA-256 校验」，续传阶段耗时 93.9s（含慢源切换）；Vitest 643 用例 / 78 文件保持全通过。
+- **内置浏览器 WebView2 原生历史栈（Windows）**：`browser.rs` 通过 `with_webview` 直接调用 WebView2 原生 `CanGoBack / CanGoForward / GoBack / GoForward`，注册 `HistoryChanged` 事件实时同步 `browser:state` 的 `canBack / canForward`，并在页面加载完成时主动同步兜底；`go_back / go_forward` 优先走原生导航，调度失败才回退 JS。重定向、`history.pushState` 等场景下前进 / 后退按钮状态与真实历史栈一致；非 Windows 保留原启发式栈回退。
+- **看护事件循环 MockRuntime 集成测试**：`watch_daemon_exit` 抽出可注入重启调度器的 `watch_daemon_exit_loop`，`AppState` 去掉未使用的 `AppHandle` 字段，`ensure_daemon_running` / `watch_daemon_exit` / `stop_managed_daemon` / `show_notification` 泛化为任意 `Runtime`；启用 `tauri` 的 `test` 特性新增 `watch_loop_reaps_child_schedules_backoff_and_fires_restart_on_mock_runtime`，在 MockRuntime 下用真实替身子进程覆盖「退出回收 → 记录退出码与重启次数 → 1 s 退避计时 → 自动重启回调」整条闭环。
+- **验证与实跑（第九轮）**：Rust `cargo test` 102 → 104 条（+2：原生历史栈快照优先、看护事件循环闭环），`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build --release --offline` 全部通过；前端未改动，Vitest 643 用例 / 78 文件保持通过。
 
 ## [1.3.50] - 2026-12-21
 

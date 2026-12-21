@@ -19,8 +19,6 @@ use crate::updates::UpdateManagerState;
 use crate::web_guard::WebRule;
 
 pub struct AppState {
-    #[allow(dead_code)]
-    pub app: AppHandle,
     pub daemon: Arc<DaemonClient>,
     pub connection: Mutex<ConnectionSettings>,
     pub page_loaded: AtomicBool,
@@ -45,14 +43,13 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(app: AppHandle, daemon: Arc<DaemonClient>) -> Self {
+    pub fn new(daemon: Arc<DaemonClient>) -> Self {
         let start_hidden = std::env::args().any(|arg| arg == "--hidden");
         let connection = crate::connection::read_connection_settings(
             &crate::paths::user_data_dir().join("connection.json"),
         );
         let updates = crate::updates::initial_state();
         Self {
-            app,
             daemon,
             connection: Mutex::new(connection),
             page_loaded: AtomicBool::new(false),

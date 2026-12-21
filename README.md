@@ -210,7 +210,7 @@ dotnet run --project haoyue_cli -- --continue  # 继续上一个会话
 dotnet run --project haoyue_cli -- --model "openai/gpt-5.5"
 ```
 
-桌面应用：进入 `haoyue_desktop`，`pnpm install && pnpm dev`。桌面端当前提供 **Windows x64**（安装包/便携版）与 **Linux x64**（deb/rpm/便携版）构建；macOS 桌面端不支持（macOS 用户请用 CLI + Runtime 的 osx 自包含二进制）。Windows 另有 Rust / Tauri 2 原生壳（`src-tauri`，`pnpm desktop:rust:dev` / `pnpm desktop:rust:dist`，Release 资产名 `Haoyue-Rust-Setup-<版本>-win-x64.exe`，与 Electron 版灰度同发，主推包策略见 [`RELEASING.md`](RELEASING.md)）；Linux 暂留 Electron 版，详见 [`docs/Rust桌面壳迁移说明-20261220.md`](docs/Rust桌面壳迁移说明-20261220.md)。
+桌面应用：进入 `haoyue_desktop`，`pnpm install && pnpm dev`。桌面端当前提供 **Windows x64**（安装包/便携版）与 **Linux x64**（deb/rpm/便携版）构建；macOS 桌面端不支持（macOS 用户请用 CLI + Runtime 的 osx 自包含二进制）。Windows 另有 Rust / Tauri 2 原生壳（`src-tauri`，`pnpm desktop:rust:dev` / `pnpm desktop:rust:dist`，Release 资产名 `Haoyue-Rust-Setup-<版本>-win-x64.exe`，与 Electron 版灰度同发，主推包策略见 [`RELEASING.md`](RELEASING.md)；内置浏览器在 Windows 下使用 WebView2 原生历史栈）；Linux 暂留 Electron 版，详见 [`docs/Rust桌面壳迁移说明-20261220.md`](docs/Rust桌面壳迁移说明-20261220.md)。
 
 ## ⚡ 进化引擎
 

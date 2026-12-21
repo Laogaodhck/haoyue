@@ -32,7 +32,7 @@ src/
 ├── assets.rs        # 产物中心（扫描 / watch / 缩略图 / 回收站 / 预览）
 ├── ooxml.rs         # docx / xlsx / pptx → HTML
 ├── project.rs       # 终端 / Git / worktree / 回滚 / 密钥扫描
-├── browser.rs       # 内置浏览器原生子 WebView（browser 标签，on_navigation 白名单拦截）
+├── browser.rs       # 内置浏览器原生子 WebView（browser 标签，on_navigation 白名单拦截；Windows 使用 WebView2 原生历史栈）
 └── web_guard.rs     # 可视化浏览器白名单校验（地址栏 + browser.rs 导航拦截共用）
 ```
 
@@ -62,6 +62,7 @@ src/
 - `tauri.conf.json`：`withGlobalTauri: true`、`frontendDist: "../out/renderer"`、`beforeBuildCommand: "pnpm build"`、`identifier: com.hoilai.haoyue`、`version: 1.3.49`
 - `tauri.windows.conf.json`：Windows 平台覆盖——目标 `nsis`；`resources: { "../runtime-slim/win-x64": "runtime" }` 把**不含 `cuda12/`** 的精简受管 Runtime 打进安装包（安装后位于 exe 旁 `runtime\`，与 `paths.rs` 的 exe 相对查找顺序一致）；完整 Runtime（含 CUDA 12）另行打成扩展包供按需下载；NSIS 为当前用户安装（`currentUser`）、语言 `SimpChinese`/`English`、`lzma` 压缩
 - `capabilities/default.json`：`main`、`computer-overlay` 与 `approval` 三个窗口授予 `core:default`，另为主窗口无边框自绘标题栏放行 `core:window:allow-start-dragging` 与 `core:window:allow-internal-toggle-maximize`；内置浏览器子 WebView（label `browser`）不在白名单内，且远端页面无法调用任何 Tauri 命令
+- 内置浏览器历史栈：Windows 下经 `Webview::with_webview` 调用 WebView2 原生 `CanGoBack / CanGoForward / GoBack / GoForward`，并注册 `HistoryChanged` 事件实时同步 `browser:state` 的 `canBack / canForward`（页面加载完成时主动同步兜底），重定向 / `history.pushState` 场景与真实历史栈一致；非 Windows 回退 Rust 侧启发式栈。依赖仅在 `cfg(windows)` 目标新增 `webview2-com` 与 `windows-core`（均已在 `Cargo.lock` 中传递存在）。
 - `build.rs`：`tauri_build::build()`
 
 ## 打包分发（NSIS 安装器）
@@ -108,7 +109,7 @@ cargo run     --manifest-path src-tauri/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 ```
 
-- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（102 条测试，覆盖 25 个 Rust 源文件、69 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`updates` 下载校验/官方摘要锚定/镜像回退/`Range` 断点续传/续传被篡改断点丢弃重下/服务器忽略 Range 重新下载/416 完成态直通/慢源切换判定/真实安装脚本拉起（含无钩子真实 `cmd.exe` 执行）、CUDA12 扩展检测/解压/卸载/本地导入/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
+- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（104 条测试，覆盖 25 个 Rust 源文件、69 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`MockRuntime` 下 `watch_daemon_exit_loop` 的退出回收 → 退避计时 → 自动重启闭环、`updates` 下载校验/官方摘要锚定/镜像回退/`Range` 断点续传/续传被篡改断点丢弃重下/服务器忽略 Range 重新下载/416 完成态直通/慢源切换判定/真实安装脚本拉起（含无钩子真实 `cmd.exe` 执行）、CUDA12 扩展检测/解压/卸载/本地导入/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限、Windows WebView2 原生历史栈快照优先等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
 - 版本号：`python version.py check` / `python version.py set X.Y.Z` 同时管理 `tauri.conf.json` 与 `Cargo.toml` 的 `version`（`build.py` 升版时经 `version.py` 自动同步）。
 - 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射（含 `web.browser` 原生浏览器方法与 `accel` 加速扩展方法）、事件订阅与拖放扩展；`tauri-window.test.ts` 覆盖自绘窗口控制按钮桥接；`native-browser-bounds.test.ts` 覆盖内置浏览器占位元素 → 物理像素边界换算；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
 

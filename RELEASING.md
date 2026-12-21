@@ -95,7 +95,8 @@ git push origin main --tags
 | --- | --- |
 | `haoyue-cli-<版本>-<rid>.zip / .tar.gz` | CLI 自包含二进制 ×6（win/linux/macos × x64/arm64）；Windows 为 `.zip`，其余为 `.tar.gz` |
 | `Haoyue-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Electron 壳，**当前主推包**；配置签名证书后自动 Authenticode 签名；未配置则未签名，安装时有 SmartScreen 提示） |
-| `Haoyue-Rust-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Rust / Tauri 2 原生壳，灰度同发；内含同一份 `runtime\`，复用 `WINDOWS_CSC_LINK` 签名；不进入 `latest.yml` 自动更新链路，而是由 Rust 壳内置更新下载器直接读取本资产 + `SHA256SUMS.txt` 校验后应用内静默安装） |
+| `Haoyue-Rust-Setup-<版本>-win-x64.exe` | Windows NSIS 安装包（Rust / Tauri 2 原生壳，灰度同发；内含 CPU 精简 `runtime\`（无 `cuda12`），安装包约 36 MiB；复用 `WINDOWS_CSC_LINK` 签名；不进入 `latest.yml` 自动更新链路，而是由 Rust 壳内置更新下载器直接读取本资产 + `SHA256SUMS.txt` 校验后应用内静默安装） |
+| `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` | Rust 壳的 CUDA 12 加速扩展包（约 214 MiB，按需下载；在「关于 → 本地模型 GPU 加速（CUDA 12）」下载并校验后解压到安装目录 `runtime\runtimes\win-x64\native\cuda12\`，重启生效；随 `SHA256SUMS.txt` 校验） |
 | `latest.yml` + `Haoyue-Setup-<版本>-win-x64.exe.blockmap` | 应用内自动更新元数据（electron-updater GitHub provider）：`latest.yml` 给出最新版本号 / 下载地址 / SHA-512，`.blockmap` 支持增量下载；两者与安装包一起随 Release 上传，`latest.yml` 的 `path` 必须与安装包文件名一致（由 `package.json` 的 `build.win.artifactName` 保证）。**每个正式版本的 Release 都不能省略这两个文件**，否则已安装桌面端检查更新会失败；只指向 Electron 安装器，切换主推包前不得改动 |
 | `Haoyue-portable-<版本>-win-x64.zip` | Windows 免安装便携版 |
 | `Haoyue-portable-<版本>-linux-x64.tar.gz` | Linux 免安装便携版 |
@@ -134,7 +135,7 @@ git push origin main --tags
 **切换 Tauri 为 Windows 主推包的准入清单**（全部满足后再改 Release Notes 与下载入口）：
 
 1. 连续至少 2 个正式版本 `desktop-rust-package` 与 Release Tauri 步骤在 GitHub runner 全绿，且 `Haoyue-Rust-Setup` 进入 `SHA256SUMS.txt` 并签名 `Valid`。
-2. 自建更新下载器（`ureq` 下载 + 校验 + 拉起 NSIS 静默安装）落地并通过实机升级验证，取代「前往 Releases 手动下载」。（代码已落地：下载 + `SHA256SUMS.txt` SHA-256 校验 + `/S` 静默安装 + 重启拉起，见 `docs/Rust桌面壳迁移说明-20261220.md` §7.4；待真实 Release 做一次端到端升级验证。）
+2. 自建更新下载器（`ureq` 下载 + 校验 + 拉起 NSIS 静默安装）落地并通过实机升级验证，取代「前往 Releases 手动下载」。（代码已落地：下载 + `SHA256SUMS.txt` SHA-256 校验 + `/S` 静默安装 + 重启拉起，见 `docs/Rust桌面壳迁移说明-20261220.md` §7.4；v1.3.50 已验证 Release 资产、SHA-256、安装态与真实扩展包解压，见 §7.7；剩余完整 GUI 升级端到端需「旧版 → 新版」两个 Release。）
 3. `applyUpdate` 等「重启并安装」相关路径在 Tauri 壳上与 Electron 行为对齐，且关于页/自动检查提示无误导。
 4. 关键用户路径（审批交互弹窗、BrowserPanel、托盘菜单、全局快捷键、拖放附件、截图、电脑操作浮层）在 Windows 10/11 实机完成回归。
 5. `latest.yml` / 安装器命名约定明确迁移方案（例如保留 `Haoyue-Setup` 命名或提供过渡期），并同步更新本文件与 README。
@@ -149,6 +150,10 @@ Linux 官方产物为 `deb / rpm / tar.gz`，没有 AppImage 自更新载体，�
 - Windows 平台行为不变：`electron-updater` 静默下载，下载完成后在关于页「重启并安装」。
 
 - `.github/workflows/release.yml` 的 `desktop-windows` 作业会在打包 Rust 壳时检查安装器体积（预算 < 60 MiB）并把安装器、CUDA12 扩展包（`Haoyue-Cuda12-Extension-<版本>-win-x64.zip`）一并纳入 `dist/desktop-win/` 与 `SHA256SUMS.txt`，同时在作业摘要中记录体积趋势。
+
+### Release 实跑验收记录
+
+- **v1.3.50（2026-12-21，首次实跑）**：Release run `50729917797` 全绿，main CI run `50729899565` 六作业全绿；Release 资产含 `Haoyue-Rust-Setup-1.3.50-win-x64.exe`（35.55 MiB）、`Haoyue-Cuda12-Extension-1.3.50-win-x64.zip`（213.55 MiB）与 `SHA256SUMS.txt`（15 行，两资产条目在内），下载后 SHA-256 与清单一致；真实安装器静默安装到临时目录验证了 CPU 精简布局（无 `cuda12`、含 `avx2/llama.dll`）、启动拉起安装目录 `runtime\haoyue.exe`、卸载无残留；真实扩展包经 `accel::finish_extension_zip` 校验解压并通过 `remove_cuda_files` 移除。签名校验步骤因 secrets 未配置 skipped；应用内升级与 GUI 扩展下载端到端待可直连 GitHub 的网络及下一版本继续验证（详见迁移说明 §7.7、§8）。
 
 ## 平台支持范围
 

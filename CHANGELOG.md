@@ -4,6 +4,20 @@
 
 ## [未发布]
 
+## [1.3.50] - 2026-12-21
+
+### 桌面端 Rust / Tauri 2 原生壳（Windows 灰度）
+
+- **Rust 原生桌面壳**：新增 `haoyue_desktop/src-tauri`（Tauri 2 + WebView2，25 个 Rust 源文件 / 68 个 Tauri 命令），渲染层经 `tauri-bridge.ts` 复用同一套 `DesktopApi`：受管 Runtime 拉起、就绪探测、日志脱敏落盘、崩溃指数退避重启（最多 5 次，健康运行 30 秒后清零）与优雅停止（1.5 秒宽限后强杀）；内置浏览器升级为原生子 WebView（label `browser`）并以导航白名单拦截（命中拦截时广播 `web:blocked`），不再使用 iframe 降级；审批请求改由独立置顶审批弹窗承接「允许 / 拒绝 / 在应用中查看」；托盘菜单改为脏标记看门狗（500ms 防抖 + 1s 最小间隔，60 秒仅兜底）；无边框主窗口 + 自绘最小化 / 最大化 / 关闭按钮（支持拖动、双击最大化与高 DPI）；全局快捷键、截图提问、电脑操作浮层、拖放附件、通知等能力与 Electron 版对齐。
+- **精简安装包 + CUDA 12 加速扩展按需下载**：Rust 壳 NSIS 安装器改为 CPU 精简包（安装器约 35.5 MiB，较整包内置 CUDA 的约 122 MiB 降低约 70.9%；安装后约 120 MB），`runtime/win-x64` 的 `runtimes/win-x64/native/cuda12` 单独打包为 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip`（约 213 MiB）随 Release 发布并纳入 `SHA256SUMS.txt`。关于对话框新增「本地模型 GPU 加速（CUDA 12）」面板：按需下载扩展包 → 按 `SHA256SUMS.txt` 校验 SHA-256 → 逐条校验 zip 条目（仅允许 `cuda12/` 下直接 `*.dll`，拒绝路径穿越）→ 解压到 Runtime 目录，重启应用生效；支持「移除加速扩展（恢复 CPU）」。Electron 安装包与便携版仍默认内置 CUDA 12，行为不变。
+- **应用内自更新（Rust 壳）**：Windows 打包版启动后自动检查 / 手动检查 GitHub Releases 最新正式版，后台流式下载 `Haoyue-Rust-Setup-<版本>-win-x64.exe`（64 KiB 流式、进度推送、可取消），按同一 Release 的 `SHA256SUMS.txt` 校验后经隐藏 `cmd.exe` 执行 `/S` 静默安装并重启；非 Windows 或资产缺失时降级为「前往 Releases 手动下载」，支持跳过版本、切换稳定 / 测试通道。
+- **签名与分发护栏**：`pnpm desktop:rust:dist` 复用 `WINDOWS_CSC_LINK` / `WINDOWS_CSC_KEY_PASSWORD` 以 SHA-256 + DigiCert 时间戳对 Tauri 安装器做 Authenticode 签名；Release 同时校验 Electron 与 Tauri 两套安装器的签名状态；CI 的 `desktop` 作业加入 Rust `fmt / clippy / test`，`desktop-rust-package` 作业做构建 → 体积预算（安装器 < 60 MiB）→ 静默安装 → 断言无 `cuda12` 且含 CPU native → 启动拉起 Runtime → 卸载冒烟；`version.py` 纳入 `tauri.conf.json` 与 `Cargo.toml` 版本源；新增 [`docs/Rust桌面壳迁移说明-20261220.md`](docs/Rust桌面壳迁移说明-20261220.md)。
+- **测试**：Rust `cargo test` 87 条（覆盖假 daemon 多路复用 / 错误码 / 重连 / 超时 / 局域网握手、supervisor 退避与真实子进程 / 真实替身进程连续崩溃到上限、自更新下载校验与安装脚本钩子、CUDA12 扩展本地假 HTTP Release 端到端 / 恶意 zip 拒绝 / 卸载）；渲染层新增 `tauri-bridge.test.ts`、`tauri-window.test.ts`、`native-browser-bounds.test.ts`，Vitest 共 643 用例 / 78 文件。
+
+### 修复
+
+- **侧栏时间分组单测跨午夜偶发失败**：`use-sidebar-tasks.test.ts` 的时间视图用例以 `Date.now()` 往前 1/2 分钟构造任务，在 UTC 午夜后 2 分钟内运行会把 2 分钟前的任务分到「昨天」导致断言失败；改为以本地当天正午为基准构造，消除与运行时刻相关的抖动（产品逻辑不变）。
+
 ### 体验与工具链加固（核查整改）
 
 - **审批通知闭环**：点击原生「允许 / 拒绝」审批通知后，桌面端自动切到挂起该 `callId` 的会话并展示审批卡片，不再只唤起窗口。

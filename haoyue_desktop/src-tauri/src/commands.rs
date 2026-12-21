@@ -338,6 +338,27 @@ pub fn accel_remove(app: AppHandle) -> AccelStatus {
     accel::remove(&app)
 }
 
+/// 导入本地已下载的 CUDA 12 加速扩展包（离线场景）；需通过官方 SHA-256 校验后解压。
+#[tauri::command]
+pub async fn accel_import(app: AppHandle) -> AccelStatus {
+    // E2E / 自动化钩子：设置 HAOYUE_ACCEL_IMPORT_PATH 时跳过文件选择对话框。
+    let picked = match std::env::var_os("HAOYUE_ACCEL_IMPORT_PATH") {
+        Some(path) => Some(PathBuf::from(path)),
+        None => tauri::async_runtime::spawn_blocking(|| {
+            rfd::FileDialog::new()
+                .set_title("导入 CUDA 12 加速扩展包")
+                .add_filter("CUDA 12 加速扩展包", &["zip"])
+                .pick_file()
+        })
+        .await
+        .unwrap_or(None),
+    };
+    match picked {
+        Some(path) => accel::import_local(&app, path).await,
+        None => accel::get_status(&app),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 开机自启 / 快捷键 / 崩溃转储
 // ---------------------------------------------------------------------------

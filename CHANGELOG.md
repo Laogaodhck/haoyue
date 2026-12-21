@@ -4,6 +4,12 @@
 
 ## [未发布]
 
+### 桌面端 Rust / Tauri 2 原生壳
+
+- **更新 / CUDA 12 扩展下载镜像回退与官方摘要锚定**：GitHub Release API 返回的资产 `digest`（`sha256:<hex>`）解析为安装器、`SHA256SUMS.txt` 与 CUDA 12 扩展包的信任锚点；下载时先校验清单本身摘要，再取目标条目并与目标资产摘要交叉核对。直连 `github.com` 失败时自动按「官方主站 → 镜像前缀 + 官方 URL」回退（默认 `https://gh-proxy.com/`，可用 `HAOYUE_DOWNLOAD_MIRRORS` 覆盖或设为空 / `none` 禁用）；任一候选源下载内容都必须匹配官方 SHA-256，镜像无法伪造内容。
+- **CUDA 12 扩展本地 zip 导入（离线）**：新增 Tauri 命令 `accel_import`（命令数 68 → 69）与 `AccelApi.importLocal()`，关于页在未安装状态提供「导入本地扩展包（离线）」按钮：选择本地 zip 后按最新 Release 官方摘要与 `SHA256SUMS.txt` 校验文件 SHA-256，通过后按同一套安全规则解压到 Runtime 目录，保留用户原始 zip，失败时清理残留 `cuda12/` 目录；提供 `HAOYUE_ACCEL_IMPORT_PATH` 自动化钩子。
+- **验证与实跑**：Rust `cargo test` 96 条（+9：官方摘要解析、镜像解析/候选构造、镜像回退、镜像篡改清单拒绝、API 摘要兜底、全源失败聚合错误、本地导入成功/摘要不匹配/损坏 zip 清理）；用真实 v1.3.50 Release 实测镜像回退下载安装器（37,277,955 字节，43.6s，SHA-256 与官方清单一致）与本地导入真实扩展包（解压 529,796,608 字节，41.4s）；Vitest 643 用例 / 78 文件。
+
 ## [1.3.50] - 2026-12-21
 
 ### 桌面端 Rust / Tauri 2 原生壳（Windows 灰度）

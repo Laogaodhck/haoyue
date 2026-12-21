@@ -363,6 +363,8 @@ export interface AccelApi {
   status(): Promise<AccelStatus>
   /** 下载、校验并解压扩展包到 Runtime 目录；完成后返回最新状态，进度经 onStatus 推送。 */
   install(): Promise<AccelStatus>
+  /** 选择本地已下载的扩展包，校验官方 SHA-256 后解压到 Runtime 目录（离线导入）。 */
+  importLocal(): Promise<AccelStatus>
   /** 移除已安装的 CUDA12 后端文件（重启后恢复 CPU 推理）。 */
   remove(): Promise<AccelStatus>
   onStatus(listener: (status: AccelStatus) => void): () => void

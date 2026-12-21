@@ -120,6 +120,17 @@ async function installAccel(): Promise<void> {
   }
 }
 
+async function importAccel(): Promise<void> {
+  const api = window.haoyue.accel
+  if (!api || accelPhase.value === 'downloading') return
+  actionError.value = ''
+  try {
+    applyAccelStatus(await api.importLocal())
+  } catch (error) {
+    actionError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
 async function removeAccel(): Promise<void> {
   const api = window.haoyue.accel
   if (!api || accelPhase.value === 'downloading') return
@@ -396,6 +407,13 @@ const percent = computed(() => {
                 @click="installAccel"
               >
                 <Download :size="13" /> {{ accelPhase === 'error' ? '重试安装' : '下载并安装加速扩展' }}
+              </button>
+              <button
+                type="button"
+                class="about-update-link"
+                @click="importAccel"
+              >
+                导入本地扩展包（离线）
               </button>
             </div>
           </template>

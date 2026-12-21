@@ -43,6 +43,11 @@ pub const RUST_INSTALLER_PREFIX: &str = "Haoyue-Rust-Setup-";
 pub const CUDA_EXTENSION_PREFIX: &str = "Haoyue-Cuda12-Extension-";
 pub const CHECKSUMS_ASSET_NAME: &str = "SHA256SUMS.txt";
 const TRUSTED_DOWNLOAD_PREFIX: &str = "https://github.com/Laogaodhck/haoyue/releases/download/";
+/// 国内网络直连 `github.com` 常被重置/超时；直连失败时依次尝试这些镜像前缀（前缀 + 完整 GitHub URL）。
+/// 可通过环境变量 `HAOYUE_DOWNLOAD_MIRRORS`（逗号分隔，设为空或 `none` 可禁用）覆盖。
+const DEFAULT_DOWNLOAD_MIRRORS: [&str; 1] = ["https://gh-proxy.com/"];
+const DOWNLOAD_MIRROR_ENV: &str = "HAOYUE_DOWNLOAD_MIRRORS";
+const MAX_DOWNLOAD_MIRRORS: usize = 5;
 
 #[derive(Debug, Clone)]
 pub struct UpdatePrefs {
@@ -89,10 +94,21 @@ pub struct ReleaseInfo {
     pub release_date: Option<String>,
     pub installer_name: String,
     pub installer_url: Option<String>,
+    /// GitHub Release API 返回的官方资产摘要（`digest: "sha256:<hex>"`），用于镜像下载时的信任锚点。
+    pub installer_sha256: Option<String>,
     pub checksums_url: Option<String>,
+    pub checksums_sha256: Option<String>,
     /// 精简安装包配套的 CUDA12 加速扩展包（缺失时表示该版本只支持 CPU 推理）。
     pub cuda_extension_url: Option<String>,
     pub cuda_extension_size: Option<u64>,
+    pub cuda_extension_sha256: Option<String>,
+}
+
+/// 官方摘要锚点：来自 GitHub Release API 的 `digest` 字段（由 GitHub 计算，不依赖下载镜像）。
+#[derive(Debug, Clone, Default)]
+pub struct DigestAnchors {
+    pub checksums_sha256: Option<String>,
+    pub target_sha256: Option<String>,
 }
 
 #[derive(Debug)]
@@ -426,6 +442,11 @@ fn spawn_download(app: AppHandle, generation: u64, release: ReleaseInfo) {
     };
     let version = release.version.clone();
     let filename = release.installer_name.clone();
+    let anchors = DigestAnchors {
+        checksums_sha256: release.checksums_sha256.clone(),
+        target_sha256: release.installer_sha256.clone(),
+    };
+    let mirrors = download_mirror_prefixes();
     let dir = updates_dir();
     let progress_app = app.clone();
     let cancel_app = app.clone();
@@ -455,11 +476,15 @@ fn spawn_download(app: AppHandle, generation: u64, release: ReleaseInfo) {
                 last_emitted_bytes = transferred;
                 emit_download_progress(&progress_app, generation, transferred, total);
             };
-            download_and_verify_blocking(
-                &installer_url,
-                &checksums_url,
-                &dir,
-                &filename,
+            download_and_verify_with_options_blocking(
+                DownloadOptions {
+                    installer_url: &installer_url,
+                    checksums_url: &checksums_url,
+                    anchors: &anchors,
+                    mirrors: &mirrors,
+                    dest_dir: &dir,
+                    filename: &filename,
+                },
                 &mut on_progress,
                 &|| is_download_cancelled(&cancel_app, generation),
             )
@@ -786,6 +811,14 @@ pub fn normalize_release_notes(raw: &str) -> String {
     out
 }
 
+/// 解析 GitHub Release 资产自带的官方 SHA-256 摘要（格式 `sha256:<64 位十六进制>`）；
+/// 缺失或格式异常时返回 None（不影响其余字段解析，下载时仍可用 `SHA256SUMS.txt` 校验）。
+pub fn parse_asset_sha256_digest(asset: &Value) -> Option<String> {
+    let raw = asset.get("digest").and_then(Value::as_str)?.trim();
+    let hex = raw.strip_prefix("sha256:")?.to_ascii_lowercase();
+    (hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(hex)
+}
+
 /// 从 GitHub `releases/latest` 响应解析发布信息（纯函数）。
 pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
     let tag = release
@@ -808,7 +841,7 @@ pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
         .map(str::to_string);
     let installer_name = rust_installer_name(&version);
     let cuda_extension_name = cuda_extension_name(&version);
-    let asset = |name: &str| -> Option<(String, Option<u64>)> {
+    let asset = |name: &str| -> Option<(String, Option<u64>, Option<String>)> {
         release
             .get("assets")
             .and_then(Value::as_array)
@@ -819,8 +852,13 @@ pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
                         return None;
                     }
                     let url = asset.get("browser_download_url").and_then(Value::as_str)?;
-                    is_trusted_download_url(url)
-                        .then(|| (url.to_string(), asset.get("size").and_then(Value::as_u64)))
+                    is_trusted_download_url(url).then(|| {
+                        (
+                            url.to_string(),
+                            asset.get("size").and_then(Value::as_u64),
+                            parse_asset_sha256_digest(asset),
+                        )
+                    })
                 })
             })
     };
@@ -828,10 +866,13 @@ pub fn extract_release_info(release: &Value) -> Result<ReleaseInfo, String> {
     let checksums_asset = asset(CHECKSUMS_ASSET_NAME);
     let cuda_asset = asset(&cuda_extension_name);
     Ok(ReleaseInfo {
-        installer_url: installer_asset.as_ref().map(|(url, _)| url.clone()),
-        checksums_url: checksums_asset.as_ref().map(|(url, _)| url.clone()),
-        cuda_extension_url: cuda_asset.as_ref().map(|(url, _)| url.clone()),
-        cuda_extension_size: cuda_asset.as_ref().and_then(|(_, size)| *size),
+        installer_url: installer_asset.as_ref().map(|(url, _, _)| url.clone()),
+        installer_sha256: installer_asset.as_ref().and_then(|(_, _, sha)| sha.clone()),
+        checksums_url: checksums_asset.as_ref().map(|(url, _, _)| url.clone()),
+        checksums_sha256: checksums_asset.as_ref().and_then(|(_, _, sha)| sha.clone()),
+        cuda_extension_url: cuda_asset.as_ref().map(|(url, _, _)| url.clone()),
+        cuda_extension_size: cuda_asset.as_ref().and_then(|(_, size, _)| *size),
+        cuda_extension_sha256: cuda_asset.as_ref().and_then(|(_, _, sha)| sha.clone()),
         installer_name,
         version,
         release_url,
@@ -937,61 +978,185 @@ fn cleanup_update_dir(dir: &Path, keep_filename: &str) {
     }
 }
 
-/// 获取校验清单 → 流式下载安装包 → 同步计算 SHA-256 并核对 → 原子落盘。
-/// `on_progress(已下载字节, 总字节)`；`is_cancelled()` 返回 true 时尽快中止并返回 `Cancelled`。
-pub(crate) fn download_and_verify_blocking(
-    installer_url: &str,
-    checksums_url: &str,
-    dest_dir: &Path,
-    filename: &str,
-    on_progress: &mut dyn FnMut(u64, Option<u64>),
-    is_cancelled: &dyn Fn() -> bool,
-) -> Result<PathBuf, DownloadError> {
-    let failed = |message: String| DownloadError::Failed(message);
-    if is_cancelled() {
-        return Err(DownloadError::Cancelled);
+/// 解析镜像前缀列表：仅接受 `https://` 开头、以 `/` 结尾、无空白/控制字符的前缀；
+/// 环境变量未设置时使用默认镜像；显式设为空串或 `none` 表示禁用镜像。
+pub fn parse_download_mirrors(raw: Option<&str>) -> Vec<String> {
+    let Some(raw) = raw else {
+        return DEFAULT_DOWNLOAD_MIRRORS
+            .iter()
+            .map(|prefix| prefix.to_string())
+            .collect();
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+        return Vec::new();
     }
+    let mut out: Vec<String> = Vec::new();
+    for part in trimmed.split(',') {
+        let prefix = part.trim();
+        if prefix.len() > 200 || !prefix.starts_with("https://") || !prefix.ends_with('/') {
+            continue;
+        }
+        if prefix
+            .chars()
+            .any(|ch| ch.is_whitespace() || ch.is_control())
+        {
+            continue;
+        }
+        if !out.iter().any(|existing| existing == prefix) {
+            out.push(prefix.to_string());
+            if out.len() >= MAX_DOWNLOAD_MIRRORS {
+                break;
+            }
+        }
+    }
+    out
+}
 
+/// 读取当前生效的下载镜像前缀（`HAOYUE_DOWNLOAD_MIRRORS` 未设置时使用默认镜像）。
+pub fn download_mirror_prefixes() -> Vec<String> {
+    let raw = std::env::var(DOWNLOAD_MIRROR_ENV).ok();
+    parse_download_mirrors(raw.as_deref())
+}
+
+/// 生成下载候选地址：官方 GitHub Release 主站优先，随后依次为「镜像前缀 + 官方 URL」。
+/// 镜像只改变传输路径，不改写目标路径；内容仍必须通过官方摘要校验。
+pub fn build_download_candidates(primary_url: &str, mirrors: &[String]) -> Vec<String> {
+    let mut out = vec![primary_url.to_string()];
+    for prefix in mirrors {
+        let candidate = format!("{prefix}{primary_url}");
+        if candidate != primary_url && !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    }
+    out
+}
+
+fn fetch_checksum_text_once(agent: &ureq::Agent, url: &str) -> Result<String, String> {
+    let mut response = agent
+        .get(url)
+        .header("User-Agent", "Haoyue-Desktop")
+        .call()
+        .map_err(|error| format!("获取校验清单失败：{error}"))?;
+    let status = response.status().as_u16();
+    if !(200..300).contains(&status) {
+        return Err(format!("获取校验清单失败：HTTP {status}"));
+    }
+    response
+        .body_mut()
+        .with_config()
+        .limit(MAX_CHECKSUM_FILE_BYTES)
+        .read_to_string()
+        .map_err(|error| format!("读取校验清单失败：{error}"))
+}
+
+/// 按候选顺序获取 `SHA256SUMS.txt`：若提供了官方资产摘要（来自 GitHub Release API），
+/// 清单内容本身也必须与摘要一致，防止镜像返回被篡改的清单。
+fn fetch_verified_checksum_text(
+    checksums_url: &str,
+    expected_sha256: Option<&str>,
+    mirrors: &[String],
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<String, DownloadError> {
+    let failed = |message: String| DownloadError::Failed(message);
     let checksums_agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(CHECKSUMS_TIMEOUT))
         .http_status_as_error(false)
         .build()
         .into();
-    let mut response = checksums_agent
-        .get(checksums_url)
-        .header("User-Agent", "Haoyue-Desktop")
-        .call()
-        .map_err(|error| failed(format!("获取校验清单失败：{error}")))?;
-    let status = response.status().as_u16();
-    if !(200..300).contains(&status) {
-        return Err(failed(format!("获取校验清单失败：HTTP {status}")));
+    let candidates = build_download_candidates(checksums_url, mirrors);
+    let mut errors: Vec<String> = Vec::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        if is_cancelled() {
+            return Err(DownloadError::Cancelled);
+        }
+        let label = if index == 0 {
+            "主站".to_string()
+        } else {
+            format!("镜像 {index}")
+        };
+        match fetch_checksum_text_once(&checksums_agent, candidate) {
+            Ok(text) => {
+                if let Some(expected) = expected_sha256 {
+                    let actual = hex::encode(Sha256::digest(text.as_bytes()).as_slice());
+                    if !actual.eq_ignore_ascii_case(expected) {
+                        errors.push(format!(
+                            "{label}：校验清单 SHA-256 与官方资产摘要不一致（期望 {expected}，实际 {actual}）"
+                        ));
+                        continue;
+                    }
+                }
+                return Ok(text);
+            }
+            Err(message) => errors.push(format!("{label}：{message}")),
+        }
     }
-    let sums_text = response
-        .body_mut()
-        .with_config()
-        .limit(MAX_CHECKSUM_FILE_BYTES)
-        .read_to_string()
-        .map_err(|error| failed(format!("读取校验清单失败：{error}")))?;
-    let expected_hash = parse_sha256sums(&sums_text, filename)
-        .ok_or_else(|| failed(format!("校验清单中未找到 {filename} 的 SHA-256")))?;
+    Err(failed(format!("获取校验清单失败（{}）", errors.join("；"))))
+}
+
+/// 解析并确定目标文件的官方 SHA-256：
+/// 1. 尝试从 `SHA256SUMS.txt`（主站失败自动回退镜像）读取目标条目，清单自身受官方资产摘要约束；
+/// 2. 若清单与 GitHub Release API 提供的目标资产摘要同时存在，两者必须一致；
+/// 3. 清单不可用时，若 API 提供了目标资产摘要则直接以该官方摘要为准。
+pub(crate) fn resolve_expected_sha256_blocking(
+    checksums_url: &str,
+    filename: &str,
+    anchors: &DigestAnchors,
+    mirrors: &[String],
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<String, DownloadError> {
+    let failed = |message: String| DownloadError::Failed(message);
     if is_cancelled() {
         return Err(DownloadError::Cancelled);
     }
+    let anchored_target = anchors
+        .target_sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .map(str::to_ascii_lowercase);
+    match fetch_verified_checksum_text(
+        checksums_url,
+        anchors.checksums_sha256.as_deref(),
+        mirrors,
+        is_cancelled,
+    ) {
+        Ok(sums_text) => match parse_sha256sums(&sums_text, filename) {
+            Some(from_sums) => {
+                if let Some(anchor) = anchored_target {
+                    if !anchor.eq_ignore_ascii_case(&from_sums) {
+                        return Err(failed(format!(
+                            "SHA256SUMS.txt 与官方资产摘要不一致（清单 {from_sums}，官方 {anchor}）"
+                        )));
+                    }
+                }
+                Ok(from_sums)
+            }
+            None => match anchored_target {
+                Some(anchor) => Ok(anchor),
+                None => Err(failed(format!("校验清单中未找到 {filename} 的 SHA-256"))),
+            },
+        },
+        Err(DownloadError::Cancelled) => Err(DownloadError::Cancelled),
+        Err(DownloadError::Failed(sums_error)) => match anchored_target {
+            Some(anchor) => Ok(anchor),
+            None => Err(failed(sums_error)),
+        },
+    }
+}
 
-    fs::create_dir_all(dest_dir).map_err(|error| failed(format!("创建更新目录失败：{error}")))?;
-    cleanup_update_dir(dest_dir, filename);
-    let part_path = dest_dir.join(format!("{filename}.part"));
-    let final_path = dest_dir.join(filename);
-    let _ = fs::remove_file(&part_path);
-
-    let download_agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(None)
-        .timeout_per_call(Some(DOWNLOAD_STALL_TIMEOUT))
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut response = download_agent
-        .get(installer_url)
+/// 从单个候选地址流式下载到 `.part` 并同步计算 SHA-256；失败时清理临时文件。
+fn download_payload_once(
+    agent: &ureq::Agent,
+    url: &str,
+    expected_hash: &str,
+    part_path: &Path,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<(), DownloadError> {
+    let failed = |message: String| DownloadError::Failed(message);
+    let mut response = agent
+        .get(url)
         .header("User-Agent", "Haoyue-Desktop")
         .call()
         .map_err(|error| failed(format!("下载安装包失败：{error}")))?;
@@ -1001,7 +1166,7 @@ pub(crate) fn download_and_verify_blocking(
     }
     let total = response.body().content_length();
     let mut reader = response.body_mut().as_reader();
-    let mut file = match fs::File::create(&part_path) {
+    let mut file = match fs::File::create(part_path) {
         Ok(file) => std::io::BufWriter::new(file),
         Err(error) => return Err(failed(format!("创建临时文件失败：{error}"))),
     };
@@ -1039,16 +1204,16 @@ pub(crate) fn download_and_verify_blocking(
     });
     drop(file);
     if let Err(error) = flush_result {
-        let _ = fs::remove_file(&part_path);
+        let _ = fs::remove_file(part_path);
         return Err(error);
     }
     if transferred == 0 {
-        let _ = fs::remove_file(&part_path);
+        let _ = fs::remove_file(part_path);
         return Err(failed("下载到的安装包为空".into()));
     }
     if let Some(total) = total {
         if transferred != total {
-            let _ = fs::remove_file(&part_path);
+            let _ = fs::remove_file(part_path);
             return Err(failed(format!(
                 "安装包不完整（{transferred}/{total} 字节）"
             )));
@@ -1056,19 +1221,129 @@ pub(crate) fn download_and_verify_blocking(
     }
     let actual_hash = hex::encode(hasher.finalize().as_slice());
     if actual_hash != expected_hash {
-        let _ = fs::remove_file(&part_path);
+        let _ = fs::remove_file(part_path);
         return Err(failed(format!(
             "安装包 SHA-256 校验失败（期望 {expected_hash}，实际 {actual_hash}）"
         )));
     }
-    if final_path.exists() {
-        let _ = fs::remove_file(&final_path);
+    Ok(())
+}
+
+/// 一次下载校验请求的参数集合（主站/校验清单地址、官方摘要锚点与镜像列表）。
+pub(crate) struct DownloadOptions<'a> {
+    pub installer_url: &'a str,
+    pub checksums_url: &'a str,
+    pub anchors: &'a DigestAnchors,
+    pub mirrors: &'a [String],
+    pub dest_dir: &'a Path,
+    pub filename: &'a str,
+}
+
+/// 获取官方校验摘要 → 按候选顺序（官方主站 → 镜像）流式下载并校验 → 原子落盘。
+/// 任何一个候选源下载的内容都必须通过官方 SHA-256，镜像不可信但无法伪造内容。
+/// `on_progress(已下载字节, 总字节)`；`is_cancelled()` 返回 true 时尽快中止并返回 `Cancelled`。
+pub(crate) fn download_and_verify_with_options_blocking(
+    options: DownloadOptions<'_>,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<PathBuf, DownloadError> {
+    let DownloadOptions {
+        installer_url,
+        checksums_url,
+        anchors,
+        mirrors,
+        dest_dir,
+        filename,
+    } = options;
+    let failed = |message: String| DownloadError::Failed(message);
+    if is_cancelled() {
+        return Err(DownloadError::Cancelled);
     }
-    fs::rename(&part_path, &final_path).map_err(|error| {
+    let expected_hash =
+        resolve_expected_sha256_blocking(checksums_url, filename, anchors, mirrors, is_cancelled)?;
+    if is_cancelled() {
+        return Err(DownloadError::Cancelled);
+    }
+
+    fs::create_dir_all(dest_dir).map_err(|error| failed(format!("创建更新目录失败：{error}")))?;
+    cleanup_update_dir(dest_dir, filename);
+    let part_path = dest_dir.join(format!("{filename}.part"));
+    let final_path = dest_dir.join(filename);
+    let _ = fs::remove_file(&part_path);
+
+    let download_agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(None)
+        .timeout_per_call(Some(DOWNLOAD_STALL_TIMEOUT))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let candidates = build_download_candidates(installer_url, mirrors);
+    let mut errors: Vec<String> = Vec::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        if is_cancelled() {
+            let _ = fs::remove_file(&part_path);
+            return Err(DownloadError::Cancelled);
+        }
         let _ = fs::remove_file(&part_path);
-        failed(format!("保存安装包失败：{error}"))
-    })?;
-    Ok(final_path)
+        match download_payload_once(
+            &download_agent,
+            candidate,
+            &expected_hash,
+            &part_path,
+            on_progress,
+            is_cancelled,
+        ) {
+            Ok(()) => {
+                if final_path.exists() {
+                    let _ = fs::remove_file(&final_path);
+                }
+                fs::rename(&part_path, &final_path).map_err(|error| {
+                    let _ = fs::remove_file(&part_path);
+                    failed(format!("保存安装包失败：{error}"))
+                })?;
+                return Ok(final_path);
+            }
+            Err(DownloadError::Cancelled) => {
+                let _ = fs::remove_file(&part_path);
+                return Err(DownloadError::Cancelled);
+            }
+            Err(DownloadError::Failed(message)) => {
+                let _ = fs::remove_file(&part_path);
+                let label = if index == 0 {
+                    "主站".to_string()
+                } else {
+                    format!("镜像 {index}")
+                };
+                errors.push(format!("{label}：{message}"));
+            }
+        }
+    }
+    Err(failed(format!("所有下载源均失败（{}）", errors.join("；"))))
+}
+
+/// 兼容旧调用：不带官方摘要锚点、不启用镜像（仅单测与本地假 HTTP 使用）。
+#[cfg(test)]
+pub(crate) fn download_and_verify_blocking(
+    installer_url: &str,
+    checksums_url: &str,
+    dest_dir: &Path,
+    filename: &str,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<PathBuf, DownloadError> {
+    let anchors = DigestAnchors::default();
+    download_and_verify_with_options_blocking(
+        DownloadOptions {
+            installer_url,
+            checksums_url,
+            anchors: &anchors,
+            mirrors: &[],
+            dest_dir,
+            filename,
+        },
+        on_progress,
+        is_cancelled,
+    )
 }
 
 /// `app:check-update`：带 10 分钟缓存（手动刷新传 `force=true`）。
@@ -1342,7 +1617,10 @@ mod tests {
                     .unwrap_or("/")
                     .to_string();
                 let mut writer = stream;
-                match routes.iter().find(|(route, _)| *route == path) {
+                match routes
+                    .iter()
+                    .find(|(route, _)| *route == path || path.ends_with(route.as_str()))
+                {
                     Some((_, body)) => {
                         let header = format!(
                             "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
@@ -1501,5 +1779,258 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         // 服务器可能仍在等第二次连接（取消发生在安装包下载中途，第二个请求已建立），直接丢弃即可。
         drop(server);
+    }
+
+    fn closed_base() -> String {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        format!("http://127.0.0.1:{port}")
+    }
+
+    #[test]
+    fn extract_release_info_parses_official_asset_digests() {
+        let valid = "Ab".repeat(32).to_lowercase();
+        let mut release = sample_release("v1.4.0");
+        release["assets"][1]["digest"] = json!(format!("sha256:{valid}"));
+        release["assets"][2]["digest"] = json!(format!("sha256:{}", "c".repeat(64)));
+        release["assets"][3]["digest"] = json!(format!("sha256:{}", "d".repeat(64)));
+        let info = extract_release_info(&release).unwrap();
+        assert_eq!(info.installer_sha256.as_deref(), Some(valid.as_str()));
+        assert_eq!(info.cuda_extension_sha256, Some("c".repeat(64)));
+        assert_eq!(info.checksums_sha256, Some("d".repeat(64)));
+
+        // 非法格式 / 非 sha256 前缀的 digest 一律忽略，不影响其余字段解析。
+        release["assets"][1]["digest"] = json!("sha512:abcdef");
+        release["assets"][2]["digest"] = json!(format!("sha256:{}", "z".repeat(64)));
+        release["assets"][3]["digest"] = json!(null);
+        let info = extract_release_info(&release).unwrap();
+        assert!(info.installer_sha256.is_none());
+        assert!(info.cuda_extension_sha256.is_none());
+        assert!(info.checksums_sha256.is_none());
+        assert!(info.installer_url.is_some(), "摘要异常不应影响下载地址解析");
+    }
+
+    #[test]
+    fn download_mirrors_parse_and_build_candidates() {
+        assert_eq!(
+            parse_download_mirrors(None),
+            vec!["https://gh-proxy.com/".to_string()]
+        );
+        assert!(parse_download_mirrors(Some("")).is_empty());
+        assert!(parse_download_mirrors(Some("none")).is_empty());
+        assert!(parse_download_mirrors(Some(" NONE ")).is_empty());
+        // 只接受 https + 以 / 结尾 + 无空白；去重并保持顺序。
+        let parsed = parse_download_mirrors(Some(
+            "https://a.example/, http://insecure.example/, https://b.example, https://c.example/ , https://a.example/, https://d.example/, https://e.example/, https://f.example/, https://g.example/",
+        ));
+        assert_eq!(
+            parsed,
+            vec![
+                "https://a.example/",
+                "https://c.example/",
+                "https://d.example/",
+                "https://e.example/",
+                "https://f.example/"
+            ],
+            "非法项被忽略、去重且最多 5 个"
+        );
+        let primary = "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/a.exe";
+        let candidates = build_download_candidates(
+            primary,
+            &[
+                "https://gh-proxy.com/".to_string(),
+                "https://gh-proxy.com/".to_string(),
+            ],
+        );
+        assert_eq!(
+            candidates,
+            vec![
+                primary.to_string(),
+                format!("https://gh-proxy.com/{primary}")
+            ],
+            "主站优先且镜像不重复"
+        );
+        assert_eq!(
+            build_download_candidates(primary, &[]),
+            vec![primary.to_string()]
+        );
+    }
+
+    #[test]
+    fn mirror_fallback_downloads_when_primary_unreachable() {
+        let primary = closed_base();
+        let payload: Vec<u8> = (0..(180 * 1024u32)).map(|i| (i % 241) as u8).collect();
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let sums_digest = hex::encode(Sha256::digest(&sums).as_slice());
+        let (mirror_base, server) = serve_once(vec![
+            ("/SHA256SUMS.txt".into(), sums),
+            (format!("/{filename}"), payload.clone()),
+        ]);
+        let dir = std::env::temp_dir().join(format!("haoyue-update-mirror-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let anchors = DigestAnchors {
+            checksums_sha256: Some(sums_digest),
+            target_sha256: Some(digest),
+        };
+        let installer_url = format!("{primary}/{filename}");
+        let checksums_url = format!("{primary}/SHA256SUMS.txt");
+        let mirror_list = [format!("{mirror_base}/")];
+        let result = download_and_verify_with_options_blocking(
+            DownloadOptions {
+                installer_url: &installer_url,
+                checksums_url: &checksums_url,
+                anchors: &anchors,
+                mirrors: &mirror_list,
+                dest_dir: &dir,
+                filename,
+            },
+            &mut |_, _| {},
+            &|| false,
+        )
+        .expect("主站不可达时应回退镜像并通过官方摘要校验");
+        assert_eq!(result, dir.join(filename));
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        assert!(!dir.join(format!("{filename}.part")).exists());
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn mirror_tampered_checksums_rejected_by_official_digest() {
+        let primary = closed_base();
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let tampered = b"tampered mirror bytes".to_vec();
+        let fake_digest = hex::encode(Sha256::digest(&tampered).as_slice());
+        let fake_sums = format!("{fake_digest}  {filename}\n").into_bytes();
+        let official_sums_digest = hex::encode(Sha256::digest(b"official sums").as_slice());
+        let (mirror_base, server) = serve_once(vec![("/SHA256SUMS.txt".into(), fake_sums)]);
+        let dir = std::env::temp_dir().join(format!(
+            "haoyue-update-mirror-tamper-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let anchors = DigestAnchors {
+            checksums_sha256: Some(official_sums_digest),
+            target_sha256: None,
+        };
+        let installer_url = format!("{primary}/{filename}");
+        let checksums_url = format!("{primary}/SHA256SUMS.txt");
+        let mirror_list = [format!("{mirror_base}/")];
+        let error = download_and_verify_with_options_blocking(
+            DownloadOptions {
+                installer_url: &installer_url,
+                checksums_url: &checksums_url,
+                anchors: &anchors,
+                mirrors: &mirror_list,
+                dest_dir: &dir,
+                filename,
+            },
+            &mut |_, _| {},
+            &|| false,
+        )
+        .unwrap_err();
+        match error {
+            DownloadError::Failed(message) => assert!(
+                message.contains("官方资产摘要不一致"),
+                "实际错误：{message}"
+            ),
+            DownloadError::Cancelled => panic!("不应被取消"),
+        }
+        assert!(!dir.join(filename).exists());
+        assert!(!dir.join(format!("{filename}.part")).exists());
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn target_digest_anchor_used_when_checksums_unavailable() {
+        let primary = closed_base();
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let payload = b"payload verified by github api digest".to_vec();
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        // 镜像服务器需处理两个请求：校验清单（404）与安装包（200）。
+        let (mirror_base, server) = serve_once(vec![
+            ("/unused".into(), b"".to_vec()),
+            (format!("/{filename}"), payload.clone()),
+        ]);
+        let dir = std::env::temp_dir().join(format!(
+            "haoyue-update-target-digest-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let anchors = DigestAnchors {
+            checksums_sha256: None,
+            target_sha256: Some(digest),
+        };
+        let installer_url = format!("{primary}/{filename}");
+        let checksums_url = format!("{primary}/SHA256SUMS.txt");
+        let mirror_list = [format!("{mirror_base}/")];
+        let result = download_and_verify_with_options_blocking(
+            DownloadOptions {
+                installer_url: &installer_url,
+                checksums_url: &checksums_url,
+                anchors: &anchors,
+                mirrors: &mirror_list,
+                dest_dir: &dir,
+                filename,
+            },
+            &mut |_, _| {},
+            &|| false,
+        )
+        .expect("清单不可用时应以 GitHub API 官方资产摘要兜底");
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn all_sources_failing_reports_aggregated_error_and_leaves_no_files() {
+        let primary = closed_base();
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let digest = "a".repeat(64);
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let sums_digest = hex::encode(Sha256::digest(&sums).as_slice());
+        // 镜像返回合法校验清单（首个请求），但对安装包请求返回 404（第二个请求）。
+        let (mirror_base, server) = serve_once(vec![
+            ("/SHA256SUMS.txt".into(), sums),
+            ("/unused".into(), b"".to_vec()),
+        ]);
+        let dir =
+            std::env::temp_dir().join(format!("haoyue-update-allfail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let anchors = DigestAnchors {
+            checksums_sha256: Some(sums_digest),
+            target_sha256: Some(digest),
+        };
+        let installer_url = format!("{primary}/{filename}");
+        let checksums_url = format!("{primary}/SHA256SUMS.txt");
+        let mirror_list = [format!("{mirror_base}/")];
+        let error = download_and_verify_with_options_blocking(
+            DownloadOptions {
+                installer_url: &installer_url,
+                checksums_url: &checksums_url,
+                anchors: &anchors,
+                mirrors: &mirror_list,
+                dest_dir: &dir,
+                filename,
+            },
+            &mut |_, _| {},
+            &|| false,
+        )
+        .unwrap_err();
+        match error {
+            DownloadError::Failed(message) => assert!(
+                message.contains("所有下载源均失败") && message.contains("主站"),
+                "实际错误：{message}"
+            ),
+            DownloadError::Cancelled => panic!("不应被取消"),
+        }
+        assert!(!dir.join(filename).exists());
+        assert!(!dir.join(format!("{filename}.part")).exists());
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
     }
 }

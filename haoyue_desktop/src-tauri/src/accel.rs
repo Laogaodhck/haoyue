@@ -11,9 +11,10 @@
 //! 拒绝绝对路径、盘符与 `..` 穿越。
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
+use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::models::AccelStatus;
@@ -33,6 +34,9 @@ pub const CUDA_REQUIRED_FILES: [&str; 5] = [
 ];
 const ACCEL_DOWNLOAD_DIR: &str = "accel";
 const REQUIRED_MARKER: &str = "/ggml-cuda.dll";
+/// 本地导入扩展包的安全上限（真实扩展包约 214 MiB，2 GiB 足以覆盖未来体积增长并拒绝异常大文件）。
+const MAX_LOCAL_EXTENSION_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const HASH_BUFFER_BYTES: usize = 64 * 1024;
 
 #[derive(Default)]
 pub struct AccelState {
@@ -296,6 +300,11 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
     };
     let dir = accel_dir();
     let _ = fs::create_dir_all(&dir);
+    let anchors = updates::DigestAnchors {
+        checksums_sha256: release.checksums_sha256.clone(),
+        target_sha256: release.cuda_extension_sha256.clone(),
+    };
+    let mirrors = updates::download_mirror_prefixes();
     let progress_app = app.clone();
     let cancel_app = app.clone();
     let download_version = version.clone();
@@ -320,11 +329,16 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
             last_emitted = transferred;
             emit_progress(&progress_app, generation, transferred, total);
         };
+        let extension_name = updates::cuda_extension_name(&download_version);
         download_extension_blocking(
-            &extension_url,
-            &checksums_url,
-            &download_version,
-            &dir,
+            updates::DownloadOptions {
+                installer_url: &extension_url,
+                checksums_url: &checksums_url,
+                anchors: &anchors,
+                mirrors: &mirrors,
+                dest_dir: &dir,
+                filename: &extension_name,
+            },
             &mut on_progress,
             &|| is_cancelled(&cancel_app, generation),
         )
@@ -377,22 +391,11 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
 /// 下载并校验 CUDA12 扩展包，落盘到 `dest_dir`（`.part` 原子重命名，校验失败清理残留）。
 /// 与 `updates::download_and_verify_blocking` 共用流式下载 + `SHA256SUMS.txt` 校验逻辑。
 pub(crate) fn download_extension_blocking(
-    extension_url: &str,
-    checksums_url: &str,
-    version: &str,
-    dest_dir: &Path,
+    options: updates::DownloadOptions<'_>,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
     is_cancelled: &dyn Fn() -> bool,
 ) -> Result<PathBuf, DownloadError> {
-    let filename = updates::cuda_extension_name(version);
-    updates::download_and_verify_blocking(
-        extension_url,
-        checksums_url,
-        dest_dir,
-        &filename,
-        on_progress,
-        is_cancelled,
-    )
+    updates::download_and_verify_with_options_blocking(options, on_progress, is_cancelled)
 }
 
 /// 解压已校验的扩展包到 Runtime 目录，并无论成败都删除临时扩展包文件。
@@ -400,6 +403,147 @@ pub(crate) fn finish_extension_zip(zip_path: &Path, runtime_dir: &Path) -> Resul
     let result = extract_extension(zip_path, runtime_dir);
     let _ = fs::remove_file(zip_path);
     result
+}
+
+/// 流式计算文件 SHA-256（返回 64 位小写十六进制）。
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let file = fs::File::open(path).map_err(|error| format!("打开扩展包失败：{error}"))?;
+    let mut reader = io::BufReader::new(file);
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; HASH_BUFFER_BYTES];
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| format!("读取扩展包失败：{error}"))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex::encode(hasher.finalize().as_slice()))
+}
+
+/// 校验并安装本地扩展包（离线导入）：
+/// 先按最新 Release 的官方 `SHA256SUMS.txt` / GitHub API 资产摘要校验文件 SHA-256，
+/// 通过后再解压到 Runtime 目录；不删除用户选择的原始 zip 文件。
+pub(crate) fn verify_and_install_local_zip(
+    zip_path: &Path,
+    runtime_dir: &Path,
+    release: &updates::ReleaseInfo,
+    mirrors: &[String],
+) -> Result<(), String> {
+    let checksums_url = release
+        .checksums_url
+        .as_deref()
+        .ok_or_else(|| "当前版本未提供官方校验清单，无法校验本地扩展包".to_string())?;
+    let metadata =
+        fs::metadata(zip_path).map_err(|error| format!("读取扩展包信息失败：{error}"))?;
+    if !metadata.is_file() {
+        return Err("所选路径不是扩展包文件".into());
+    }
+    if metadata.len() == 0 {
+        return Err("所选扩展包为空文件".into());
+    }
+    if metadata.len() > MAX_LOCAL_EXTENSION_BYTES {
+        return Err("所选文件超过 2 GiB，不是有效的 CUDA 12 扩展包".into());
+    }
+    let target_name = updates::cuda_extension_name(&release.version);
+    let anchors = updates::DigestAnchors {
+        checksums_sha256: release.checksums_sha256.clone(),
+        target_sha256: release.cuda_extension_sha256.clone(),
+    };
+    let expected = updates::resolve_expected_sha256_blocking(
+        checksums_url,
+        &target_name,
+        &anchors,
+        mirrors,
+        &|| false,
+    )
+    .map_err(|error| match error {
+        DownloadError::Cancelled => "已取消".to_string(),
+        DownloadError::Failed(message) => message,
+    })?;
+    let actual = sha256_file(zip_path)?;
+    if actual != expected {
+        return Err(format!(
+            "扩展包 SHA-256 校验失败（期望 {expected}，实际 {actual}）；请确认选择的是 v{} 的 {target_name}",
+            release.version
+        ));
+    }
+    if let Err(error) = extract_extension(zip_path, runtime_dir) {
+        let _ = remove_cuda_files(runtime_dir);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// 导入用户本地已下载的 CUDA12 扩展包（适用于无法直连 GitHub 的网络）：
+/// 查询最新 Release → 校验所选文件 SHA-256 → 解压到 Runtime 目录。
+pub async fn import_local(app: &AppHandle, zip_path: PathBuf) -> AccelStatus {
+    let Some(runtime) = runtime_dir() else {
+        return get_status(app);
+    };
+    if is_cuda_installed(&runtime) {
+        return get_status(app);
+    }
+    let generation = {
+        let state = app.state::<AppState>();
+        let mut guard = state.accel.lock().unwrap();
+        if guard.downloading {
+            return guard.status.clone();
+        }
+        guard.downloading = true;
+        guard.generation = guard.generation.wrapping_add(1);
+        guard.status.supported = true;
+        guard.status.installed = false;
+        guard.status.phase = "downloading".into();
+        guard.status.latest_version = None;
+        guard.status.progress = Some(0);
+        guard.status.transferred = None;
+        guard.status.total = None;
+        guard.status.message = Some("正在校验本地扩展包…".into());
+        guard.generation
+    };
+    let _ = app.emit("accel:status-changed", get_status(app));
+
+    let fetched =
+        tauri::async_runtime::spawn_blocking(updates::fetch_latest_release_blocking).await;
+    let release = match fetched {
+        Ok(Ok(release)) => release,
+        Ok(Err(error)) => {
+            return fail_install(app, generation, format!("获取最新版本信息失败：{error}"))
+        }
+        Err(_) => return fail_install(app, generation, "获取最新版本信息任务失败".into()),
+    };
+    let version = release.version.clone();
+    publish_if_current(app, generation, |state| {
+        state.status.latest_version = Some(version.clone());
+        state.status.message = Some(format!("正在校验本地扩展包（v{version}）…"));
+    });
+
+    let mirrors = updates::download_mirror_prefixes();
+    let extract_runtime = runtime.clone();
+    let extract_zip = zip_path.clone();
+    let verified = tauri::async_runtime::spawn_blocking(move || {
+        verify_and_install_local_zip(&extract_zip, &extract_runtime, &release, &mirrors)
+    })
+    .await;
+    match verified {
+        Ok(Ok(())) => {
+            publish_if_current(app, generation, |state| {
+                state.downloading = false;
+                state.status.installed = true;
+                state.status.phase = "installed".into();
+                state.status.progress = Some(100);
+                state.status.message = Some(format!(
+                    "CUDA 12 加速扩展（v{version}）已导入，重启应用后本地模型将使用 GPU 加速"
+                ));
+            });
+            get_status(app)
+        }
+        Ok(Err(message)) => fail_install(app, generation, format!("导入本地扩展包失败：{message}")),
+        Err(_) => fail_install(app, generation, "导入本地扩展包任务线程异常退出".into()),
+    }
 }
 
 /// 校验扩展包内单个条目是否安全：只允许 `runtimes/win-x64/native/cuda12/` 本身（目录条目）
@@ -740,11 +884,18 @@ mod tests {
         assert!(!is_cuda_installed(&runtime));
 
         let mut progress: Vec<(u64, Option<u64>)> = Vec::new();
+        let ext_url = format!("{base}/{filename}");
+        let sums_url = format!("{base}/SHA256SUMS.txt");
+        let anchors = updates::DigestAnchors::default();
         let zip_path = download_extension_blocking(
-            &format!("{base}/{filename}"),
-            &format!("{base}/SHA256SUMS.txt"),
-            version,
-            &downloads,
+            updates::DownloadOptions {
+                installer_url: &ext_url,
+                checksums_url: &sums_url,
+                anchors: &anchors,
+                mirrors: &[],
+                dest_dir: &downloads,
+                filename: &filename,
+            },
             &mut |transferred, total| progress.push((transferred, total)),
             &|| false,
         )
@@ -788,11 +939,18 @@ mod tests {
         let downloads = root.join("accel");
         fs::create_dir_all(&runtime).unwrap();
 
+        let ext_url = format!("{base}/{filename}");
+        let sums_url = format!("{base}/SHA256SUMS.txt");
+        let anchors = updates::DigestAnchors::default();
         let error = download_extension_blocking(
-            &format!("{base}/{filename}"),
-            &format!("{base}/SHA256SUMS.txt"),
-            version,
-            &downloads,
+            updates::DownloadOptions {
+                installer_url: &ext_url,
+                checksums_url: &sums_url,
+                anchors: &anchors,
+                mirrors: &[],
+                dest_dir: &downloads,
+                filename: &filename,
+            },
             &mut |_, _| {},
             &|| false,
         )
@@ -870,5 +1028,126 @@ mod tests {
         );
         remove_cuda_files(&runtime).expect("重复移除应幂等");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    fn local_import_release(
+        version: &str,
+        checksums_url: String,
+        checksums_sha256: Option<String>,
+        cuda_sha256: Option<String>,
+    ) -> updates::ReleaseInfo {
+        let filename = updates::cuda_extension_name(version);
+        updates::ReleaseInfo {
+            version: version.to_string(),
+            release_url: format!("https://github.com/Laogaodhck/haoyue/releases/tag/v{version}"),
+            release_notes: None,
+            release_date: None,
+            installer_name: updates::rust_installer_name(version),
+            installer_url: None,
+            installer_sha256: None,
+            checksums_url: Some(checksums_url),
+            checksums_sha256,
+            cuda_extension_url: Some(format!(
+                "https://github.com/Laogaodhck/haoyue/releases/download/v{version}/{filename}"
+            )),
+            cuda_extension_size: None,
+            cuda_extension_sha256: cuda_sha256,
+        }
+    }
+
+    /// 本地导入：官方 SHA-256 校验通过 → 解压安装 → 保留用户原始 zip 文件。
+    #[test]
+    fn local_import_verifies_checksum_and_keeps_source_zip() {
+        let version = "1.4.0";
+        let filename = updates::cuda_extension_name(version);
+        let zip_data = zip_bytes(&extension_entries(b"local-import-bytes"));
+        let digest = hex::encode(Sha256::digest(&zip_data));
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let sums_digest = hex::encode(Sha256::digest(&sums));
+        let (base, server) = serve_once(vec![("/SHA256SUMS.txt".into(), sums)]);
+
+        let root = temp_dir("local-import");
+        let runtime = root.join("runtime");
+        let source = root.join("downloaded").join(&filename);
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, &zip_data).unwrap();
+        let release = local_import_release(
+            version,
+            format!("{base}/SHA256SUMS.txt"),
+            Some(sums_digest),
+            Some(digest),
+        );
+        verify_and_install_local_zip(&source, &runtime, &release, &[]).expect("本地导入应成功");
+        assert!(is_cuda_installed(&runtime));
+        let cuda = cuda_dir(&runtime);
+        for name in CUDA_REQUIRED_FILES {
+            assert_eq!(fs::read(cuda.join(name)).unwrap(), b"local-import-bytes");
+        }
+        assert_eq!(fs::read(&source).unwrap(), zip_data, "不得删除用户原始 zip");
+        let _ = fs::remove_dir_all(&root);
+        server.join().unwrap();
+    }
+
+    /// 本地导入：摘要不匹配必须拒绝，且不写入任何 CUDA 文件、保留原始 zip。
+    #[test]
+    fn local_import_rejects_checksum_mismatch() {
+        let version = "1.4.0";
+        let filename = updates::cuda_extension_name(version);
+        let zip_data = zip_bytes(&extension_entries(b"local-import-bytes"));
+        let wrong_digest = "0".repeat(64);
+        let sums = format!("{wrong_digest}  {filename}\n").into_bytes();
+        let sums_digest = hex::encode(Sha256::digest(&sums));
+        let (base, server) = serve_once(vec![("/SHA256SUMS.txt".into(), sums)]);
+
+        let root = temp_dir("local-import-bad");
+        let runtime = root.join("runtime");
+        let source = root.join(&filename);
+        fs::write(&source, &zip_data).unwrap();
+        let release = local_import_release(
+            version,
+            format!("{base}/SHA256SUMS.txt"),
+            Some(sums_digest),
+            None,
+        );
+        let error = verify_and_install_local_zip(&source, &runtime, &release, &[]).unwrap_err();
+        assert!(error.contains("SHA-256 校验失败"), "实际错误：{error}");
+        assert!(!is_cuda_installed(&runtime));
+        assert!(!cuda_dir(&runtime).exists());
+        assert!(source.exists(), "校验失败不应删除用户原始文件");
+        let _ = fs::remove_dir_all(&root);
+        server.join().unwrap();
+    }
+
+    /// 本地导入：即使文件摘要匹配，非 zip 内容也必须在解压阶段被拒绝并清理残留目录。
+    #[test]
+    fn local_import_rejects_corrupt_zip_after_checksum_pass() {
+        let version = "1.4.0";
+        let filename = updates::cuda_extension_name(version);
+        let corrupt = b"this is not a zip archive".to_vec();
+        let digest = hex::encode(Sha256::digest(&corrupt));
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let sums_digest = hex::encode(Sha256::digest(&sums));
+        let (base, server) = serve_once(vec![("/SHA256SUMS.txt".into(), sums)]);
+
+        let root = temp_dir("local-import-corrupt");
+        let runtime = root.join("runtime");
+        let source = root.join(&filename);
+        fs::write(&source, &corrupt).unwrap();
+        let release = local_import_release(
+            version,
+            format!("{base}/SHA256SUMS.txt"),
+            Some(sums_digest),
+            Some(digest),
+        );
+        let error = verify_and_install_local_zip(&source, &runtime, &release, &[]).unwrap_err();
+        assert!(error.contains("不是有效的 zip"), "实际错误：{error}");
+        assert!(!is_cuda_installed(&runtime));
+        assert!(
+            !cuda_dir(&runtime).exists(),
+            "解压失败后不应残留 cuda12 目录"
+        );
+        assert!(source.exists(), "原始文件应保留");
+        let _ = fs::remove_dir_all(&root);
+        server.join().unwrap();
     }
 }

@@ -355,10 +355,12 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
 
     await accel.status()
     await accel.install()
+    await accel.importLocal()
     await accel.remove()
     expect(tauri.invoke.mock.calls).toEqual([
       ['accel_status', undefined],
       ['accel_install', undefined],
+      ['accel_import', undefined],
       ['accel_remove', undefined]
     ])
 

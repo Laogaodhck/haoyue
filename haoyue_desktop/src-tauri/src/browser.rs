@@ -339,16 +339,54 @@ mod native_history {
         })
     }
 
-    pub(super) fn update(app: &AppHandle, history: NativeHistory) {
+    /// 查询 WebView2 当前文档 URL（pushState / 重定向 / 前进后退后 Source 即真实地址）。
+    fn query_source(core: &ICoreWebView2) -> Option<String> {
+        let mut source = windows_core::PWSTR::null();
+        // SAFETY: core 有效，Source 返回的 CoTaskMem 字符串交给 take_pwstr 负责释放。
+        unsafe {
+            core.Source(&mut source).ok()?;
+        }
+        let url = webview2_com::take_pwstr(source);
+        (!url.is_empty()).then_some(url)
+    }
+
+    /// 更新历史栈当前条目的 URL（`pushState` / `replaceState` 或重定向后修正地址栏）。
+    pub(super) fn update_history_url(state: &mut BrowserState, url: String) -> bool {
+        match state.history.get_mut(state.cursor) {
+            Some(slot) if *slot != url => {
+                *slot = url;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn update_state(app: &AppHandle, history: NativeHistory, source: Option<String>) {
         let state = app.state::<AppState>();
         let changed = {
             let mut guard = state.browser.lock().unwrap();
-            let changed = guard.native_history != Some(history);
-            guard.native_history = Some(history);
+            let mut changed = false;
+            if guard.native_history != Some(history) {
+                guard.native_history = Some(history);
+                changed = true;
+            }
+            // 页内 history.pushState/replaceState 不会触发 page load，用 WebView2 的 Source
+            // 修正地址栏当前条目，避免地址栏停留在旧 URL。
+            if let Some(url) = source {
+                if update_history_url(&mut guard, url) {
+                    changed = true;
+                }
+            }
             changed
         };
         if changed {
             emit_state(app);
+        }
+    }
+
+    fn sync_from_core(app: &AppHandle, core: &ICoreWebView2) {
+        if let Some(history) = query(core) {
+            update_state(app, history, query_source(core));
         }
     }
 
@@ -373,14 +411,12 @@ mod native_history {
                 guard.native_listener_attached = true;
             }
             if let Some(history) = query(&core) {
-                update(&event_app, history);
+                update_state(&event_app, history, query_source(&core));
             }
             let handler_app = event_app.clone();
             let handler = HistoryChangedEventHandler::create(Box::new(move |sender, _args| {
                 if let Some(core) = sender {
-                    if let Some(history) = query(&core) {
-                        update(&handler_app, history);
-                    }
+                    sync_from_core(&handler_app, &core);
                 }
                 Ok(())
             }));
@@ -406,9 +442,7 @@ mod native_history {
             let Ok(core) = (unsafe { controller.CoreWebView2() }) else {
                 return;
             };
-            if let Some(history) = query(&core) {
-                update(&sync_app, history);
-            }
+            sync_from_core(&sync_app, &core);
         });
     }
 
@@ -607,6 +641,24 @@ mod tests {
         });
         let snap = snapshot(&state);
         assert!(!snap.can_back && !snap.can_forward);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_history_source_updates_current_entry_url() {
+        let mut state = history(&["https://a.test/", "https://b.test/c.html"], 1);
+        assert!(native_history::update_history_url(
+            &mut state,
+            "https://b.test/pushed.html".into()
+        ));
+        assert_eq!(state.history[1], "https://b.test/pushed.html");
+        // 重复 URL 不产生变更。
+        assert!(!native_history::update_history_url(
+            &mut state,
+            "https://b.test/pushed.html".into()
+        ));
+        // 不影响其它历史条目。
+        assert_eq!(state.history[0], "https://a.test/");
     }
 
     #[test]

@@ -16,6 +16,8 @@
 - **内置浏览器 WebView2 原生历史栈（Windows）**：`browser.rs` 通过 `with_webview` 直接调用 WebView2 原生 `CanGoBack / CanGoForward / GoBack / GoForward`，注册 `HistoryChanged` 事件实时同步 `browser:state` 的 `canBack / canForward`，并在页面加载完成时主动同步兜底；`go_back / go_forward` 优先走原生导航，调度失败才回退 JS。重定向、`history.pushState` 等场景下前进 / 后退按钮状态与真实历史栈一致；非 Windows 保留原启发式栈回退。
 - **看护事件循环 MockRuntime 集成测试**：`watch_daemon_exit` 抽出可注入重启调度器的 `watch_daemon_exit_loop`，`AppState` 去掉未使用的 `AppHandle` 字段，`ensure_daemon_running` / `watch_daemon_exit` / `stop_managed_daemon` / `show_notification` 泛化为任意 `Runtime`；启用 `tauri` 的 `test` 特性新增 `watch_loop_reaps_child_schedules_backoff_and_fires_restart_on_mock_runtime`，在 MockRuntime 下用真实替身子进程覆盖「退出回收 → 记录退出码与重启次数 → 1 s 退避计时 → 自动重启回调」整条闭环。
 - **验证与实跑（第九轮）**：Rust `cargo test` 102 → 104 条（+2：原生历史栈快照优先、看护事件循环闭环），`cargo fmt --check` / `cargo clippy --all-targets -- -D warnings` / `cargo build --release --offline` 全部通过；前端未改动，Vitest 643 用例 / 78 文件保持通过。
+- **内置浏览器地址栏同步（`pushState` / `replaceState`）**：WebView2 `HistoryChanged` 回调同时读取 `ICoreWebView2::Source()` 修正历史栈当前条目 URL，修复实机发现的页内 `history.pushState` 后地址栏停留在旧 URL 的问题；新增单测 `native_history_source_updates_current_entry_url`。
+- **Windows 10 实机回归（第十轮）**：在 Windows 10 专业工作站版 22H2（19045）实机启动 `target/release/haoyue-desktop.exe` 走查通过——无边框主窗口（自绘最大化 / 双击还原 / 标题栏拖动 / 高 DPI 布局）、页签切换时子 WebView 显隐与边界、内置浏览器 WebView2 原生前进 / 后退状态（普通导航、重定向、`pushState`、后退 / 前进）及地址栏同步均正常；Rust `cargo test` 104 → 105 条。
 
 ## [1.3.50] - 2026-12-21
 

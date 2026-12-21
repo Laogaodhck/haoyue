@@ -122,10 +122,14 @@ describe('useSidebarTasks', () => {
   })
 
   it('关键词裁剪列表；时间视图只平铺不绑定项目的任务', () => {
+    // 时间分组依赖“当天”：以本地当天 12:00 为基准构造 1/2 分钟前，避免在午夜后 2 分钟内运行时落到“昨天”分组。
+    const noon = new Date()
+    noon.setHours(12, 0, 0, 0)
+    const base = noon.getTime()
     list = [
-      thread('发布-1', { updatedAt: Date.now() - 60_000 }),
-      thread('别的', { updatedAt: Date.now() - 120_000 }),
-      thread('项目内', { projectId: 'p2', updatedAt: Date.now() - 60_000 })
+      thread('发布-1', { updatedAt: base - 60_000 }),
+      thread('别的', { updatedAt: base - 120_000 }),
+      thread('项目内', { projectId: 'p2', updatedAt: base - 60_000 })
     ]
     localStorage.setItem(SIDEBAR_VIEW_KEY, 'time')
     const state = setup({ query: '发布' })

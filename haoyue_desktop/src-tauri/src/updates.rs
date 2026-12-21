@@ -28,8 +28,28 @@ pub const RELEASES_PAGE: &str = "https://github.com/Laogaodhck/haoyue/releases";
 const CHECK_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 const CHECKSUMS_TIMEOUT: Duration = Duration::from_secs(15);
-/// 下载时单次网络读写的停滞超时（不是整包超时，避免大包被误杀）。
+/// 下载时单次网络读取的停滞超时（不是整包超时，避免大包在慢速网络被误杀）。
 const DOWNLOAD_STALL_TIMEOUT: Duration = Duration::from_secs(30);
+/// 建立连接超时（直连 github.com 受阻时尽快失败并切到下一个候选源）。
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// 域名解析超时（重定向到 release-assets.githubusercontent.com 等域名时避免无限等待）。
+const DOWNLOAD_RESOLVE_TIMEOUT: Duration = Duration::from_secs(10);
+/// 等待响应头超时。
+const DOWNLOAD_RESPONSE_TIMEOUT: Duration = Duration::from_secs(20);
+/// 慢启动探测窗口：连接建立后若在窗口内收到的有效数据低于阈值，且还有备用源，则切换下载源。
+const SLOW_SOURCE_WINDOW: Duration = Duration::from_secs(25);
+const SLOW_SOURCE_MIN_BYTES: u64 = 512 * 1024;
+
+/// 慢源判定：仅在还有备用源时启用，避免把「唯一可用但很慢」的源也提前中断。
+fn is_source_too_slow(
+    has_alternative: bool,
+    elapsed: Duration,
+    received_this_attempt: u64,
+) -> bool {
+    has_alternative
+        && elapsed >= SLOW_SOURCE_WINDOW
+        && received_this_attempt < SLOW_SOURCE_MIN_BYTES
+}
 const AUTO_CHECK_DELAY_MS: u64 = 4_000;
 const MAX_RELEASE_JSON_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_CHECKSUM_FILE_BYTES: u64 = 1024 * 1024;
@@ -692,12 +712,18 @@ fn launch_windows_install_script(script: &str, hook: Option<&Path>) -> Result<()
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
 
-    Command::new("cmd.exe")
-        .args(["/C", script])
+    // 注意：不能用 `Command::args(["/C", script])` —— Rust 的默认参数转义会把脚本里的
+    // `"` 转成 `\"`，而 cmd.exe 不认反斜杠转义，带引号的安装器/重启路径会执行失败。
+    // 这里用 `raw_arg` 按 cmd 规则原样拼接：`/D /S /C "<script>"`（/S 去掉最外层引号，
+    // 脚本内部的引号保留给路径使用）。
+    let mut command = Command::new("cmd.exe");
+    command
+        .raw_arg(format!("/D /S /C \"{script}\""))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
+    command
         .spawn()
         .map(|_| ())
         .map_err(|error| error.to_string())
@@ -956,8 +982,8 @@ pub fn parse_sha256sums(text: &str, filename: &str) -> Option<String> {
     None
 }
 
-/// 清理更新目录中过期的安装包残留，只保留本次目标文件及其 `.part`。
-fn cleanup_update_dir(dir: &Path, keep_filename: &str) {
+/// 清理下载目录中过期的包残留，只保留本次目标文件及其 `.part` 断点。
+pub(crate) fn cleanup_download_dir(dir: &Path, keep_filename: &str) {
     let keep_part = format!("{keep_filename}.part");
     let Ok(entries) = fs::read_dir(dir) else {
         return;
@@ -1145,88 +1171,274 @@ pub(crate) fn resolve_expected_sha256_blocking(
     }
 }
 
-/// 从单个候选地址流式下载到 `.part` 并同步计算 SHA-256；失败时清理临时文件。
-fn download_payload_once(
-    agent: &ureq::Agent,
-    url: &str,
-    expected_hash: &str,
-    part_path: &Path,
-    on_progress: &mut dyn FnMut(u64, Option<u64>),
-    is_cancelled: &dyn Fn() -> bool,
-) -> Result<(), DownloadError> {
-    let failed = |message: String| DownloadError::Failed(message);
-    let mut response = agent
-        .get(url)
-        .header("User-Agent", "Haoyue-Desktop")
-        .call()
-        .map_err(|error| failed(format!("下载安装包失败：{error}")))?;
-    let status = response.status().as_u16();
-    if !(200..300).contains(&status) {
-        return Err(failed(format!("下载安装包失败：HTTP {status}")));
+/// 解析 `Content-Range: bytes <start>-<end>/<total|*>`；格式异常返回 `None`。
+fn parse_content_range(header: &str) -> Option<(u64, u64, Option<u64>)> {
+    let rest = header.trim().strip_prefix("bytes ")?.trim();
+    let (range, total) = rest.split_once('/')?;
+    let (start, end) = range.split_once('-')?;
+    let start: u64 = start.trim().parse().ok()?;
+    let end: u64 = end.trim().parse().ok()?;
+    if end < start {
+        return None;
     }
-    let total = response.body().content_length();
-    let mut reader = response.body_mut().as_reader();
-    let mut file = match fs::File::create(part_path) {
-        Ok(file) => std::io::BufWriter::new(file),
-        Err(error) => return Err(failed(format!("创建临时文件失败：{error}"))),
+    let total = match total.trim() {
+        "*" => None,
+        value => Some(value.parse::<u64>().ok()?),
     };
+    if let Some(total) = total {
+        if end >= total {
+            return None;
+        }
+    }
+    Some((start, end, total))
+}
+
+/// 流式计算整个文件的 SHA-256（断点续传后需要覆盖 `.part` 中的既有前缀）。
+fn sha256_file_blocking(path: &Path) -> std::io::Result<String> {
+    let file = fs::File::open(path)?;
+    let mut reader = std::io::BufReader::new(file);
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
-    let mut transferred: u64 = 0;
-    on_progress(0, total);
+    loop {
+        let read = reader.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex::encode(hasher.finalize().as_slice()))
+}
 
+/// 单次下载尝试的结果：成功 / 丢弃 `.part` 后从头重试 / 失败（中断类失败保留 `.part` 供续传）。
+enum DownloadAttempt {
+    Done,
+    RetryFresh,
+    Failed(DownloadError),
+}
+
+/// 单个候选下载源（地址、目标摘要与 `.part` 路径）的参数集合。
+struct PayloadSource<'a> {
+    agent: &'a ureq::Agent,
+    url: &'a str,
+    expected_hash: &'a str,
+    part_path: &'a Path,
+}
+
+/// 单次下载尝试：`.part` 已存在且允许续传时带 `Range: bytes=<已有字节>-` 请求，
+/// 服务器返回 206 则追加写入，返回 200（忽略 Range）则从头覆盖；写完后对整份文件做 SHA-256。
+fn download_payload_attempt(
+    source: &PayloadSource<'_>,
+    allow_resume: bool,
+    has_alternative: bool,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> DownloadAttempt {
+    let PayloadSource {
+        agent,
+        url,
+        expected_hash,
+        part_path,
+    } = *source;
+    let failed = |message: String| DownloadAttempt::Failed(DownloadError::Failed(message));
+    let existing_len = if allow_resume {
+        fs::metadata(part_path)
+            .map(|meta| if meta.is_file() { meta.len() } else { 0 })
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let mut request = agent.get(url).header("User-Agent", "Haoyue-Desktop");
+    if existing_len > 0 {
+        request = request.header("Range", format!("bytes={existing_len}-"));
+    }
+    let attempt_started = Instant::now();
+    let mut received_this_attempt: u64 = 0;
+    let mut response = match request.call() {
+        Ok(response) => response,
+        Err(error) => return failed(format!("下载安装包失败：{error}")),
+    };
+    let status = response.status().as_u16();
+    let content_range = response
+        .headers()
+        .get("content-range")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    let (mut transferred, total, resume_offset) = match status {
+        206 => {
+            let Some((start, _end, total)) = content_range.as_deref().and_then(parse_content_range)
+            else {
+                return if existing_len > 0 {
+                    DownloadAttempt::RetryFresh
+                } else {
+                    failed("下载响应缺少有效的 Content-Range".into())
+                };
+            };
+            if start != existing_len {
+                // 服务器返回的起点与本地断点不一致，丢弃旧断点从头下载。
+                return DownloadAttempt::RetryFresh;
+            }
+            (existing_len, total, existing_len)
+        }
+        200 => (0, response.body().content_length(), 0),
+        416 => {
+            if existing_len > 0 {
+                // 本地 `.part` 可能已完整：若 `bytes */<total>` 与本地大小一致且摘要匹配则直接完成。
+                let remote_total = content_range.as_deref().and_then(|raw| {
+                    raw.trim()
+                        .strip_prefix("bytes */")
+                        .and_then(|value| value.trim().parse::<u64>().ok())
+                });
+                if remote_total == Some(existing_len)
+                    && sha256_file_blocking(part_path).ok().as_deref() == Some(expected_hash)
+                {
+                    return DownloadAttempt::Done;
+                }
+                return DownloadAttempt::RetryFresh;
+            }
+            return failed(format!("下载安装包失败：HTTP {status}"));
+        }
+        _ => return failed(format!("下载安装包失败：HTTP {status}")),
+    };
+    if let Some(total) = total {
+        if transferred > total {
+            return if resume_offset > 0 {
+                DownloadAttempt::RetryFresh
+            } else {
+                failed("下载数据超出预期大小".into())
+            };
+        }
+    }
+    let mut file = if resume_offset > 0 {
+        match fs::OpenOptions::new().append(true).open(part_path) {
+            Ok(file) => std::io::BufWriter::new(file),
+            Err(_) => return DownloadAttempt::RetryFresh,
+        }
+    } else {
+        match fs::File::create(part_path) {
+            Ok(file) => std::io::BufWriter::new(file),
+            Err(error) => return failed(format!("创建临时文件失败：{error}")),
+        }
+    };
+    let mut reader = response.body_mut().as_reader();
+    let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
+    on_progress(transferred, total);
+
+    let over_size = |value: u64, total: Option<u64>| total.is_some_and(|total| value > total);
     let loop_result: Result<(), DownloadError> = loop {
         if is_cancelled() {
             break Err(DownloadError::Cancelled);
         }
         let read = match reader.read(&mut buffer) {
             Ok(read) => read,
-            Err(error) => break Err(failed(format!("下载中断：{error}"))),
+            Err(error) => break Err(DownloadError::Failed(format!("下载中断：{error}"))),
         };
         if read == 0 {
             break Ok(());
         }
         transferred += read as u64;
-        if let Some(total) = total {
-            if transferred > total {
-                break Err(failed("下载数据超出预期大小".into()));
-            }
-        }
+        received_this_attempt += read as u64;
         if let Err(error) = file.write_all(&buffer[..read]) {
-            break Err(failed(format!("写入安装包失败：{error}")));
+            break Err(DownloadError::Failed(format!("写入安装包失败：{error}")));
         }
-        hasher.update(&buffer[..read]);
+        if over_size(transferred, total) {
+            break Err(DownloadError::Failed("下载数据超出预期大小".into()));
+        }
+        if is_source_too_slow(
+            has_alternative,
+            attempt_started.elapsed(),
+            received_this_attempt,
+        ) {
+            break Err(DownloadError::Failed(
+                "当前下载源速度过慢，已切换到备用源".into(),
+            ));
+        }
         on_progress(transferred, total);
     };
-    let flush_result = loop_result.and_then(|_| {
-        file.flush()
-            .map_err(|error| failed(format!("写入安装包失败：{error}")))
-    });
+    // 无论取消、中断还是完成都先刷盘，保证已收到的字节留在 `.part` 中供下次续传。
+    let flush_result = file.flush();
     drop(file);
     if let Err(error) = flush_result {
-        let _ = fs::remove_file(part_path);
-        return Err(error);
+        return failed(format!("写入安装包失败：{error}"));
+    }
+    if let Err(error) = loop_result {
+        return match error {
+            DownloadError::Cancelled => DownloadAttempt::Failed(DownloadError::Cancelled),
+            DownloadError::Failed(message) if message.contains("超出预期大小") => {
+                if resume_offset > 0 {
+                    DownloadAttempt::RetryFresh
+                } else {
+                    let _ = fs::remove_file(part_path);
+                    failed(message)
+                }
+            }
+            DownloadError::Failed(message) => {
+                // 网络中断 / 停滞超时：保留 `.part`，下次从断点继续。
+                DownloadAttempt::Failed(DownloadError::Failed(format!(
+                    "{message}（已保留断点，可重试续传）"
+                )))
+            }
+        };
     }
     if transferred == 0 {
         let _ = fs::remove_file(part_path);
-        return Err(failed("下载到的安装包为空".into()));
+        return failed("下载到的安装包为空".into());
     }
     if let Some(total) = total {
         if transferred != total {
-            let _ = fs::remove_file(part_path);
-            return Err(failed(format!(
-                "安装包不完整（{transferred}/{total} 字节）"
-            )));
+            return failed(format!(
+                "下载不完整（{transferred}/{total} 字节，已保留断点可重试续传）"
+            ));
         }
     }
-    let actual_hash = hex::encode(hasher.finalize().as_slice());
+    let actual_hash = match sha256_file_blocking(part_path) {
+        Ok(hash) => hash,
+        Err(error) => return failed(format!("读取安装包失败：{error}")),
+    };
     if actual_hash != expected_hash {
+        if resume_offset > 0 {
+            // 旧断点可能来自损坏/被篡改的数据：丢弃后从头重试一次。
+            return DownloadAttempt::RetryFresh;
+        }
         let _ = fs::remove_file(part_path);
-        return Err(failed(format!(
+        return failed(format!(
             "安装包 SHA-256 校验失败（期望 {expected_hash}，实际 {actual_hash}）"
-        )));
+        ));
     }
-    Ok(())
+    DownloadAttempt::Done
+}
+
+/// 从单个候选地址流式下载到 `.part` 并校验官方 SHA-256（支持 `.part` 断点续传）。
+/// 最多两次尝试：先尝试续传；若旧断点不可用或续传后校验失败，则删除 `.part` 从头再下。
+fn download_payload_once(
+    source: &PayloadSource<'_>,
+    has_alternative: bool,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<(), DownloadError> {
+    let part_path = source.part_path;
+    let mut allow_resume = true;
+    for attempt in 0..2 {
+        match download_payload_attempt(
+            source,
+            allow_resume,
+            has_alternative,
+            on_progress,
+            is_cancelled,
+        ) {
+            DownloadAttempt::Done => return Ok(()),
+            DownloadAttempt::RetryFresh => {
+                let _ = fs::remove_file(part_path);
+                allow_resume = false;
+                if attempt == 1 {
+                    return Err(DownloadError::Failed(
+                        "下载的新鲜重试仍未通过校验".to_string(),
+                    ));
+                }
+            }
+            DownloadAttempt::Failed(error) => return Err(error),
+        }
+    }
+    Err(DownloadError::Failed("下载重试次数已用尽".into()))
 }
 
 /// 一次下载校验请求的参数集合（主站/校验清单地址、官方摘要锚点与镜像列表）。
@@ -1266,14 +1478,19 @@ pub(crate) fn download_and_verify_with_options_blocking(
     }
 
     fs::create_dir_all(dest_dir).map_err(|error| failed(format!("创建更新目录失败：{error}")))?;
-    cleanup_update_dir(dest_dir, filename);
+    cleanup_download_dir(dest_dir, filename);
     let part_path = dest_dir.join(format!("{filename}.part"));
     let final_path = dest_dir.join(filename);
-    let _ = fs::remove_file(&part_path);
+    // 注意：不预先删除 `.part` —— 上次中断/取消留下的断点由 `download_payload_once` 通过 Range 续传。
 
     let download_agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(None)
-        .timeout_per_call(Some(DOWNLOAD_STALL_TIMEOUT))
+        // 注意：`timeout_per_call` 是单次 HTTP 交换的总时长上限，会把超过 30s 的大包下载误杀；
+        // 这里必须用 `timeout_per_read` 做「单次读取停滞超时」，慢速网络下只要持续有数据就不断开。
+        .timeout_per_read(Some(DOWNLOAD_STALL_TIMEOUT))
+        .timeout_resolve(Some(DOWNLOAD_RESOLVE_TIMEOUT))
+        .timeout_connect(Some(DOWNLOAD_CONNECT_TIMEOUT))
+        .timeout_recv_response(Some(DOWNLOAD_RESPONSE_TIMEOUT))
         .http_status_as_error(false)
         .build()
         .into();
@@ -1281,15 +1498,18 @@ pub(crate) fn download_and_verify_with_options_blocking(
     let mut errors: Vec<String> = Vec::new();
     for (index, candidate) in candidates.iter().enumerate() {
         if is_cancelled() {
-            let _ = fs::remove_file(&part_path);
+            // 取消时保留 `.part`，下次下载可断点续传。
             return Err(DownloadError::Cancelled);
         }
-        let _ = fs::remove_file(&part_path);
+        let source = PayloadSource {
+            agent: &download_agent,
+            url: candidate,
+            expected_hash: &expected_hash,
+            part_path: &part_path,
+        };
         match download_payload_once(
-            &download_agent,
-            candidate,
-            &expected_hash,
-            &part_path,
+            &source,
+            index + 1 < candidates.len(),
             on_progress,
             is_cancelled,
         ) {
@@ -1304,11 +1524,11 @@ pub(crate) fn download_and_verify_with_options_blocking(
                 return Ok(final_path);
             }
             Err(DownloadError::Cancelled) => {
-                let _ = fs::remove_file(&part_path);
                 return Err(DownloadError::Cancelled);
             }
             Err(DownloadError::Failed(message)) => {
-                let _ = fs::remove_file(&part_path);
+                // 中断类失败保留 `.part`（下一次候选源/下一次重试可续传）；
+                // 校验失败与空文件已由下载函数内部清理。
                 let label = if index == 0 {
                     "主站".to_string()
                 } else {
@@ -1589,6 +1809,38 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    /// 不走钩子时真实拉起 `cmd.exe` 执行脚本（验证 DETACHED_PROCESS / CREATE_NO_WINDOW 启动链路）；
+    /// 用无害的 `echo` 替身脚本，不真正运行 NSIS 安装器。
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_install_launcher_runs_script_without_hook() {
+        let dir =
+            std::env::temp_dir().join(format!("haoyue-install-launch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("launched.txt");
+        let script = format!(
+            "ping -n 2 127.0.0.1 > nul & echo launched> \"{}\"",
+            marker.display()
+        );
+        launch_windows_install_script(&script, None).expect("无钩子时应真实拉起 cmd.exe");
+        let mut content = String::new();
+        for _ in 0..100 {
+            if let Ok(text) = fs::read_to_string(&marker) {
+                if text.contains("launched") {
+                    content = text;
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(
+            content.contains("launched"),
+            "真实拉起的安装脚本应执行并写出标记文件"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// 极简本地 HTTP 服务：按路径返回预设内容，每个连接只处理一次请求后关闭。
     fn serve_once(routes: Vec<(String, Vec<u8>)>) -> (String, thread::JoinHandle<()>) {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -1772,9 +2024,10 @@ mod tests {
         );
         assert!(matches!(result, Err(DownloadError::Cancelled)));
         assert!(!dir.join(filename).exists(), "被取消的下载不得留下安装包");
+        let part = dir.join(format!("{filename}.part"));
         assert!(
-            !dir.join(format!("{filename}.part")).exists(),
-            "被取消的下载应清理临时文件"
+            part.is_file() && part.metadata().unwrap().len() > 0,
+            "被取消的下载应保留 .part 断点供下次续传"
         );
         let _ = fs::remove_dir_all(&dir);
         // 服务器可能仍在等第二次连接（取消发生在安装包下载中途，第二个请求已建立），直接丢弃即可。
@@ -2032,5 +2285,294 @@ mod tests {
         assert!(!dir.join(format!("{filename}.part")).exists());
         let _ = fs::remove_dir_all(&dir);
         server.join().unwrap();
+    }
+
+    /// 支持 `Range: bytes=N-` 的本地 HTTP 服务：记录每次请求（`路径|Range 值`）；
+    /// `honor_range=false` 时忽略 Range 始终返回 200 全量。每个连接只处理一次请求。
+    fn serve_with_range(
+        routes: Vec<(String, Vec<u8>)>,
+        honor_range: bool,
+    ) -> (String, Arc<Mutex<Vec<String>>>, thread::JoinHandle<()>) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let base = format!("http://127.0.0.1:{port}");
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let log_clone = log.clone();
+        let handle = thread::spawn(move || {
+            for _ in 0..routes.len() {
+                let Ok((stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut request_line = String::new();
+                if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
+                    continue;
+                }
+                let mut range_header: Option<String> = None;
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
+                        break;
+                    }
+                    if let Some((name, value)) = line.split_once(':') {
+                        if name.trim().eq_ignore_ascii_case("range") {
+                            range_header = Some(value.trim().to_string());
+                        }
+                    }
+                }
+                let path = request_line
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .to_string();
+                log_clone.lock().unwrap().push(format!(
+                    "{path}|{}",
+                    range_header.clone().unwrap_or_default()
+                ));
+                let mut writer = stream;
+                match routes
+                    .iter()
+                    .find(|(route, _)| *route == path || path.ends_with(route.as_str()))
+                {
+                    Some((_, body)) => {
+                        let start = if honor_range {
+                            range_header
+                                .as_deref()
+                                .and_then(|value| value.strip_prefix("bytes="))
+                                .and_then(|value| value.trim_end_matches('-').parse::<usize>().ok())
+                        } else {
+                            None
+                        };
+                        match start {
+                            Some(start) if start < body.len() => {
+                                let partial = &body[start..];
+                                let header = format!(
+                                    "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {}-{}/{}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    start,
+                                    body.len() - 1,
+                                    body.len(),
+                                    partial.len()
+                                );
+                                let _ = writer.write_all(header.as_bytes());
+                                let _ = writer.write_all(partial);
+                            }
+                            Some(_) => {
+                                let header = format!(
+                                    "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                                    body.len()
+                                );
+                                let _ = writer.write_all(header.as_bytes());
+                            }
+                            None => {
+                                let header = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                                    body.len()
+                                );
+                                let _ = writer.write_all(header.as_bytes());
+                                let _ = writer.write_all(body);
+                            }
+                        }
+                    }
+                    None => {
+                        let _ = writer.write_all(
+                            b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                    }
+                }
+                let _ = writer.flush();
+            }
+        });
+        (base, log, handle)
+    }
+
+    #[test]
+    fn resume_continues_partial_download_with_range() {
+        let payload: Vec<u8> = (0..(260 * 1024u32)).map(|i| (i % 239) as u8).collect();
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let half = payload.len() / 2;
+        let dir = std::env::temp_dir().join(format!("haoyue-update-resume-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let part = dir.join(format!("{filename}.part"));
+        fs::write(&part, &payload[..half]).unwrap();
+
+        let (base, log, server) = serve_with_range(
+            vec![
+                ("/SHA256SUMS.txt".into(), sums),
+                (format!("/{filename}"), payload.clone()),
+            ],
+            true,
+        );
+        let mut progress: Vec<(u64, Option<u64>)> = Vec::new();
+        let result = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |transferred, total| progress.push((transferred, total)),
+            &|| false,
+        )
+        .expect("应从已有 .part 断点续传并通过校验");
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        assert!(!part.exists(), "完成后 `.part` 应重命名为正式文件");
+        let entries = log.lock().unwrap().clone();
+        assert_eq!(entries.len(), 2, "只应有清单与安装包两个请求：{entries:?}");
+        assert!(
+            entries[1].ends_with(&format!("|bytes={half}-")),
+            "安装包请求应携带 Range 断点头：{entries:?}"
+        );
+        assert_eq!(
+            progress.first(),
+            Some(&(half as u64, Some(payload.len() as u64)))
+        );
+        assert_eq!(
+            progress.last(),
+            Some(&(payload.len() as u64, Some(payload.len() as u64)))
+        );
+        assert!(progress.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn resume_restarts_fresh_when_server_ignores_range() {
+        let payload: Vec<u8> = (0..(200 * 1024u32)).map(|i| (i % 233) as u8).collect();
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let dir = std::env::temp_dir().join(format!(
+            "haoyue-update-resume-ignore-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // 旧断点是垃圾数据：服务器忽略 Range 返回 200 时必须截断重下而不是追加。
+        fs::write(
+            dir.join(format!("{filename}.part")),
+            vec![0xEEu8; 64 * 1024],
+        )
+        .unwrap();
+        let (base, server) = serve_once(vec![
+            ("/SHA256SUMS.txt".into(), sums),
+            (format!("/{filename}"), payload.clone()),
+        ]);
+        let mut progress: Vec<(u64, Option<u64>)> = Vec::new();
+        let result = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |transferred, total| progress.push((transferred, total)),
+            &|| false,
+        )
+        .expect("服务器不支持 Range 时应从头重下并成功");
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        assert_eq!(progress.first(), Some(&(0, Some(payload.len() as u64))));
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn resume_discards_tampered_partial_and_retries_fresh() {
+        let payload: Vec<u8> = (0..(240 * 1024u32)).map(|i| (i % 227) as u8).collect();
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let half = payload.len() / 2;
+        let dir = std::env::temp_dir().join(format!(
+            "haoyue-update-resume-tamper-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        // 旧断点前缀被篡改：续传拼出的文件摘要必然不匹配，应丢弃断点并从头再下一次。
+        fs::write(dir.join(format!("{filename}.part")), vec![0xAAu8; half]).unwrap();
+        let (base, log, server) = serve_with_range(
+            vec![
+                ("/SHA256SUMS.txt".into(), sums),
+                (format!("/{filename}"), payload.clone()),
+                (format!("/{filename}"), payload.clone()),
+            ],
+            true,
+        );
+        let result = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |_, _| {},
+            &|| false,
+        )
+        .expect("断点校验失败后应从头重下一次并通过");
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        let entries = log.lock().unwrap().clone();
+        assert_eq!(
+            entries.len(),
+            3,
+            "应有清单 + 续传 + 从头重下三个请求：{entries:?}"
+        );
+        assert!(entries[1].ends_with(&format!("|bytes={half}-")));
+        assert!(
+            entries[2].ends_with('|'),
+            "重下请求不应再带 Range：{entries:?}"
+        );
+        assert!(!dir.join(format!("{filename}.part")).exists());
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn resume_completes_when_part_already_matches_server_total() {
+        let payload: Vec<u8> = (0..(128 * 1024u32)).map(|i| (i % 211) as u8).collect();
+        let digest = hex::encode(Sha256::digest(&payload).as_slice());
+        let filename = "Haoyue-Rust-Setup-1.4.0-win-x64.exe";
+        let sums = format!("{digest}  {filename}\n").into_bytes();
+        let dir = std::env::temp_dir().join(format!(
+            "haoyue-update-resume-complete-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(format!("{filename}.part")), &payload).unwrap();
+        let (base, log, server) = serve_with_range(
+            vec![
+                ("/SHA256SUMS.txt".into(), sums),
+                (format!("/{filename}"), payload.clone()),
+            ],
+            true,
+        );
+        let result = download_and_verify_blocking(
+            &format!("{base}/{filename}"),
+            &format!("{base}/SHA256SUMS.txt"),
+            &dir,
+            filename,
+            &mut |_, _| {},
+            &|| false,
+        )
+        .expect("已下载完成的 .part 在 416 响应下校验通过应直接落盘");
+        assert_eq!(fs::read(&result).unwrap(), payload);
+        let entries = log.lock().unwrap().clone();
+        assert_eq!(entries.len(), 2, "完成后不应再次下载整包：{entries:?}");
+        let _ = fs::remove_dir_all(&dir);
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn slow_source_abort_only_when_alternative_exists() {
+        assert!(!is_source_too_slow(false, Duration::from_secs(120), 0));
+        assert!(!is_source_too_slow(true, Duration::from_secs(24), 0));
+        assert!(is_source_too_slow(true, SLOW_SOURCE_WINDOW, 1024));
+        assert!(!is_source_too_slow(
+            true,
+            SLOW_SOURCE_WINDOW,
+            SLOW_SOURCE_MIN_BYTES
+        ));
+        assert!(!is_source_too_slow(
+            true,
+            SLOW_SOURCE_WINDOW,
+            SLOW_SOURCE_MIN_BYTES + 1
+        ));
     }
 }

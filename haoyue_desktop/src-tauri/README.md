@@ -39,18 +39,20 @@ src/
 ## 更新（Windows 自更新）
 
 - 启动 4 s 后 / 手动「检查更新」→ 读 GitHub Releases 最新正式版，定位 `Haoyue-Rust-Setup-<版本>-win-x64.exe` 与 `SHA256SUMS.txt`（仅信任本仓库 Releases 下载地址）。
-- `phase=available → downloading → downloaded`：`ureq` 流式下载到 `userData/updates/`（`.part` 临时文件，进度经 `updates:status-changed` 推送），同步计算 SHA-256 并与清单比对；任一失败清理残留、回到 `error` 并提示。
-- `updates.install()`：仅当安装包存在且版本匹配时生效 → 隐藏 `cmd.exe` 延时 1 s（等本进程退出）→ 安装器 `/S` 静默安装 → `start` 重新拉起新版本 → 壳走 `shutdown_and_exit` 优雅退出（先停 Runtime）。
+- `phase=available → downloading → downloaded`：`ureq` 流式下载到 `userData/updates/`（`.part` 断点文件，进度经 `updates:status-changed` 推送），写完后对整份文件做 SHA-256 并与官方摘要比对；校验失败清理残留、回到 `error` 并提示。
+- **断点续传**：下载中断、停滞超时或用户取消时保留 `.part`（重试 / 下次启动可继续）；再次请求带 `Range: bytes=<已有字节>-`，服务器返回 `206` 追加写入（`416` 且 `bytes */总长` 与本地大小一致时直接校验已有文件），返回 `200`（忽略 Range）则截断重下。续传拼接后若 SHA-256 不匹配，自动丢弃旧断点从头重下一次；校验失败则删除 `.part` 并报错。更新安装器与 CUDA12 扩展包共用该逻辑，旧版本残留由下载目录清理时移除。
+- **超时与慢源切换**：下载用 `timeout_per_read`（30 s 单次读取停滞超时）而非 `timeout_per_call`（后者是单次 HTTP 交换总时长上限，会把慢速网络下超过 30 s 的大包误杀），另设域名解析 10 s / 连接 15 s / 响应头 20 s 超时；若还有备用源，连接后 25 s 内收到不足 512 KiB 视为过慢并切换下一候选源（保留 `.part` 续传）。
+- `updates.install()`：仅当安装包存在且版本匹配时生效 → 隐藏 `cmd.exe` 延时 1 s（等本进程退出）→ 安装器 `/S` 静默安装 → `start` 重新拉起新版本 → 壳走 `shutdown_and_exit` 优雅退出（先停 Runtime）。`cmd.exe` 参数经 `CommandExt::raw_arg` 以 `/D /S /C "<脚本>"` 原样传入（Rust 默认参数转义会把脚本内引号变成 `\"`，`cmd.exe` 不识别，会破坏带空格的安装器 / 重启路径）。
 - 非 Windows 或 Release 缺少上述资产时自动降级为 `manualDownload=true`（引导前往 Releases）；「跳过版本 / 切换通道 / 重新检查」会作废在途下载并清理临时文件。
 - **镜像回退（国内网络直连 GitHub 受阻时）**：校验清单与安装包均按「官方 GitHub 主站 → 镜像前缀 + 官方 URL」依次尝试；默认镜像 `https://gh-proxy.com/`，可用 `HAOYUE_DOWNLOAD_MIRRORS`（逗号分隔的 `https://.../` 前缀，设为空或 `none` 禁用）覆盖。信任锚点来自 GitHub Release API 资产自带的官方 `digest`（`sha256:<hex>`，不经过镜像）：`SHA256SUMS.txt` 本身先按清单资产摘要校验，再取目标条目并与目标资产摘要交叉核对；任一候选源下载的安装包都必须匹配官方 SHA-256，镜像无法伪造内容。清单暂不可用但 API 提供了目标资产摘要时以 API 摘要兜底。
 - 未签名安装器可能触发 SmartScreen；签名复用 `WINDOWS_CSC_LINK`（见 `RELEASING.md`）。
-- 测试钩子：设置 `HAOYUE_INSTALL_SCRIPT_OUT=<路径>` 时，`updates.install()` 只把生成的安装脚本写入该文件而不真正拉起安装器，供端到端测试校验脚本内容。
+- 测试钩子：设置 `HAOYUE_INSTALL_SCRIPT_OUT=<路径>` 时，`updates.install()` 只把生成的安装脚本写入该文件而不真正拉起安装器，供端到端测试校验脚本内容；未设置钩子时由 `windows_install_launcher_runs_script_without_hook` 用无害 `echo` 替身脚本验证真实 `cmd.exe` 拉起链路。
 
 ## 本地模型 GPU 加速（CUDA 12 扩展包）
 
 - Rust 精简安装器默认只带 CPU 后端（不包含 `runtimes/win-x64/native/cuda12/`）。「关于」对话框在 Tauri 壳下显示「本地模型 GPU 加速（CUDA 12）」面板。
 - `accel_status()`：仅 Windows 且找到受管 Runtime 时 `supported=true`；当 `runtimes/win-x64/native/cuda12/` 下 `ggml-base.dll`、`ggml-cuda.dll`、`ggml.dll`、`llama.dll`、`mtmd.dll` 五个文件齐全时判定 `installed`，否则 `missing`。非 Windows 或找不到 Runtime 返回 `unsupported`。
-- `accel_install()`（异步）：拉取最新 Release → 定位 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 与 `SHA256SUMS.txt` → 复用自更新下载器流式下载并校验 SHA-256 到 `userData/accel/` → 逐条校验 zip 条目（只允许 `runtimes/win-x64/native/cuda12/` 目录条目与其下直接 `*.dll`，拒绝绝对路径、盘符、`..`、子目录与非 dll，且必须包含 `ggml-cuda.dll`）→ 解压到受管 Runtime 目录并删除 zip → 状态变为 `installed`（提示重启应用生效）。进度与状态变更经 `accel:status-changed` 推送。
+- `accel_install()`（异步）：拉取最新 Release → 定位 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 与 `SHA256SUMS.txt` → 复用自更新下载器流式下载并校验 SHA-256 到 `userData/accel/`（与自更新共用镜像回退、官方摘要锚定、慢源切换与 `.part` 断点续传，下载前清理旧版本残留但保留当前版本 `.part`）→ 逐条校验 zip 条目（只允许 `runtimes/win-x64/native/cuda12/` 目录条目与其下直接 `*.dll`，拒绝绝对路径、盘符、`..`、子目录与非 dll，且必须包含 `ggml-cuda.dll`）→ 解压到受管 Runtime 目录并删除 zip → 状态变为 `installed`（提示重启应用生效）。进度与状态变更经 `accel:status-changed` 推送。
 - `accel_remove()`：仅删除 Runtime 目录下的 `runtimes/win-x64/native/cuda12/`（保留 CPU 后端文件），下载进行中忽略请求；移除后重启应用恢复 CPU 推理。关于页「已安装」状态提供「移除加速扩展（恢复 CPU）」按钮。
 - `accel_import()`（异步，关于页「导入本地扩展包（离线）」）：用户在无法直连 GitHub 时可手动下载扩展包 zip 后离线导入——查询最新 Release（GitHub API），用官方资产摘要约束的 `SHA256SUMS.txt` 校验所选文件的 SHA-256（与最新 Release 的 `Haoyue-Cuda12-Extension-<版本>-win-x64.zip` 比对），通过后按同一套安全规则解压到 Runtime 目录，**不删除用户原始 zip**；校验或解压失败会清理残留 `cuda12/` 目录。`HAOYUE_ACCEL_IMPORT_PATH` 为 E2E/自动化钩子（设置后跳过文件选择框）。下载与导入共用同一镜像回退与官方摘要锚定逻辑。
 - Release 缺少扩展资产时返回错误提示，不修改本地文件；Electron 版不受影响（继续整包内置 CUDA 12）。
@@ -106,7 +108,7 @@ cargo run     --manifest-path src-tauri/Cargo.toml
 cargo build --release --manifest-path src-tauri/Cargo.toml
 ```
 
-- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（96 条测试，覆盖 25 个 Rust 源文件、69 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`updates` 下载校验/官方摘要锚定/镜像回退与安装脚本钩子、CUDA12 扩展检测/解压/卸载/本地导入/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
+- 质量守门：`cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`（102 条测试，覆盖 25 个 Rust 源文件、69 个 Tauri 命令；含假 daemon 的请求多路复用、错误码映射、断线重连、超时、配置切换、局域网证明握手、supervisor 重启退避与 `stop_child` 真实子进程回收、`updates` 下载校验/官方摘要锚定/镜像回退/`Range` 断点续传/续传被篡改断点丢弃重下/服务器忽略 Range 重新下载/416 完成态直通/慢源切换判定/真实安装脚本拉起（含无钩子真实 `cmd.exe` 执行）、CUDA12 扩展检测/解压/卸载/本地导入/本地假 HTTP Release 端到端/恶意 zip 拒绝、supervisor 真实替身进程连续崩溃到上限等）在本地与 CI 的 `desktop` job 均会执行；`pnpm desktop:rust:dist` 由 CI 的 `desktop-rust-package` job（push 触发）做「体积趋势记录与扩展包拆分校验（安装器 < 60 MiB）→ 静默安装 → 断言无 cuda12 且含 CPU native → 启动拉起 Runtime → 卸载」冒烟，并上传安装器与扩展包 artifact。
 - 版本号：`python version.py check` / `python version.py set X.Y.Z` 同时管理 `tauri.conf.json` 与 `Cargo.toml` 的 `version`（`build.py` 升版时经 `version.py` 自动同步）。
 - 渲染层回归：`src/renderer/src/desktop/tauri-bridge.test.ts` 覆盖桥接命令映射（含 `web.browser` 原生浏览器方法与 `accel` 加速扩展方法）、事件订阅与拖放扩展；`tauri-window.test.ts` 覆盖自绘窗口控制按钮桥接；`native-browser-bounds.test.ts` 覆盖内置浏览器占位元素 → 物理像素边界换算；Electron 版 `src/main/daemon-log.test.ts` 覆盖与 `log.rs` 一致的脱敏顺序。
 

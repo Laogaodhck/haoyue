@@ -300,6 +300,8 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
     };
     let dir = accel_dir();
     let _ = fs::create_dir_all(&dir);
+    // 清理旧版本残留，保留当前扩展包及其 `.part` 断点以便续传。
+    updates::cleanup_download_dir(&dir, &updates::cuda_extension_name(&version));
     let anchors = updates::DigestAnchors {
         checksums_sha256: release.checksums_sha256.clone(),
         target_sha256: release.cuda_extension_sha256.clone(),

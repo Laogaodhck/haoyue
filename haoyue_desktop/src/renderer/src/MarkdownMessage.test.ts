@@ -9,7 +9,7 @@ import MarkdownMessage from './components/MarkdownMessage.vue'
 describe('MarkdownMessage (组件级)', () => {
   it('renders final markdown structure with a highlighted code block', () => {
     const wrapper = mount(MarkdownMessage, {
-      props: { content: '# 标题\n\n段落 **加粗**\n\n```ts\nconst a = 1\n```' },
+      props: { content: '# 标题\n\n段落 **加粗**\n\n```ts\nconst a = 1\n```' }
     })
     const html = wrapper.html()
     expect(html).toContain('markdown-body')
@@ -24,7 +24,7 @@ describe('MarkdownMessage (组件级)', () => {
 
   it('degrades an unclosed fence to escaped plain text while streaming', () => {
     const wrapper = mount(MarkdownMessage, {
-      props: { content: '前言\n\n```ts\nconst danger = "<b>x</b>"', streaming: true },
+      props: { content: '前言\n\n```ts\nconst danger = "<b>x</b>"', streaming: true }
     })
     const html = wrapper.html()
     expect(html).toContain('unclosed-fence')
@@ -35,7 +35,7 @@ describe('MarkdownMessage (组件级)', () => {
 
   it('renders math only on the final pass; streaming keeps raw $…$', () => {
     const streaming = mount(MarkdownMessage, {
-      props: { content: '公式 $E=mc^2$ 与 $$a^2+b^2$$', streaming: true },
+      props: { content: '公式 $E=mc^2$ 与 $$a^2+b^2$$', streaming: true }
     })
     expect(streaming.html()).not.toContain('class="katex"')
 
@@ -45,7 +45,7 @@ describe('MarkdownMessage (组件级)', () => {
 
   it('leaves $ inside inline code and tilde fences untouched', () => {
     const wrapper = mount(MarkdownMessage, {
-      props: { content: '用 `$HOME` 和 `$PATH`，以及\n\n~~~sh\necho $HOME\n~~~' },
+      props: { content: '用 `$HOME` 和 `$PATH`，以及\n\n~~~sh\necho $HOME\n~~~' }
     })
     const html = wrapper.html()
     expect(html).toContain('<code>$HOME</code>')
@@ -65,7 +65,7 @@ describe('MarkdownMessage (组件级)', () => {
 
   it('streams incrementally: stable blocks keep identity while the tail grows', async () => {
     const wrapper = mount(MarkdownMessage, {
-      props: { content: '第一段\n\n第二段\n\n正在增长', streaming: true },
+      props: { content: '第一段\n\n第二段\n\n正在增长', streaming: true }
     })
     expect(wrapper.html()).toContain('<p>第一段</p>')
 
@@ -78,7 +78,7 @@ describe('MarkdownMessage (组件级)', () => {
 
   it('switches from streamed blocks to the full render when streaming ends', async () => {
     const wrapper = mount(MarkdownMessage, {
-      props: { content: '段落\n\n```js\nconst a = 1\n```', streaming: true },
+      props: { content: '段落\n\n```js\nconst a = 1\n```', streaming: true }
     })
     // 流式期定稿的围栏块已可高亮（块定稿即执行一次）。
     expect(wrapper.html()).toContain('code-block')

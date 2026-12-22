@@ -46,8 +46,11 @@ describe('useComposerAttachments', () => {
 
   it(`超过 ${MAX_IMAGE_COUNT} 张时截断并提示`, () => {
     const { images, addImages } = setup()
-    addImages(Array.from({ length: MAX_IMAGE_COUNT + 2 }, (_, index) =>
-      image({ name: `shot-${index}.png`, path: `C:/a/shot-${index}.png` })))
+    addImages(
+      Array.from({ length: MAX_IMAGE_COUNT + 2 }, (_, index) =>
+        image({ name: `shot-${index}.png`, path: `C:/a/shot-${index}.png` })
+      )
+    )
     expect(images.value).toHaveLength(MAX_IMAGE_COUNT)
   })
 

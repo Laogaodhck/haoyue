@@ -21,12 +21,14 @@ const detail = {
   residentCount: 1,
   maxResidentModels: 2,
   estimatedLoadMs: 4200,
-  slots: [{
-    path: 'C:/models/qwen3-4b.gguf',
-    weightBytes: 4 * 1024 ** 3,
-    lastUsedUtc: new Date().toISOString(),
-    report: { effectiveGpuLayers: '28/32' }
-  }]
+  slots: [
+    {
+      path: 'C:/models/qwen3-4b.gguf',
+      weightBytes: 4 * 1024 ** 3,
+      lastUsedUtc: new Date().toISOString(),
+      report: { effectiveGpuLayers: '28/32' }
+    }
+  ]
 }
 
 const payloads: Record<string, unknown> = {
@@ -35,7 +37,10 @@ const payloads: Record<string, unknown> = {
     { ref: 'local/disabled', provider: 'local', id: 'disabled', contextWindow: 8192, providerEnabled: false },
     { ref: 'cloud/gpt', provider: 'cloud', id: 'gpt', contextWindow: 128000, providerEnabled: true }
   ],
-  'provider.list': [{ id: 'local', kind: 'local' }, { id: 'cloud', kind: 'remote' }],
+  'provider.list': [
+    { id: 'local', kind: 'local' },
+    { id: 'cloud', kind: 'remote' }
+  ],
   'model.config.get': detail,
   'agent.config.get': {
     localModelPreload: false,
@@ -48,7 +53,13 @@ const payloads: Record<string, unknown> = {
     compactionTailRatio: 0.6
   },
   'advanced.get': {
-    localInference: { providerId: 'local', gpuLayers: 20, contextLength: 8192, kvCacheQuantization: 'none', flashAttention: false }
+    localInference: {
+      providerId: 'local',
+      gpuLayers: 20,
+      contextLength: 8192,
+      kvCacheQuantization: 'none',
+      flashAttention: false
+    }
   },
   'agent.config.set': {},
   'advanced.set': {}
@@ -98,9 +109,13 @@ describe('inference panel (推理加速)', () => {
     await mountPanel()
     expect(requestJson).toHaveBeenCalledWith('model.config.get', { provider: 'local', id: 'qwen3' })
     // 禁用模型与云端模型都不进入本地看板。
-    expect(vi.mocked(requestJson).mock.calls.some(([method, params]) =>
-      method === 'model.config.get' && (params as { id: string }).id !== 'qwen3'
-    )).toBe(false)
+    expect(
+      vi
+        .mocked(requestJson)
+        .mock.calls.some(
+          ([method, params]) => method === 'model.config.get' && (params as { id: string }).id !== 'qwen3'
+        )
+    ).toBe(false)
   })
 
   it('shows effective params with their source layer and measured value', async () => {
@@ -123,7 +138,10 @@ describe('inference panel (推理加速)', () => {
   it('saves residency governance through agent.config.set', async () => {
     const wrapper = await mountPanel()
     await fieldInput(wrapper, '同时驻留上限').setValue('3')
-    await wrapper.findAll('button').find((node) => node.text().includes('保存驻留策略'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('保存驻留策略'))!
+      .trigger('click')
     await flushPromises()
 
     expect(requestJson).toHaveBeenCalledWith('agent.config.set', {
@@ -138,7 +156,10 @@ describe('inference panel (推理加速)', () => {
     const wrapper = await mountPanel()
     await fieldInput(wrapper, '单回合 token 上限').setValue('-5')
     await fieldInput(wrapper, '单回合费用上限').setValue('1.23456')
-    await wrapper.findAll('button').find((node) => node.text().includes('保存回合预算'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('保存回合预算'))!
+      .trigger('click')
     await flushPromises()
 
     expect(requestJson).toHaveBeenCalledWith('agent.config.set', {
@@ -167,9 +188,12 @@ describe('inference panel (推理加速)', () => {
   })
 
   it('removes a preset only after confirmation', async () => {
-    localStorage.setItem('haoyue.inference-presets', JSON.stringify([
-      { name: '旧预设', gpuLayers: 10, contextLength: 4096, kvCacheQuantization: 'q8_0', flashAttention: true }
-    ]))
+    localStorage.setItem(
+      'haoyue.inference-presets',
+      JSON.stringify([
+        { name: '旧预设', gpuLayers: 10, contextLength: 4096, kvCacheQuantization: 'q8_0', flashAttention: true }
+      ])
+    )
     const wrapper = await mountPanel()
     await wrapper.find('.inference-disclosure').trigger('click')
     await wrapper.find('.preset-remove').trigger('click')

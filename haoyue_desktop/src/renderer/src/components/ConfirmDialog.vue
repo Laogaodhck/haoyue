@@ -8,9 +8,12 @@ const cancelButton = ref<HTMLButtonElement | null>(null)
 
 // Danger dialogs default focus to "取消" (the safe action): a reflex Enter can never
 // trigger the destructive path, and the keyboard-only flow works without a mouse.
-watch(() => confirmationState.open, (open) => {
-  if (open) void nextTick(() => cancelButton.value?.focus())
-})
+watch(
+  () => confirmationState.open,
+  (open) => {
+    if (open) void nextTick(() => cancelButton.value?.focus())
+  }
+)
 
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
@@ -38,11 +41,23 @@ function handleKeydown(event: KeyboardEvent): void {
 
 <template>
   <Transition name="modal-fade">
-    <div v-if="confirmationState.open" class="modal-backdrop confirmation-backdrop" @mousedown.self="settleConfirmation(false)">
-      <section ref="dialog" class="confirmation-dialog" role="alertdialog" aria-modal="true"
-        aria-labelledby="confirmation-title" @keydown="handleKeydown">
+    <div
+      v-if="confirmationState.open"
+      class="modal-backdrop confirmation-backdrop"
+      @mousedown.self="settleConfirmation(false)"
+    >
+      <section
+        ref="dialog"
+        class="confirmation-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="confirmation-title"
+        @keydown="handleKeydown"
+      >
         <header>
-          <span class="confirmation-icon" :class="{ danger: confirmationState.danger }"><CircleAlert :size="21" /></span>
+          <span class="confirmation-icon" :class="{ danger: confirmationState.danger }"
+            ><CircleAlert :size="21"
+          /></span>
           <div>
             <h2 id="confirmation-title">{{ confirmationState.title }}</h2>
             <p>{{ confirmationState.message }}</p>
@@ -55,7 +70,9 @@ function handleKeydown(event: KeyboardEvent): void {
             class="secondary-button primary-action"
             :class="{ 'confirm-danger': confirmationState.danger }"
             @click="settleConfirmation(true)"
-          >{{ confirmationState.confirmLabel }}</button>
+          >
+            {{ confirmationState.confirmLabel }}
+          </button>
         </footer>
       </section>
     </div>

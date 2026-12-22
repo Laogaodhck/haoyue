@@ -1,20 +1,30 @@
 <script setup lang="ts">
 import { FileText, RotateCcw, X } from '@lucide/vue'
+import { ref } from 'vue'
 import type { ChatMessage } from '../types'
 import { useEscapeClose } from '../use-escape-close'
+import { useFocusTrap } from '../use-focus-trap'
 
 const props = defineProps<{
   open: boolean
   message?: ChatMessage | null
   modifiedFiles: string[]
 }>()
+const dialogEl = ref<HTMLElement | null>(null)
+useFocusTrap(
+  () => props.open,
+  () => dialogEl.value
+)
 
 const emit = defineEmits<{
   close: []
   confirm: [revertFiles: boolean]
 }>()
 
-useEscapeClose(() => props.open, () => emit('close'))
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
 
 function fileShortName(path: string): string {
   const parts = path.split(/[/\\]/)
@@ -25,7 +35,13 @@ function fileShortName(path: string): string {
 <template>
   <Transition name="modal-fade">
     <div v-if="open" class="modal-backdrop edit-message-backdrop" @mousedown.self="emit('close')">
-      <section class="edit-message-dialog" role="dialog" aria-modal="true" aria-labelledby="edit-dialog-title">
+      <section
+        ref="dialogEl"
+        class="edit-message-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-dialog-title"
+      >
         <header class="dialog-header">
           <h2 id="edit-dialog-title">编辑消息</h2>
           <button class="icon-button" title="关闭" aria-label="关闭" @click="emit('close')">
@@ -34,14 +50,14 @@ function fileShortName(path: string): string {
         </header>
 
         <div class="dialog-body">
-          <p class="dialog-desc">
-            回退将清除此消息之后的所有对话记录，并将内容填回输入框供您重新编辑。
-          </p>
+          <p class="dialog-desc">回退将清除此消息之后的所有对话记录，并将内容填回输入框供您重新编辑。</p>
 
           <div v-if="modifiedFiles.length > 0" class="file-changes-box">
             <div class="file-changes-header">
               <RotateCcw :size="14" />
-              <span>检测到此消息之后共修改了 <strong>{{ modifiedFiles.length }}</strong> 个文件：</span>
+              <span
+                >检测到此消息之后共修改了 <strong>{{ modifiedFiles.length }}</strong> 个文件：</span
+              >
             </div>
             <ul class="file-changes-list">
               <li v-for="file in modifiedFiles" :key="file" class="file-change-item" :title="file">
@@ -56,9 +72,7 @@ function fileShortName(path: string): string {
         <footer class="dialog-footer">
           <button class="secondary-button" type="button" @click="emit('close')">取消</button>
           <template v-if="modifiedFiles.length > 0">
-            <button class="secondary-button" type="button" @click="emit('confirm', false)">
-              仅回退对话
-            </button>
+            <button class="secondary-button" type="button" @click="emit('confirm', false)">仅回退对话</button>
             <button class="secondary-button primary-action" type="button" @click="emit('confirm', true)">
               回退并撤销修改
             </button>

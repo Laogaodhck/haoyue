@@ -62,16 +62,44 @@ const deleting = ref(false)
 
 // 结构化规则与事实库各自成 composable，模板仍共用整页样式，这里只做绑定。
 const {
-  managedRules, ruleConflicts, effectiveRules, ruleHits, ruleResolutions,
-  ruleEditing, ruleSaving, ruleError, applyRulesPayload,
-  beginRuleCreate, beginRuleEdit, cancelRuleEdit, saveManagedRule,
-  toggleManagedRule, resolveRuleConflict, deleteManagedRule
+  managedRules,
+  ruleConflicts,
+  effectiveRules,
+  ruleHits,
+  ruleResolutions,
+  ruleEditing,
+  ruleSaving,
+  ruleError,
+  applyRulesPayload,
+  beginRuleCreate,
+  beginRuleEdit,
+  cancelRuleEdit,
+  saveManagedRule,
+  toggleManagedRule,
+  resolveRuleConflict,
+  deleteManagedRule
 } = useManagedRules({ reload: () => loadRules(), saved: flashSaved })
 
 const {
-  facts, factsLoading, factsError, factEditing, factSaving, factNotice, factUndoId,
-  loadFacts, beginFactCreate, beginFactEdit, cancelFactEdit, saveFact, toggleFactPin,
-  confirmFact, restoreFact, deleteFact, undoConsolidation, factState, resetFactsUi
+  facts,
+  factsLoading,
+  factsError,
+  factEditing,
+  factSaving,
+  factNotice,
+  factUndoId,
+  loadFacts,
+  beginFactCreate,
+  beginFactEdit,
+  cancelFactEdit,
+  saveFact,
+  toggleFactPin,
+  confirmFact,
+  restoreFact,
+  deleteFact,
+  undoConsolidation,
+  factState,
+  resetFactsUi
 } = useMemoryFacts()
 
 const isRules = computed(() => tab.value === 'rules')
@@ -125,17 +153,17 @@ async function guardSwitch(rollback: () => void, reload: () => void): Promise<vo
 }
 
 const ruleOptions = computed(() => {
-  const options = files.value.map(file => ({
+  const options = files.value.map((file) => ({
     value: file.path,
     label: file.isRoot ? 'AGENTS.md（根规则）' : file.path
   }))
   // 根规则始终可编辑（即使文件尚未创建，保存即新建）。
-  if (!options.some(option => option.value === 'AGENTS.md'))
+  if (!options.some((option) => option.value === 'AGENTS.md'))
     options.unshift({ value: 'AGENTS.md', label: 'AGENTS.md（根规则）' })
   return options
 })
 
-const activeRuleFile = computed(() => files.value.find(file => file.path === activePath.value))
+const activeRuleFile = computed(() => files.value.find((file) => file.path === activePath.value))
 const displayPath = computed(() => {
   if (isRules.value) {
     if (!workspaceRoot.value) return activePath.value
@@ -157,9 +185,8 @@ async function loadRules(): Promise<void> {
     files.value = payload.files
     workspaceRoot.value = payload.workspace
     applyRulesPayload(payload)
-    if (!payload.files.some(file => file.path === activePath.value))
-      activePath.value = 'AGENTS.md'
-    const current = payload.files.find(file => file.path === activePath.value)
+    if (!payload.files.some((file) => file.path === activePath.value)) activePath.value = 'AGENTS.md'
+    const current = payload.files.find((file) => file.path === activePath.value)
     content.value = current?.content ?? ''
     baseline.value = content.value
   } catch (reason) {
@@ -318,40 +345,58 @@ function openLocation(): void {
 // SelectMenu 的 v-model 直接更新 scope；这里只负责切换前脏检查与重新加载。
 watch(scope, (_next, previous) => {
   if (!props.open || isRules.value) return
-  void guardSwitch(() => { scope.value = previous }, () => void loadMemory())
+  void guardSwitch(
+    () => {
+      scope.value = previous
+    },
+    () => void loadMemory()
+  )
 })
 
 watch(activePath, (_next, previous) => {
   if (!props.open || !isRules.value) return
-  void guardSwitch(() => { activePath.value = previous }, () => {
-    const current = files.value.find(file => file.path === activePath.value)
-    content.value = current?.content ?? ''
-    baseline.value = content.value
-  })
+  void guardSwitch(
+    () => {
+      activePath.value = previous
+    },
+    () => {
+      const current = files.value.find((file) => file.path === activePath.value)
+      content.value = current?.content ?? ''
+      baseline.value = content.value
+    }
+  )
 })
 
 watch(tab, (_next, previous) => {
   if (!props.open) return
-  void guardSwitch(() => { tab.value = previous }, () => void load())
+  void guardSwitch(
+    () => {
+      tab.value = previous
+    },
+    () => void load()
+  )
 })
 
-watch(() => props.open, (open) => {
-  if (!open) return
-  tab.value = 'rules'
-  scope.value = 'workspace'
-  activePath.value = 'AGENTS.md'
-  content.value = ''
-  baseline.value = ''
-  error.value = ''
-  savedMessage.value = ''
-  suppressSwitch = false
-  creating.value = false
-  newPath.value = ''
-  ruleEditing.value = null
-  ruleError.value = ''
-  resetFactsUi()
-  void loadRules()
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return
+    tab.value = 'rules'
+    scope.value = 'workspace'
+    activePath.value = 'AGENTS.md'
+    content.value = ''
+    baseline.value = ''
+    error.value = ''
+    savedMessage.value = ''
+    suppressSwitch = false
+    creating.value = false
+    newPath.value = ''
+    ruleEditing.value = null
+    ruleError.value = ''
+    resetFactsUi()
+    void loadRules()
+  }
+)
 
 function closeOnEscape(event: KeyboardEvent): void {
   if (!props.open) return
@@ -392,9 +437,7 @@ onBeforeUnmount(() => {
           <span>返回应用</span>
         </button>
         <div class="rules-memory-title-copy">
-          <h2 id="rules-memory-title">
-            <ScrollText :size="17" /> 规则与记忆
-          </h2>
+          <h2 id="rules-memory-title"><ScrollText :size="17" /> 规则与记忆</h2>
           <p v-if="displayPath" :title="displayPath">{{ displayPath }}</p>
         </div>
       </div>
@@ -402,24 +445,45 @@ onBeforeUnmount(() => {
         <button type="button" role="tab" :aria-selected="isRules" :class="{ active: isRules }" @click="tab = 'rules'">
           <ScrollText :size="14" /> 规则
         </button>
-        <button type="button" role="tab" :aria-selected="!isRules" :class="{ active: !isRules }" @click="tab = 'memory'">
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="!isRules"
+          :class="{ active: !isRules }"
+          @click="tab = 'memory'"
+        >
           <Brain :size="14" /> 记忆
         </button>
       </div>
     </header>
 
     <div class="rules-memory-toolbar">
-      <SelectMenu v-if="isRules" v-model="activePath" :options="ruleOptions" label="规则文件" class="rules-memory-picker" />
+      <SelectMenu
+        v-if="isRules"
+        v-model="activePath"
+        :options="ruleOptions"
+        label="规则文件"
+        class="rules-memory-picker"
+      />
       <SelectMenu v-else v-model="scope" :options="SCOPE_OPTIONS" label="记忆范围" class="rules-memory-picker" />
       <span v-if="dirty" class="rules-memory-dirty">未保存</span>
       <span class="rules-memory-spacer" />
-      <button v-if="isRules" class="icon-button" :title="creating ? '取消新建（Esc）' : '新建规则文件（Ctrl+N）'"
-        @click="creating ? cancelCreate() : beginCreate()">
+      <button
+        v-if="isRules"
+        class="icon-button"
+        :title="creating ? '取消新建（Esc）' : '新建规则文件（Ctrl+N）'"
+        @click="creating ? cancelCreate() : beginCreate()"
+      >
         <X v-if="creating" :size="16" />
         <Plus v-else :size="16" />
       </button>
-      <button v-if="isRules" class="icon-button" title="删除当前规则文件" :disabled="deleting || saving || !activeRuleFile"
-        @click="deleteRuleFile">
+      <button
+        v-if="isRules"
+        class="icon-button"
+        title="删除当前规则文件"
+        :disabled="deleting || saving || !activeRuleFile"
+        @click="deleteRuleFile"
+      >
         <Trash2 :size="16" />
       </button>
       <button class="icon-button" title="打开所在文件夹" @click="openLocation">
@@ -435,8 +499,14 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="creating && isRules" class="rules-memory-create">
-      <input ref="newPathInput" v-model="newPath" class="rules-memory-input" spellcheck="false"
-        placeholder="新规则路径：src/AGENTS.md；留空则创建根 AGENTS.md" @keydown.enter="confirmCreate" />
+      <input
+        ref="newPathInput"
+        v-model="newPath"
+        class="rules-memory-input"
+        spellcheck="false"
+        placeholder="新规则路径：src/AGENTS.md；留空则创建根 AGENTS.md"
+        @keydown.enter="confirmCreate"
+      />
       <button class="secondary-button primary-action" :disabled="saving" @click="confirmCreate">
         <LoaderCircle v-if="saving" class="spin" :size="14" />
         <Plus v-else :size="14" /> 创建
@@ -463,7 +533,9 @@ onBeforeUnmount(() => {
 
       <div v-for="conflict in ruleConflicts" :key="conflict.title" class="rm-conflict">
         <span>
-          「{{ conflict.title }}」在全局与项目重复，当前以{{ conflict.winner === 'workspace' ? '项目' : '全局' }}版本生效
+          「{{ conflict.title }}」在全局与项目重复，当前以{{
+            conflict.winner === 'workspace' ? '项目' : '全局'
+          }}版本生效
         </span>
         <div class="rm-rule-actions">
           <button class="secondary-button" :disabled="ruleSaving" @click="resolveRuleConflict(conflict, 'workspace')">
@@ -492,7 +564,12 @@ onBeforeUnmount(() => {
               {{ rule.enabled ? '停用' : '启用' }}
             </button>
             <button class="secondary-button" :disabled="ruleSaving" @click="beginRuleEdit(rule)">编辑</button>
-            <button class="icon-button compact" title="删除规则" :disabled="ruleSaving" @click="deleteManagedRule(rule)">
+            <button
+              class="icon-button compact"
+              title="删除规则"
+              :disabled="ruleSaving"
+              @click="deleteManagedRule(rule)"
+            >
               <Trash2 :size="14" />
             </button>
           </div>
@@ -501,13 +578,30 @@ onBeforeUnmount(() => {
       <p v-else class="rules-memory-hint subtle">还没有结构化规则——点击「新建规则」添加第一条。</p>
 
       <p v-if="effectiveRules.length > 0" class="rm-effective">
-        生效顺序：{{ effectiveRules.map(rule => `${rule.title}（${rule.scope === 'global' ? '全局' : '项目'}·P${rule.priority}）`).join(' → ') }}
+        生效顺序：{{
+          effectiveRules
+            .map((rule) => `${rule.title}（${rule.scope === 'global' ? '全局' : '项目'}·P${rule.priority}）`)
+            .join(' → ')
+        }}
       </p>
       <p v-if="ruleHits.length > 0" class="rm-effective subtle">
-        最近命中：{{ ruleHits.slice(0, 3).map(hit => `${hit.title} @ ${hit.at.slice(0, 16).replace('T', ' ')}`).join('；') }}
+        最近命中：{{
+          ruleHits
+            .slice(0, 3)
+            .map((hit) => `${hit.title} @ ${hit.at.slice(0, 16).replace('T', ' ')}`)
+            .join('；')
+        }}
       </p>
       <p v-if="ruleResolutions.length > 0" class="rm-effective subtle">
-        冲突解决：{{ ruleResolutions.slice(0, 3).map(resolution => `${resolution.title} → ${resolution.action.replace('resolve:', '')}（${resolution.actor}）`).join('；') }}
+        冲突解决：{{
+          ruleResolutions
+            .slice(0, 3)
+            .map(
+              (resolution) =>
+                `${resolution.title} → ${resolution.action.replace('resolve:', '')}（${resolution.actor}）`
+            )
+            .join('；')
+        }}
       </p>
 
       <div v-if="ruleEditing" class="rm-form">
@@ -517,19 +611,35 @@ onBeforeUnmount(() => {
         </label>
         <label class="field-label">
           规则内容
-          <textarea v-model="ruleEditing.content" class="rm-textarea" rows="3"
-            placeholder="写给 Agent 的规则正文" :disabled="ruleSaving" />
+          <textarea
+            v-model="ruleEditing.content"
+            class="rm-textarea"
+            rows="3"
+            placeholder="写给 Agent 的规则正文"
+            :disabled="ruleSaving"
+          />
         </label>
         <div class="rm-form-row">
           <label class="field-label">
             作用域
-            <SelectMenu v-model="ruleEditing.scope" :options="SCOPE_OPTIONS" label="规则作用域"
-              class="settings-select" :disabled="ruleSaving" />
+            <SelectMenu
+              v-model="ruleEditing.scope"
+              :options="SCOPE_OPTIONS"
+              label="规则作用域"
+              class="settings-select"
+              :disabled="ruleSaving"
+            />
           </label>
           <label class="field-label">
             优先级
-            <input v-model.number="ruleEditing.priority" class="text-input" type="number" min="0" max="100"
-              :disabled="ruleSaving" />
+            <input
+              v-model.number="ruleEditing.priority"
+              class="text-input"
+              type="number"
+              min="0"
+              max="100"
+              :disabled="ruleSaving"
+            />
           </label>
           <label class="rm-check">
             <input v-model="ruleEditing.enabled" type="checkbox" :disabled="ruleSaving" /> 启用
@@ -564,31 +674,46 @@ onBeforeUnmount(() => {
       <p v-if="factsError" class="rules-memory-error">{{ factsError }}</p>
 
       <div v-if="facts.length > 0" class="rm-fact-list">
-        <div v-for="fact in facts.slice(0, 100)" :key="fact.id" class="rm-fact-card"
-          :class="{ retired: Boolean(fact.supersededBy), pinned: fact.pinned }">
+        <div
+          v-for="fact in facts.slice(0, 100)"
+          :key="fact.id"
+          class="rm-fact-card"
+          :class="{ retired: Boolean(fact.supersededBy), pinned: fact.pinned }"
+        >
           <div class="rm-fact-main">
             <strong>{{ fact.content }}</strong>
           </div>
           <small class="rm-fact-meta">
             {{ fact.kind === 'manual' ? '手动' : '自动' }}
-            · {{ fact.source === 'user' ? '用户' : 'Agent' }}
-            · 置信度 {{ Math.round(fact.confidence * 100) }}%
-            · {{ fact.createdAt.slice(0, 16).replace('T', ' ') }}
+            · {{ fact.source === 'user' ? '用户' : 'Agent' }} · 置信度 {{ Math.round(fact.confidence * 100) }}% ·
+            {{ fact.createdAt.slice(0, 16).replace('T', ' ') }}
             <template v-if="fact.sourceSessionId"> · 会话 {{ fact.sourceSessionId }}</template>
             <template v-if="fact.topic"> · 主题 {{ fact.topic }}</template>
           </small>
           <div class="rm-fact-actions">
             <span class="rm-badge" :class="{ off: Boolean(fact.supersededBy) }">{{ factState(fact) }}</span>
             <span v-if="fact.pinned" class="rm-badge">已置顶</span>
-            <button v-if="fact.kind === 'auto' && !fact.confirmed && !fact.supersededBy"
-              class="secondary-button" :disabled="factSaving" @click="confirmFact(fact)">确认</button>
+            <button
+              v-if="fact.kind === 'auto' && !fact.confirmed && !fact.supersededBy"
+              class="secondary-button"
+              :disabled="factSaving"
+              @click="confirmFact(fact)"
+            >
+              确认
+            </button>
             <button class="secondary-button" :disabled="factSaving" @click="toggleFactPin(fact)">
               {{ fact.pinned ? '取消置顶' : '置顶' }}
             </button>
-            <button class="secondary-button" :disabled="factSaving || Boolean(fact.supersededBy)"
-              @click="beginFactEdit(fact)">编辑</button>
-            <button v-if="fact.supersededBy" class="secondary-button" :disabled="factSaving"
-              @click="restoreFact(fact)">撤销仲裁</button>
+            <button
+              class="secondary-button"
+              :disabled="factSaving || Boolean(fact.supersededBy)"
+              @click="beginFactEdit(fact)"
+            >
+              编辑
+            </button>
+            <button v-if="fact.supersededBy" class="secondary-button" :disabled="factSaving" @click="restoreFact(fact)">
+              撤销仲裁
+            </button>
             <button class="icon-button compact" title="删除事实" :disabled="factSaving" @click="deleteFact(fact)">
               <Trash2 :size="14" />
             </button>
@@ -600,18 +725,35 @@ onBeforeUnmount(() => {
       <div v-if="factEditing" class="rm-form">
         <label class="field-label">
           内容
-          <textarea v-model="factEditing.content" class="rm-textarea" rows="2"
-            placeholder="例如：部署前必须跑全量测试" :disabled="factSaving" />
+          <textarea
+            v-model="factEditing.content"
+            class="rm-textarea"
+            rows="2"
+            placeholder="例如：部署前必须跑全量测试"
+            :disabled="factSaving"
+          />
         </label>
         <div class="rm-form-row">
           <label class="field-label">
             主题
-            <input v-model="factEditing.topic" class="text-input" placeholder="可选，例如：流程" :disabled="factSaving" />
+            <input
+              v-model="factEditing.topic"
+              class="text-input"
+              placeholder="可选，例如：流程"
+              :disabled="factSaving"
+            />
           </label>
           <label class="field-label">
             置信度
-            <input v-model.number="factEditing.confidence" class="text-input" type="number" min="0" max="1" step="0.1"
-              :disabled="factSaving" />
+            <input
+              v-model.number="factEditing.confidence"
+              class="text-input"
+              type="number"
+              min="0"
+              max="1"
+              step="0.1"
+              :disabled="factSaving"
+            />
           </label>
           <label class="rm-check">
             <input v-model="factEditing.pinned" type="checkbox" :disabled="factSaving" /> 置顶
@@ -638,15 +780,23 @@ onBeforeUnmount(() => {
         <RefreshCw :size="26" class="spinning" />
         <strong>正在加载…</strong>
       </div>
-      <textarea v-else v-model="content" class="rules-memory-textarea" spellcheck="false"
-        :placeholder="isRules
-          ? '# AGENTS.md\n\n- 构建命令：pnpm build\n- 提交信息使用中文\n- 修改 src/ 前先跑 pnpm typecheck'
-          : '# 项目记忆\n\n- 数据库迁移固定用 pnpm db:migrate\n- 用户偏好：回复简洁，先结论后细节'" />
+      <textarea
+        v-else
+        v-model="content"
+        class="rules-memory-textarea"
+        spellcheck="false"
+        :placeholder="
+          isRules
+            ? '# AGENTS.md\n\n- 构建命令：pnpm build\n- 提交信息使用中文\n- 修改 src/ 前先跑 pnpm typecheck'
+            : '# 项目记忆\n\n- 数据库迁移固定用 pnpm db:migrate\n- 用户偏好：回复简洁，先结论后细节'
+        "
+      />
     </div>
 
     <footer class="rules-memory-footer">
       <template v-if="isRules">
-        规则在每次会话开始时注入（PromptSlot.Workspace），修改只影响之后的会话 · 快捷键：Ctrl+S 保存，Ctrl+N 新建规则文件
+        规则在每次会话开始时注入（PromptSlot.Workspace），修改只影响之后的会话 · 快捷键：Ctrl+S 保存，Ctrl+N
+        新建规则文件
       </template>
       <template v-else>
         记忆在每次会话开始时注入（PromptSlot.Memory），Agent 与你都可以读写这份文件 · 快捷键：Ctrl+S 保存

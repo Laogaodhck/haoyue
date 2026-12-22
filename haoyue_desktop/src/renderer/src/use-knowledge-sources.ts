@@ -45,7 +45,8 @@ export function useKnowledgeSources(links: KnowledgeLinks, activeNotebookId: Ref
     }
     try {
       const payload = await links.requestJson<SourcesPayload>('knowledge.source.list', {
-        ...links.scopeParams(), notebookId: activeNotebookId.value
+        ...links.scopeParams(),
+        notebookId: activeNotebookId.value
       })
       sources.value = payload.sources
     } catch (reason) {
@@ -77,7 +78,9 @@ export function useKnowledgeSources(links: KnowledgeLinks, activeNotebookId: Ref
     previewLoading.value = loadingSet
     try {
       const payload = await links.requestJson<SourceReadPayload>('knowledge.source.read', {
-        ...links.scopeParams(), id, maxChars: SOURCE_PREVIEW_CHARS
+        ...links.scopeParams(),
+        id,
+        maxChars: SOURCE_PREVIEW_CHARS
       })
       const previews = new Map(sourcePreviews.value)
       previews.set(id, payload.source.content ?? '')
@@ -145,7 +148,10 @@ export function useKnowledgeSources(links: KnowledgeLinks, activeNotebookId: Ref
     try {
       if (activeNotebookId.value !== null) {
         const payload = await links.requestJson<SourceActionPayload>('knowledge.source.add', {
-          ...links.scopeParams(), kind: 'file', notebookId: activeNotebookId.value, paths
+          ...links.scopeParams(),
+          kind: 'file',
+          notebookId: activeNotebookId.value,
+          paths
         })
         links.say(`已导入 ${paths.length} 个文件，分块 ${payload.entries} 条入库`)
       } else {
@@ -165,7 +171,8 @@ export function useKnowledgeSources(links: KnowledgeLinks, activeNotebookId: Ref
     links.fail('')
     try {
       const payload = await links.requestJson<SourceActionPayload>('knowledge.source.refresh', {
-        ...links.scopeParams(), id: source.id
+        ...links.scopeParams(),
+        id: source.id
       })
       links.say(`已刷新「${payload.source?.title ?? source.title}」，重建 ${payload.entries} 条分块`)
       await Promise.all([links.loadEntries(), loadSources(), links.loadNotebooks()])

@@ -14,48 +14,90 @@ vi.mock('./daemon-rpc', () => ({
   daemonRequest: vi.fn(async (method: string) => {
     const data: Record<string, unknown> = {
       'doctor.run': [{ name: '运行时', ok: true, detail: '可达', kind: 'runtime' }],
-      'usage.get': [{
-        provider: 'local', model: 'qwen', calls: 4, failures: 1,
-        inputTokens: 1000, totalInputTokens: 1000, cachedInputTokens: 500,
-        outputTokens: 200, avgLatencyMs: 100, successRate: 0.75
-      }],
+      'usage.get': [
+        {
+          provider: 'local',
+          model: 'qwen',
+          calls: 4,
+          failures: 1,
+          inputTokens: 1000,
+          totalInputTokens: 1000,
+          cachedInputTokens: 500,
+          outputTokens: 200,
+          avgLatencyMs: 100,
+          successRate: 0.75
+        }
+      ],
       'usage.timeline': [],
       'provider.list': [
         {
-          id: 'local-llama', name: '本地推理', kind: 'local', baseUrl: '', apiKeyConfigured: false,
-          models: ['qwen'], enabled: true, priority: 0, timeoutSeconds: 120, promptCaching: true,
-          active: true, defaultModelsDirectory: 'D:/models'
+          id: 'local-llama',
+          name: '本地推理',
+          kind: 'local',
+          baseUrl: '',
+          apiKeyConfigured: false,
+          models: ['qwen'],
+          enabled: true,
+          priority: 0,
+          timeoutSeconds: 120,
+          promptCaching: true,
+          active: true,
+          defaultModelsDirectory: 'D:/models'
         },
         {
-          id: 'remote', name: '远端', kind: 'openai', baseUrl: 'https://api.example.com/v1',
-          apiKeyConfigured: true, models: ['gpt'], enabled: true, priority: 1,
-          timeoutSeconds: 60, promptCaching: true, active: false
+          id: 'remote',
+          name: '远端',
+          kind: 'openai',
+          baseUrl: 'https://api.example.com/v1',
+          apiKeyConfigured: true,
+          models: ['gpt'],
+          enabled: true,
+          priority: 1,
+          timeoutSeconds: 60,
+          promptCaching: true,
+          active: false
         }
       ],
       'model.catalog': [
         {
-          ref: 'qwen', active: true, provider: 'local-llama', providerEnabled: true, id: 'qwen',
-          contextWindow: 32768, maxOutput: 4096, tags: [], capabilities: { vision: true }
+          ref: 'qwen',
+          active: true,
+          provider: 'local-llama',
+          providerEnabled: true,
+          id: 'qwen',
+          contextWindow: 32768,
+          maxOutput: 4096,
+          tags: [],
+          capabilities: { vision: true }
         },
         {
-          ref: 'gpt', active: false, provider: 'remote', providerEnabled: true, id: 'gpt',
-          contextWindow: 128000, maxOutput: 8192, tags: [], capabilities: { vision: true }
+          ref: 'gpt',
+          active: false,
+          provider: 'remote',
+          providerEnabled: true,
+          id: 'gpt',
+          contextWindow: 128000,
+          maxOutput: 8192,
+          tags: [],
+          capabilities: { vision: true }
         }
       ]
     }
     return {
-      data: JSON.stringify(data[method] ?? {
-        toolPolicy: {
-          enabled: true,
-          builtinBashGuard: true,
-          riskGating: true,
-          consentRiskTiers: [],
-          requireConsentFor: [],
-          allow: [],
-          deny: []
-        },
-        bashSandbox: { enabled: true, memoryLimitMb: 2048, maxProcesses: 32, uiRestrictions: true }
-      })
+      data: JSON.stringify(
+        data[method] ?? {
+          toolPolicy: {
+            enabled: true,
+            builtinBashGuard: true,
+            riskGating: true,
+            consentRiskTiers: [],
+            requireConsentFor: [],
+            allow: [],
+            deny: []
+          },
+          bashSandbox: { enabled: true, memoryLimitMb: 2048, maxProcesses: 32, uiRestrictions: true }
+        }
+      )
     }
   })
 }))
@@ -146,7 +188,9 @@ describe('settings dialog', () => {
 
   it('renders the provider catalog and switches the active provider', async () => {
     const wrapper = mountDialog({ daemonConnected: true })
-    await navItems(wrapper).find((node) => node.text().includes('模型与提供商'))!.trigger('click')
+    await navItems(wrapper)
+      .find((node) => node.text().includes('模型与提供商'))!
+      .trigger('click')
     await flushPromises()
 
     const cards = wrapper.findAll('.provider-switch-card')
@@ -164,7 +208,9 @@ describe('settings dialog', () => {
 
   it('deletes a provider only after the confirmation passes', async () => {
     const wrapper = mountDialog({ daemonConnected: true })
-    await navItems(wrapper).find((node) => node.text().includes('模型与提供商'))!.trigger('click')
+    await navItems(wrapper)
+      .find((node) => node.text().includes('模型与提供商'))!
+      .trigger('click')
     await flushPromises()
 
     const remove = wrapper.findAll('[title="删除提供商"]')

@@ -20,11 +20,15 @@ export function useEscapeClose(isOpen: () => boolean, close: () => void): void {
     if (index >= 0) escapeOwners.splice(index, 1)
     document.removeEventListener('keydown', onKeydown)
   }
-  watch(isOpen, (open) => {
-    release()
-    if (!open) return
-    escapeOwners.push(owner)
-    document.addEventListener('keydown', onKeydown)
-  }, { immediate: true })
+  watch(
+    isOpen,
+    (open) => {
+      release()
+      if (!open) return
+      escapeOwners.push(owner)
+      document.addEventListener('keydown', onKeydown)
+    },
+    { immediate: true }
+  )
   onBeforeUnmount(release)
 }

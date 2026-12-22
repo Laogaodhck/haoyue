@@ -8,13 +8,16 @@ import TaskMonitorPanel from './TaskMonitorPanel.vue'
  * 任务监控 · 浮动模式外壳：独立悬浮窗（默认右下角，可拖拽），收起为胶囊，
  * 内部复用 TaskMonitorPanel（embedded）。位置只在本次会话内记忆。
  */
-withDefaults(defineProps<{
-  open: boolean
-  thread?: ThreadItem
-  threads?: ThreadItem[]
-}>(), {
-  open: false
-})
+withDefaults(
+  defineProps<{
+    open: boolean
+    thread?: ThreadItem
+    threads?: ThreadItem[]
+  }>(),
+  {
+    open: false
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -68,9 +71,13 @@ const panelEl = ref<HTMLElement | null>(null)
 <template>
   <Teleport to="body">
     <Transition name="tm-floating">
-      <div v-if="open" class="tm-floating" :class="{ 'is-collapsed': collapsed, 'is-dragging': dragging }"
+      <div
+        v-if="open"
+        class="tm-floating"
+        :class="{ 'is-collapsed': collapsed, 'is-dragging': dragging }"
         :style="position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined"
-        ref="panelEl">
+        ref="panelEl"
+      >
         <div class="tm-floating-bar" :class="{ 'is-collapsed-bar': collapsed }" @pointerdown="startDrag">
           <GripVertical :size="14" class="tm-floating-grip" aria-hidden="true" />
           <span class="tm-floating-title"><Monitor :size="14" />任务监控</span>
@@ -87,9 +94,13 @@ const panelEl = ref<HTMLElement | null>(null)
           </button>
         </div>
         <div v-if="!collapsed" class="tm-floating-body">
-          <TaskMonitorPanel :open="open" :thread="thread" :threads="threads"
+          <TaskMonitorPanel
+            :open="open"
+            :thread="thread"
+            :threads="threads"
             @open-session="(payload) => emit('openSession', payload)"
-            @select-thread="(id) => emit('selectThread', id)" />
+            @select-thread="(id) => emit('selectThread', id)"
+          />
         </div>
       </div>
     </Transition>

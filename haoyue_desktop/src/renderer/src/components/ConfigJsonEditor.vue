@@ -104,7 +104,13 @@ async function save(): Promise<void> {
   }
 }
 
-watch(() => props.connected, (connected) => { if (connected) void load() }, { immediate: true })
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -119,8 +125,8 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
 
     <p class="config-warning">
       <AlertTriangle :size="13" aria-hidden="true" />
-      保存只提交你实际改动的字段（当前 <b>{{ pendingCount }}</b> 处）。密钥类字段（`ApiKey`、
-      Authorization 头）不会回传也不在此显示，因此在这里删改与它们无关的字段不会导致凭据丢失。
+      保存只提交你实际改动的字段（当前 <b>{{ pendingCount }}</b> 处）。密钥类字段（`ApiKey`、 Authorization
+      头）不会回传也不在此显示，因此在这里删改与它们无关的字段不会导致凭据丢失。
     </p>
 
     <textarea v-model="text" class="config-textarea" spellcheck="false" wrap="off" @input="onInput" />
@@ -134,8 +140,12 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
       <button type="button" class="secondary-button compact-button" :disabled="!parsed" @click="formatText">
         格式化
       </button>
-      <button type="button" class="secondary-button primary-action"
-        :disabled="saving || !parsed || !dirty || !connected" @click="save">
+      <button
+        type="button"
+        class="secondary-button primary-action"
+        :disabled="saving || !parsed || !dirty || !connected"
+        @click="save"
+      >
         <LoaderCircle v-if="saving" class="spin" :size="14" />
         <Save v-else :size="14" />
         {{ saving ? '保存中…' : dirty ? `保存 ${pendingCount} 处变更` : '没有改动' }}
@@ -160,8 +170,12 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   font-size: 12px;
 }
 
-.config-note.is-ok { color: var(--accent); }
-.config-note.is-error { color: var(--danger); }
+.config-note.is-ok {
+  color: var(--accent);
+}
+.config-note.is-error {
+  color: var(--danger);
+}
 
 .config-path {
   margin: 0;

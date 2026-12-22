@@ -22,7 +22,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   { id: 'mode', label: '/模式', usage: '/模式 <edit|auto|plan|readonly>', description: '切换 Agent 模式' },
   { id: 'depth', label: '/深度', usage: '/深度 <fast|balanced|deep>', description: '切换推理深度' },
   { id: 'export', label: '/导出会话', usage: '/导出会话', description: '导出当前会话为 Markdown' },
-  { id: 'clear', label: '/清空草稿', usage: '/清空草稿', description: '清空输入框内容' },
+  { id: 'clear', label: '/清空草稿', usage: '/清空草稿', description: '清空输入框内容' }
 ]
 
 /**
@@ -33,7 +33,7 @@ export function slashToken(text: string, caret: number): SlashToken | null {
   const before = text.slice(0, Math.max(0, Math.min(caret, text.length)))
   const slash = before.lastIndexOf('/')
   if (slash < 0) return null
-  const head = slash === 0 ? '\n' : before[slash - 1] ?? ''
+  const head = slash === 0 ? '\n' : (before[slash - 1] ?? '')
   if (!/[\s\n]/.test(head)) return null
   const query = before.slice(slash + 1)
   // 出现空白说明命令词已输完（接下来是参数），面板该收起。
@@ -44,9 +44,9 @@ export function slashToken(text: string, caret: number): SlashToken | null {
 export function filterSlashCommands(query: string): SlashCommand[] {
   const normalized = query.trim().toLocaleLowerCase()
   if (!normalized) return SLASH_COMMANDS
-  return SLASH_COMMANDS.filter((command) =>
-    command.label.toLocaleLowerCase().includes(normalized)
-    || command.id.includes(normalized))
+  return SLASH_COMMANDS.filter(
+    (command) => command.label.toLocaleLowerCase().includes(normalized) || command.id.includes(normalized)
+  )
 }
 
 /** 选中命令后的文本替换：填入 `/命令 `（带尾随空格便于继续输入参数）。 */
@@ -61,7 +61,7 @@ export function applySlashCommand(
   const inserted = needsSpace ? `${command.label} ` : command.label
   return {
     text: `${text.slice(0, start)}${inserted}${text.slice(end)}`,
-    caret: start + inserted.length,
+    caret: start + inserted.length
   }
 }
 
@@ -80,8 +80,9 @@ export function parseSlashCommand(text: string): ParsedSlashCommand | null {
   const space = trimmed.search(/\s/)
   const label = (space < 0 ? trimmed : trimmed.slice(0, space)).toLocaleLowerCase()
   // 中文 label 与英文 id 都可作命令词：/模式 与 /mode 等价（大小写不敏感）。
-  const command = SLASH_COMMANDS.find((candidate) =>
-    candidate.label.toLocaleLowerCase() === label || `/${candidate.id}` === label)
+  const command = SLASH_COMMANDS.find(
+    (candidate) => candidate.label.toLocaleLowerCase() === label || `/${candidate.id}` === label
+  )
   if (!command) return null
   const arg = space < 0 ? '' : trimmed.slice(space + 1).trim()
   return { command, arg }

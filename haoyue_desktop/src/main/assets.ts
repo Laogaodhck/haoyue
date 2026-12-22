@@ -13,12 +13,34 @@ const MAX_TEXT_PREVIEW_BYTES = 1024 * 1024
 const MAX_TEXT_PREVIEW_CHARS = 200_000
 
 const KIND_TABLE: Record<string, AssetKind> = {
-  '.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.gif': 'image', '.bmp': 'image',
-  '.mp4': 'video', '.webm': 'video', '.mov': 'video', '.m4v': 'video', '.mkv': 'video',
-  '.docx': 'document', '.doc': 'document', '.pdf': 'document', '.md': 'document', '.txt': 'document', '.rtf': 'document',
-  '.xlsx': 'sheet', '.xls': 'sheet', '.csv': 'sheet',
-  '.pptx': 'slides', '.ppt': 'slides',
-  '.mp3': 'audio', '.wav': 'audio', '.ogg': 'audio', '.m4a': 'audio', '.flac': 'audio', '.opus': 'audio'
+  '.png': 'image',
+  '.jpg': 'image',
+  '.jpeg': 'image',
+  '.webp': 'image',
+  '.gif': 'image',
+  '.bmp': 'image',
+  '.mp4': 'video',
+  '.webm': 'video',
+  '.mov': 'video',
+  '.m4v': 'video',
+  '.mkv': 'video',
+  '.docx': 'document',
+  '.doc': 'document',
+  '.pdf': 'document',
+  '.md': 'document',
+  '.txt': 'document',
+  '.rtf': 'document',
+  '.xlsx': 'sheet',
+  '.xls': 'sheet',
+  '.csv': 'sheet',
+  '.pptx': 'slides',
+  '.ppt': 'slides',
+  '.mp3': 'audio',
+  '.wav': 'audio',
+  '.ogg': 'audio',
+  '.m4a': 'audio',
+  '.flac': 'audio',
+  '.opus': 'audio'
 }
 
 export function assetKindFor(extension: string): AssetKind {
@@ -101,7 +123,27 @@ export async function trashAssets(paths: string[], bin: TrashLike): Promise<Asse
 }
 
 const TEXT_EXTENSIONS = new Set([
-  '.txt', '.md', '.markdown', '.json', '.jsonl', '.csv', '.tsv', '.log', '.xml', '.yaml', '.yml', '.ini', '.toml', '.html', '.htm', '.py', '.cs', '.ts', '.js', '.sql', '.css'
+  '.txt',
+  '.md',
+  '.markdown',
+  '.json',
+  '.jsonl',
+  '.csv',
+  '.tsv',
+  '.log',
+  '.xml',
+  '.yaml',
+  '.yml',
+  '.ini',
+  '.toml',
+  '.html',
+  '.htm',
+  '.py',
+  '.cs',
+  '.ts',
+  '.js',
+  '.sql',
+  '.css'
 ])
 
 /** 文档预览入口：Office OOXML 解析成 HTML，文本类返回原文，其余类型给出可展示说明。 */
@@ -132,9 +174,13 @@ export async function previewDocumentFile(path: string): Promise<DocumentPreview
     if (extension === '.pdf') {
       return { ok: false, kind: 'text', content: '', error: 'PDF 暂不支持应用内解析，请点击「系统打开」查看' }
     }
-    return { ok: false, kind: 'text', content: '', error: `暂不支持预览 ${extension || '该类型'} 文件，请使用系统默认程序打开` }
+    return {
+      ok: false,
+      kind: 'text',
+      content: '',
+      error: `暂不支持预览 ${extension || '该类型'} 文件，请使用系统默认程序打开`
+    }
   } catch (error) {
     return { ok: false, kind: 'text', content: '', error: error instanceof Error ? error.message : String(error) }
   }
 }
-

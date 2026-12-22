@@ -71,10 +71,7 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    const [document, models] = await Promise.all([
-      loadConfigDocument(),
-      requestJson<CatalogItem[]>('model.catalog')
-    ])
+    const [document, models] = await Promise.all([loadConfigDocument(), requestJson<CatalogItem[]>('model.catalog')])
     catalog.value = models
     const config = document.config as {
       ImageGen?: { Model?: string | null; Size?: string }
@@ -154,7 +151,13 @@ async function save(): Promise<void> {
   }
 }
 
-watch(() => props.connected, (connected) => { if (connected) void load() }, { immediate: true })
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -170,21 +173,36 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
       </div>
       <div class="integrations-grid">
         <label>
-          <FieldLabel en="Image Model" zh="图像模型"
-            help="只列出把 capabilities.image 打开了的模型。留空 = 自动选用第一个具备图像能力的模型。" />
-          <SelectMenu v-model="imageGen.model" class="settings-select" label="图像模型"
-            :options="imageModelOptions" :menu-min-width="320" />
+          <FieldLabel
+            en="Image Model"
+            zh="图像模型"
+            help="只列出把 capabilities.image 打开了的模型。留空 = 自动选用第一个具备图像能力的模型。"
+          />
+          <SelectMenu
+            v-model="imageGen.model"
+            class="settings-select"
+            label="图像模型"
+            :options="imageModelOptions"
+            :menu-min-width="320"
+          />
         </label>
         <label>
-          <FieldLabel en="Image Size" zh="生成尺寸"
-            help="传给 images/generations 的 size 参数；提供商不支持该尺寸时由端点自行裁定。" />
-          <SelectMenu v-model="imageGen.size" class="settings-select" label="生成尺寸"
-            :options="sizeOptions" :menu-min-width="220" />
+          <FieldLabel
+            en="Image Size"
+            zh="生成尺寸"
+            help="传给 images/generations 的 size 参数；提供商不支持该尺寸时由端点自行裁定。"
+          />
+          <SelectMenu
+            v-model="imageGen.size"
+            class="settings-select"
+            label="生成尺寸"
+            :options="sizeOptions"
+            :menu-min-width="220"
+          />
         </label>
       </div>
       <p v-if="imageModelOptions.length === 1" class="integrations-hint">
-        当前没有任何模型声明图像能力——`image_generate` 工具处于隐藏状态。
-        请在「模型与提供商」中给图像模型勾上对应能力。
+        当前没有任何模型声明图像能力——`image_generate` 工具处于隐藏状态。 请在「模型与提供商」中给图像模型勾上对应能力。
       </p>
     </div>
 
@@ -203,13 +221,19 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
       </label>
       <div v-if="docRender.enabled" class="integrations-grid">
         <label>
-          <FieldLabel en="Toolkit Path" zh="doc_toolkit 路径"
-            help="doc_toolkit 包目录（含 __init__.py 的那一级）的绝对路径。留空按可执行文件相对目录、HAOYUE_DOC_TOOLKIT_PATH 环境变量与当前目录逐级探测。" />
+          <FieldLabel
+            en="Toolkit Path"
+            zh="doc_toolkit 路径"
+            help="doc_toolkit 包目录（含 __init__.py 的那一级）的绝对路径。留空按可执行文件相对目录、HAOYUE_DOC_TOOLKIT_PATH 环境变量与当前目录逐级探测。"
+          />
           <input v-model="docRender.toolkitPath" placeholder="留空 = 自动探测" spellcheck="false" />
         </label>
         <label>
-          <FieldLabel en="Python Path" zh="Python 解释器"
-            help="显式指定 Python 可执行文件路径。留空复用系统探测链（python3 / python / py）。" />
+          <FieldLabel
+            en="Python Path"
+            zh="Python 解释器"
+            help="显式指定 Python 可执行文件路径。留空复用系统探测链（python3 / python / py）。"
+          />
           <input v-model="docRender.pythonPath" placeholder="留空 = 自动探测" spellcheck="false" />
         </label>
       </div>
@@ -219,13 +243,23 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
     <div class="integrations-group">
       <div class="integrations-head">
         <strong>知识库语义检索</strong>
-        <small>语义检索的总开关在「知识库」页；这里选它用哪个嵌入模型。不配置时按第一个支持嵌入的模型自动选择，找不到就只做词法匹配。</small>
+        <small
+          >语义检索的总开关在「知识库」页；这里选它用哪个嵌入模型。不配置时按第一个支持嵌入的模型自动选择，找不到就只做词法匹配。</small
+        >
       </div>
       <label>
-        <FieldLabel en="Embedding Model" zh="嵌入模型"
-          help="只列出把 capabilities.embedding 打开了的模型。换模型后已建的语义索引需要重建（知识库页「建立索引」）。" />
-        <SelectMenu v-model="embeddingModel" class="settings-select" label="嵌入模型"
-          :options="embeddingOptions" :menu-min-width="320" />
+        <FieldLabel
+          en="Embedding Model"
+          zh="嵌入模型"
+          help="只列出把 capabilities.embedding 打开了的模型。换模型后已建的语义索引需要重建（知识库页「建立索引」）。"
+        />
+        <SelectMenu
+          v-model="embeddingModel"
+          class="settings-select"
+          label="嵌入模型"
+          :options="embeddingOptions"
+          :menu-min-width="320"
+        />
       </label>
       <p v-if="embeddingOptions.length === 1" class="integrations-hint">
         没有任何模型声明嵌入能力——语义检索会静默退回纯词法匹配。
@@ -235,23 +269,32 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
     <div class="integrations-group">
       <div class="integrations-head">
         <strong>视频生成（video_generate）</strong>
-        <small>豆包/即梦同源 seedance 模型。填写模型 ref（如 doubao-seedance-2-5-260628）后，对话中即可让模型生成视频；产物落在 .haoyue/outputs/videos。</small>
+        <small
+          >豆包/即梦同源 seedance 模型。填写模型 ref（如
+          doubao-seedance-2-5-260628）后，对话中即可让模型生成视频；产物落在 .haoyue/outputs/videos。</small
+        >
       </div>
       <div class="integrations-grid">
         <label>
-          <FieldLabel en="Video Model" zh="视频模型"
-            help="火山方舟模型 ref，形如 providerId/modelId。留空 = video_generate / video_status 工具从模型工具视图中隐藏。" />
+          <FieldLabel
+            en="Video Model"
+            zh="视频模型"
+            help="火山方舟模型 ref，形如 providerId/modelId。留空 = video_generate / video_status 工具从模型工具视图中隐藏。"
+          />
           <input v-model="videoGen.model" placeholder="providerId/doubao-seedance-2-5-260628" spellcheck="false" />
         </label>
         <label>
-          <FieldLabel en="Ratio" zh="画幅"
-            help="生成视频的宽高比；对话内也可临时指定。" />
-          <SelectMenu v-model="videoGen.ratio" class="settings-select" label="画幅"
-            :options="ratioOptions" :menu-min-width="180" />
+          <FieldLabel en="Ratio" zh="画幅" help="生成视频的宽高比；对话内也可临时指定。" />
+          <SelectMenu
+            v-model="videoGen.ratio"
+            class="settings-select"
+            label="画幅"
+            :options="ratioOptions"
+            :menu-min-width="180"
+          />
         </label>
         <label>
-          <FieldLabel en="Duration" zh="时长（秒）"
-            help="默认时长 5–30 秒；对话内也可临时指定。" />
+          <FieldLabel en="Duration" zh="时长（秒）" help="默认时长 5–30 秒；对话内也可临时指定。" />
           <input v-model.number="videoGen.duration" type="number" min="5" max="30" step="1" spellcheck="false" />
         </label>
       </div>
@@ -260,17 +303,27 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
     <div class="integrations-group">
       <div class="integrations-head">
         <strong>语音服务（语音输入与朗读）</strong>
-        <small>豆包语音同源（火山 openspeech）。填写 API Key 后，输入框出现录音按钮（语音转文字），助手回答可一键朗读（文字转语音）。</small>
+        <small
+          >豆包语音同源（火山 openspeech）。填写 API Key
+          后，输入框出现录音按钮（语音转文字），助手回答可一键朗读（文字转语音）。</small
+        >
       </div>
       <div class="integrations-grid">
         <label>
-          <FieldLabel en="API Key" zh="语音 API Key"
-            help="火山方舟「语音技术」凭据（与图像/视频 Key 是两套）。支持 secret: 加密引用（在高级设置/配置文档中管理）。留空 = 语音工具隐藏。" />
-          <input v-model="speech.apiKey" type="password" placeholder="火山语音 API Key（支持 secret: 引用）" spellcheck="false" />
+          <FieldLabel
+            en="API Key"
+            zh="语音 API Key"
+            help="火山方舟「语音技术」凭据（与图像/视频 Key 是两套）。支持 secret: 加密引用（在高级设置/配置文档中管理）。留空 = 语音工具隐藏。"
+          />
+          <input
+            v-model="speech.apiKey"
+            type="password"
+            placeholder="火山语音 API Key（支持 secret: 引用）"
+            spellcheck="false"
+          />
         </label>
         <label>
-          <FieldLabel en="TTS Speaker" zh="朗读音色"
-            help="控制台音色库中的音色 ID，如 zh_female_vv_uranus_bigtts。" />
+          <FieldLabel en="TTS Speaker" zh="朗读音色" help="控制台音色库中的音色 ID，如 zh_female_vv_uranus_bigtts。" />
           <input v-model="speech.ttsSpeaker" placeholder="zh_female_vv_uranus_bigtts" spellcheck="false" />
         </label>
       </div>
@@ -300,8 +353,12 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   font-size: 12px;
 }
 
-.integrations-note.is-ok { color: var(--accent); }
-.integrations-note.is-error { color: var(--danger); }
+.integrations-note.is-ok {
+  color: var(--accent);
+}
+.integrations-note.is-error {
+  color: var(--danger);
+}
 
 .integrations-group {
   display: flex;
@@ -326,7 +383,10 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   line-height: 1.55;
 }
 
-.integrations-hint { margin: 0; color: var(--danger); }
+.integrations-hint {
+  margin: 0;
+  color: var(--danger);
+}
 
 .integrations-grid {
   display: grid;

@@ -54,9 +54,7 @@ function removeMember(index: number): void {
 }
 
 function toggleTool(member: DraftMember, tool: string): void {
-  member.tools = member.tools.includes(tool)
-    ? member.tools.filter((item) => item !== tool)
-    : [...member.tools, tool]
+  member.tools = member.tools.includes(tool) ? member.tools.filter((item) => item !== tool) : [...member.tools, tool]
 }
 </script>
 
@@ -76,57 +74,86 @@ function toggleTool(member: DraftMember, tool: string): void {
       </label>
       <label class="field-label team-span">
         描述
-        <input v-model="draft.description" class="text-input" placeholder="这个团体负责什么"
-          :disabled="busy !== ''" />
+        <input v-model="draft.description" class="text-input" placeholder="这个团体负责什么" :disabled="busy !== ''" />
       </label>
       <label class="field-label">
         协作模式
-        <SelectMenu :model-value="draft.mode" class="settings-select select-compact" :options="MODE_OPTIONS"
-          label="协作模式" :disabled="busy !== ''"
-          @update:model-value="draft.mode = $event as TeamDefinition['mode']" />
+        <SelectMenu
+          :model-value="draft.mode"
+          class="settings-select select-compact"
+          :options="MODE_OPTIONS"
+          label="协作模式"
+          :disabled="busy !== ''"
+          @update:model-value="draft.mode = $event as TeamDefinition['mode']"
+        />
       </label>
       <label class="field-label">
         协调者
-        <SelectMenu :model-value="draft.coordinatorId" class="settings-select select-compact"
-          :options="coordinatorOptions" label="协调者" :disabled="busy !== ''"
-          @update:model-value="draft.coordinatorId = $event as string" />
+        <SelectMenu
+          :model-value="draft.coordinatorId"
+          class="settings-select select-compact"
+          :options="coordinatorOptions"
+          label="协调者"
+          :disabled="busy !== ''"
+          @update:model-value="draft.coordinatorId = $event as string"
+        />
       </label>
       <label class="field-label">
         轮次上限
-        <input v-model.number="draft.maxRounds" class="text-input" type="number" min="1" max="10"
-          :disabled="busy !== ''" />
+        <input
+          v-model.number="draft.maxRounds"
+          class="text-input"
+          type="number"
+          min="1"
+          max="10"
+          :disabled="busy !== ''"
+        />
       </label>
       <label class="field-label">
         整体超时（秒）
-        <input v-model.number="draft.timeoutSeconds" class="text-input" type="number" min="30" max="1800"
-          :disabled="busy !== ''" />
+        <input
+          v-model.number="draft.timeoutSeconds"
+          class="text-input"
+          type="number"
+          min="30"
+          max="1800"
+          :disabled="busy !== ''"
+        />
       </label>
       <label class="field-label">
         单成员重试
-        <input v-model.number="draft.maxRetries" class="text-input" type="number" min="0" max="3"
-          :disabled="busy !== ''" />
+        <input
+          v-model.number="draft.maxRetries"
+          class="text-input"
+          type="number"
+          min="0"
+          max="3"
+          :disabled="busy !== ''"
+        />
       </label>
       <label class="field-label">
         失败策略
-        <SelectMenu :model-value="draft.failureStrategy" class="settings-select select-compact"
-          :options="FAILURE_OPTIONS" label="失败策略" :disabled="busy !== ''"
-          @update:model-value="draft.failureStrategy = $event as TeamDefinition['failureStrategy']" />
+        <SelectMenu
+          :model-value="draft.failureStrategy"
+          class="settings-select select-compact"
+          :options="FAILURE_OPTIONS"
+          label="失败策略"
+          :disabled="busy !== ''"
+          @update:model-value="draft.failureStrategy = $event as TeamDefinition['failureStrategy']"
+        />
       </label>
     </div>
 
     <div class="team-members-head">
       <strong>成员</strong>
       <small>角色定位、职责、模型与工具权限范围；协调者需从启用成员中选择</small>
-      <button class="secondary-button" :disabled="busy !== ''" @click="addMember">
-        <Plus :size="13" /> 添加成员
-      </button>
+      <button class="secondary-button" :disabled="busy !== ''" @click="addMember"><Plus :size="13" /> 添加成员</button>
     </div>
 
     <div v-for="(member, index) in draft.members" :key="member.id" class="team-member-card">
       <div class="team-member-head">
         <span class="inline-badge">{{ index + 1 }}</span>
-        <input v-model="member.name" class="text-input member-name" placeholder="成员名称"
-          :disabled="busy !== ''" />
+        <input v-model="member.name" class="text-input member-name" placeholder="成员名称" :disabled="busy !== ''" />
         <button class="icon-button compact" title="移除成员" :disabled="busy !== ''" @click="removeMember(index)">
           <Trash2 :size="14" />
         </button>
@@ -134,32 +161,58 @@ function toggleTool(member: DraftMember, tool: string): void {
       <div class="team-form-grid">
         <label class="field-label">
           角色定位
-          <input v-model="member.role" class="text-input" placeholder="架构师 / 实现者 / 审核者"
-            :disabled="busy !== ''" />
+          <input
+            v-model="member.role"
+            class="text-input"
+            placeholder="架构师 / 实现者 / 审核者"
+            :disabled="busy !== ''"
+          />
         </label>
         <label class="field-label">
           可用模型
-          <SelectMenu :model-value="member.model" class="settings-select select-compact" :options="modelOptions"
-            label="可用模型" :disabled="busy !== ''" :menu-min-width="300"
-            @update:model-value="member.model = $event as string" />
+          <SelectMenu
+            :model-value="member.model"
+            class="settings-select select-compact"
+            :options="modelOptions"
+            label="可用模型"
+            :disabled="busy !== ''"
+            :menu-min-width="300"
+            @update:model-value="member.model = $event as string"
+          />
         </label>
         <label class="field-label team-span">
           职责说明
-          <input v-model="member.responsibility" class="text-input" placeholder="这个成员负责什么，会拼进提示词"
-            :disabled="busy !== ''" />
+          <input
+            v-model="member.responsibility"
+            class="text-input"
+            placeholder="这个成员负责什么，会拼进提示词"
+            :disabled="busy !== ''"
+          />
         </label>
         <label class="field-label team-span">
           关联专家
-          <SelectMenu :model-value="member.expertId" class="settings-select select-compact"
-            :options="expertOptions" label="关联专家" :disabled="busy !== ''" :menu-min-width="300"
-            @update:model-value="member.expertId = $event as string" />
+          <SelectMenu
+            :model-value="member.expertId"
+            class="settings-select select-compact"
+            :options="expertOptions"
+            label="关联专家"
+            :disabled="busy !== ''"
+            :menu-min-width="300"
+            @update:model-value="member.expertId = $event as string"
+          />
         </label>
       </div>
       <div class="team-tools">
         <span class="team-tools-label">工具权限</span>
-        <button v-for="tool in TOOL_OPTIONS" :key="tool.name" type="button"
-          class="tool-chip" :class="{ active: member.tools.includes(tool.name) }" :disabled="busy !== ''"
-          @click="toggleTool(member, tool.name)">
+        <button
+          v-for="tool in TOOL_OPTIONS"
+          :key="tool.name"
+          type="button"
+          class="tool-chip"
+          :class="{ active: member.tools.includes(tool.name) }"
+          :disabled="busy !== ''"
+          @click="toggleTool(member, tool.name)"
+        >
           {{ tool.label }}
         </button>
       </div>
@@ -168,8 +221,13 @@ function toggleTool(member: DraftMember, tool: string): void {
           <strong>参与运行</strong>
           <small>关闭后该成员不参与编排</small>
         </span>
-        <input :checked="member.enabled" class="sr-only" type="checkbox" :disabled="busy !== ''"
-          @change="member.enabled = Boolean(($event.target as HTMLInputElement).checked)" />
+        <input
+          :checked="member.enabled"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="member.enabled = Boolean(($event.target as HTMLInputElement).checked)"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </div>
@@ -180,8 +238,13 @@ function toggleTool(member: DraftMember, tool: string): void {
           <strong>启用团体</strong>
           <small>停用后不参与运行</small>
         </span>
-        <input :checked="draft.enabled" class="sr-only" type="checkbox" :disabled="busy !== ''"
-          @change="draft.enabled = Boolean(($event.target as HTMLInputElement).checked)" />
+        <input
+          :checked="draft.enabled"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="draft.enabled = Boolean(($event.target as HTMLInputElement).checked)"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <div class="row-controls">

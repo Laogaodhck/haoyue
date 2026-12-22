@@ -54,6 +54,7 @@ root.Add(McpCommands.Build());
 root.Add(ConnectorCommands.Build());
 root.Add(SessionCommands.Build());
 root.Add(KnowledgeCommands.Build());
+root.Add(DbCommands.Build());
 root.Add(MemoryCommands.Build());
 root.Add(RulesCommands.Build());
 root.Add(ExpertCommands.Build());

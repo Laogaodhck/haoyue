@@ -44,15 +44,24 @@ function nameOf(memberId: string): string {
 
     <label class="field-label team-span">
       交给团体的任务
-      <textarea class="text-input team-task" rows="4" :value="task"
-        placeholder="描述目标、约束与验收标准" :disabled="loading"
-        @input="emit('update:task', ($event.target as HTMLTextAreaElement).value)" />
+      <textarea
+        class="text-input team-task"
+        rows="4"
+        :value="task"
+        placeholder="描述目标、约束与验收标准"
+        :disabled="loading"
+        @input="emit('update:task', ($event.target as HTMLTextAreaElement).value)"
+      />
     </label>
     <label class="field-label team-span">
       写回会话（可选）
-      <input class="text-input" :value="sessionId"
-        placeholder="填写会话 id 时，整体结果会追加为该会话的一条助手消息" :disabled="loading"
-        @input="emit('update:sessionId', ($event.target as HTMLInputElement).value)" />
+      <input
+        class="text-input"
+        :value="sessionId"
+        placeholder="填写会话 id 时，整体结果会追加为该会话的一条助手消息"
+        :disabled="loading"
+        @input="emit('update:sessionId', ($event.target as HTMLInputElement).value)"
+      />
     </label>
     <div class="row-controls team-run-actions">
       <button class="secondary-button primary-action" :disabled="loading || !task.trim()" @click="emit('start')">
@@ -75,8 +84,7 @@ function nameOf(memberId: string): string {
         <span class="team-run-time">{{ activeRun.startedAt.slice(0, 19).replace('T', ' ') }}</span>
       </div>
       <small v-if="activeRun.error" class="team-run-error">{{ activeRun.error }}</small>
-      <div v-for="member in activeRun.members" :key="`${activeRun.runId}-${member.memberId}`"
-        class="team-run-member">
+      <div v-for="member in activeRun.members" :key="`${activeRun.runId}-${member.memberId}`" class="team-run-member">
         <span class="team-run-role">{{ nameOf(member.memberId) }}</span>
         <span class="inline-badge">{{ member.role || '成员' }}</span>
         <span :class="member.status === 'failed' ? 'team-run-fail' : 'team-run-ok'">
@@ -154,10 +162,20 @@ function nameOf(memberId: string): string {
   font-weight: 600;
 }
 
-.team-run-ok { color: var(--success, #3fb950); }
-.team-run-fail { color: var(--danger); }
-.team-run-error { color: var(--danger); font-size: 12px; }
-.team-run-ms, .team-run-tools { color: var(--muted); }
+.team-run-ok {
+  color: var(--success, #3fb950);
+}
+.team-run-fail {
+  color: var(--danger);
+}
+.team-run-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+.team-run-ms,
+.team-run-tools {
+  color: var(--muted);
+}
 
 .team-run-result {
   margin: 10px 0 0;

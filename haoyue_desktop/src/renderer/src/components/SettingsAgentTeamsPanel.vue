@@ -66,11 +66,11 @@ const expertOptions = computed(() => [
   }))
 ])
 
-const activeRunVisible = computed<TeamRun | null>(() =>
-  activeRun.value ?? runs.value.find((run) => run.teamId === runTeamId.value) ?? null)
+const activeRunVisible = computed<TeamRun | null>(
+  () => activeRun.value ?? runs.value.find((run) => run.teamId === runTeamId.value) ?? null
+)
 
-const runningRun = computed(() =>
-  activeRun.value?.status === 'running' ? activeRun.value : null)
+const runningRun = computed(() => (activeRun.value?.status === 'running' ? activeRun.value : null))
 
 function workspaceParams(): Record<string, unknown> {
   return props.workspacePath ? { workspace: props.workspacePath } : {}
@@ -111,7 +111,9 @@ async function refreshRuns(): Promise<void> {
 async function loadOptions(): Promise<void> {
   try {
     const result = await requestJson<{ agents: Array<{ name: string; description: string }> }>(
-      'agent.subagents.list', workspaceParams())
+      'agent.subagents.list',
+      workspaceParams()
+    )
     agents.value = (result.agents ?? []).map((agent) => ({
       name: agent.name,
       description: agent.description ?? ''
@@ -123,8 +125,7 @@ async function loadOptions(): Promise<void> {
     const catalog = await requestJson<Array<{ ref: string; providerEnabled: boolean }>>('model.catalog')
     modelOptions.value = [
       { value: '', label: '继承当前会话模型', description: '不额外指定模型' },
-      ...catalog.filter((model) => model.providerEnabled)
-        .map((model) => ({ value: model.ref, label: model.ref }))
+      ...catalog.filter((model) => model.providerEnabled).map((model) => ({ value: model.ref, label: model.ref }))
     ]
   } catch {
     // 模型目录不可用时保留继承选项。
@@ -156,8 +157,12 @@ async function saveDraft(draft: TeamDraft): Promise<void> {
 
   busy.value = 'team.save'
   try {
-    applyTeams(await requestJson<TeamsListResult>(
-      'team.save', draftPayload(draft, props.workspacePath, editingId.value || undefined)))
+    applyTeams(
+      await requestJson<TeamsListResult>(
+        'team.save',
+        draftPayload(draft, props.workspacePath, editingId.value || undefined)
+      )
+    )
     emit('notice', editingId.value ? `团体「${draft.name.trim()}」已更新` : `团体「${draft.name.trim()}」已创建`)
     closeEditor()
   } catch (reason) {
@@ -172,8 +177,7 @@ async function toggleEnabled(team: TeamDefinition, checked: boolean): Promise<vo
   team.enabled = checked
   busy.value = `toggle.${team.id}`
   try {
-    applyTeams(await requestJson<TeamsListResult>(
-      'team.save', teamPayload(team, props.workspacePath, checked)))
+    applyTeams(await requestJson<TeamsListResult>('team.save', teamPayload(team, props.workspacePath, checked)))
     emit('notice', `团体「${team.name}」已${checked ? '启用' : '停用'}`)
   } catch (reason) {
     team.enabled = previous
@@ -187,7 +191,8 @@ async function copyTeam(team: TeamDefinition): Promise<void> {
   busy.value = `copy.${team.id}`
   try {
     const result = await requestJson<{ teams: TeamDefinition[] }>('team.copy', {
-      ...workspaceParams(), id: team.id
+      ...workspaceParams(),
+      id: team.id
     })
     teams.value = result.teams
     emit('notice', `已复制团体「${team.name}」`)
@@ -199,17 +204,23 @@ async function copyTeam(team: TeamDefinition): Promise<void> {
 }
 
 async function deleteTeam(team: TeamDefinition): Promise<void> {
-  if (!await confirmAction({
-    title: '删除智能体团体',
-    message: `确定删除「${team.name}」？该操作不影响其他工作区。`,
-    confirmLabel: '删除',
-    danger: true
-  })) return
+  if (
+    !(await confirmAction({
+      title: '删除智能体团体',
+      message: `确定删除「${team.name}」？该操作不影响其他工作区。`,
+      confirmLabel: '删除',
+      danger: true
+    }))
+  )
+    return
   busy.value = `delete.${team.id}`
   try {
-    applyTeams(await requestJson<TeamsListResult>('team.delete', {
-      ...workspaceParams(), id: team.id
-    }))
+    applyTeams(
+      await requestJson<TeamsListResult>('team.delete', {
+        ...workspaceParams(),
+        id: team.id
+      })
+    )
     emit('notice', `团体「${team.name}」已删除`)
   } catch (reason) {
     emit('error', reason instanceof Error ? reason.message : String(reason))
@@ -234,16 +245,23 @@ async function startRun(): Promise<void> {
   activeRun.value = null
   startPolling()
   try {
-    const run = await requestJson<TeamRun>('team.run', {
-      ...workspaceParams(),
-      id: team.id,
-      task: runTask.value.trim(),
-      sessionId: runSessionId.value.trim() || undefined
-    }, 1_800_000)
+    const run = await requestJson<TeamRun>(
+      'team.run',
+      {
+        ...workspaceParams(),
+        id: team.id,
+        task: runTask.value.trim(),
+        sessionId: runSessionId.value.trim() || undefined
+      },
+      1_800_000
+    )
     activeRun.value = run
-    emit('notice', run.status === 'succeeded'
-      ? `团体「${team.name}」已完成`
-      : `团体「${team.name}」${statusLabel(run.status)}${run.error ? `：${run.error}` : ''}`)
+    emit(
+      'notice',
+      run.status === 'succeeded'
+        ? `团体「${team.name}」已完成`
+        : `团体「${team.name}」${statusLabel(run.status)}${run.error ? `：${run.error}` : ''}`
+    )
     await refreshRuns()
   } catch (reason) {
     emit('error', reason instanceof Error ? reason.message : String(reason))
@@ -259,8 +277,7 @@ function startPolling(): void {
   pollTimer = setInterval(() => {
     void refreshRuns().then(() => {
       if (!activeRun.value) {
-        activeRun.value = runs.value.find(
-          (run) => run.teamId === runTeamId.value && run.status === 'running') ?? null
+        activeRun.value = runs.value.find((run) => run.teamId === runTeamId.value && run.status === 'running') ?? null
       }
     })
   }, 1200)
@@ -294,13 +311,21 @@ onMounted(() => {
   void load()
   void loadOptions()
 })
-watch(() => props.workspacePath, () => {
-  loaded.value = false
-  closeEditor()
-  activeRun.value = null
-  void load()
-})
-watch(() => props.connected, (connected) => { if (connected) void load() })
+watch(
+  () => props.workspacePath,
+  () => {
+    loaded.value = false
+    closeEditor()
+    activeRun.value = null
+    void load()
+  }
+)
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  }
+)
 onBeforeUnmount(stopPolling)
 </script>
 
@@ -326,15 +351,26 @@ onBeforeUnmount(stopPolling)
       <div class="settings-group-title">
         <strong>已配置的团体</strong>
         <small>配置改动保存后下一回合生效，无需重启；其他项目不可见</small>
-        <button class="secondary-button teams-add" :disabled="busy !== '' || editing !== null || !canUse"
-          @click="openCreate">
+        <button
+          class="secondary-button teams-add"
+          :disabled="busy !== '' || editing !== null || !canUse"
+          @click="openCreate"
+        >
           <Plus :size="14" /> 新建团体
         </button>
       </div>
 
-      <AgentTeamEditor v-if="editing" :key="editingId || 'new'" :draft="editing" :editing-id="editingId" :busy="busy"
-        :expert-options="expertOptions" :model-options="modelOptions"
-        @save="saveDraft" @cancel="closeEditor" />
+      <AgentTeamEditor
+        v-if="editing"
+        :key="editingId || 'new'"
+        :draft="editing"
+        :editing-id="editingId"
+        :busy="busy"
+        :expert-options="expertOptions"
+        :model-options="modelOptions"
+        @save="saveDraft"
+        @cancel="closeEditor"
+      />
 
       <div v-if="teams.length === 0 && editing === null" class="empty-settings">
         {{ canUse ? '尚未创建智能体团体：点击「新建团体」组建第一个小组' : '打开项目后可创建智能体团体' }}
@@ -346,7 +382,9 @@ onBeforeUnmount(stopPolling)
           <div class="list-main">
             <div>
               <strong :title="team.name">{{ team.name }}</strong>
-              <span class="inline-badge">{{ MODE_OPTIONS.find((mode) => mode.value === team.mode)?.label ?? team.mode }}</span>
+              <span class="inline-badge">{{
+                MODE_OPTIONS.find((mode) => mode.value === team.mode)?.label ?? team.mode
+              }}</span>
               <span class="inline-badge">{{ team.members.filter((member) => member.enabled).length }} 名成员</span>
               <span class="inline-badge">{{ team.maxRounds }} 轮上限</span>
               <span class="inline-badge">{{ team.timeoutSeconds }}s</span>
@@ -362,15 +400,23 @@ onBeforeUnmount(stopPolling)
             </small>
           </div>
           <div class="row-controls">
-            <button class="secondary-button" :disabled="busy !== '' || !team.enabled" title="运行一次团体任务"
-              @click="openRun(team)">
+            <button
+              class="secondary-button"
+              :disabled="busy !== '' || !team.enabled"
+              title="运行一次团体任务"
+              @click="openRun(team)"
+            >
               <Play :size="13" /> 运行
             </button>
             <button class="icon-button compact" title="复制团体" :disabled="busy !== ''" @click="copyTeam(team)">
               <Copy :size="15" />
             </button>
-            <button class="icon-button compact" title="编辑团体" :disabled="busy !== '' || editing !== null"
-              @click="openEdit(team)">
+            <button
+              class="icon-button compact"
+              title="编辑团体"
+              :disabled="busy !== '' || editing !== null"
+              @click="openEdit(team)"
+            >
               <Pencil :size="15" />
             </button>
             <button class="icon-button compact" title="删除团体" :disabled="busy !== ''" @click="deleteTeam(team)">
@@ -383,18 +429,34 @@ onBeforeUnmount(stopPolling)
             <strong>启用</strong>
             <small>停用后不参与运行</small>
           </span>
-          <input :checked="team.enabled" class="sr-only" type="checkbox" :disabled="busy !== '' || editing !== null"
-            @change="toggleEnabled(team, Boolean(($event.target as HTMLInputElement).checked))" />
+          <input
+            :checked="team.enabled"
+            class="sr-only"
+            type="checkbox"
+            :disabled="busy !== '' || editing !== null"
+            @change="toggleEnabled(team, Boolean(($event.target as HTMLInputElement).checked))"
+          />
           <span class="toggle-switch" aria-hidden="true"><span /></span>
         </label>
       </div>
     </section>
 
-    <AgentTeamRunPanel v-if="runTeamId" :team-name="teamOf(runTeamId)?.name ?? runTeamId"
-      :team="teamOf(runTeamId)" :task="runTask" :session-id="runSessionId" :loading="runLoading" :busy="busy"
-      :running="runningRun" :active-run="activeRunVisible"
-      @update:task="runTask = $event" @update:session-id="runSessionId = $event"
-      @start="startRun" @cancel="cancelRun" @close="runTeamId = ''" />
+    <AgentTeamRunPanel
+      v-if="runTeamId"
+      :team-name="teamOf(runTeamId)?.name ?? runTeamId"
+      :team="teamOf(runTeamId)"
+      :task="runTask"
+      :session-id="runSessionId"
+      :loading="runLoading"
+      :busy="busy"
+      :running="runningRun"
+      :active-run="activeRunVisible"
+      @update:task="runTask = $event"
+      @update:session-id="runSessionId = $event"
+      @start="startRun"
+      @cancel="cancelRun"
+      @close="runTeamId = ''"
+    />
 
     <AgentTeamRunsList :runs="runs" :teams="teams" :expanded-id="expandedRunId" @toggle="toggleRunDetails" />
   </template>

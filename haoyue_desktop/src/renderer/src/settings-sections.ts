@@ -86,12 +86,15 @@ export const SECTION_KEYWORDS: Record<SettingsSection, string> = {
   teams: '智能体团体 团体 团队 team 小组 协作 顺序 并行 主管 调度 评审 协调者 成员 编排 轨迹',
   mcp: 'mcp 连接器 服务器 connector 工具',
   skills: '技能 skill 导入 市场 官方',
-  experts: '专家 expert 角色 子代理 参数 步数 思考预算 工具输出 bash 超时 自动修复 续写 委派 事实 会话保留 记忆固化 人格 系统提示词 可读目录 回调 json 原始配置 配置文档',
+  experts:
+    '专家 expert 角色 子代理 参数 步数 思考预算 工具输出 bash 超时 自动修复 续写 委派 事实 会话保留 记忆固化 人格 系统提示词 可读目录 回调 json 原始配置 配置文档',
   'rules-memory': '规则 记忆 AGENTS.md MEMORY.md 注入',
   evolution: '进化 反思 缺陷 草稿 趋势',
   diagnostics: '诊断 用量 日志 token 费用 健康检查 导出',
-  inference: '推理 加速 GPU 卸载 显存 KV 量化 flash attention 预热 卸载 驻留 基准 回合预算 token 费用 时长 上下文压缩 保留比例',
-  monitor: '任务监控 监控 固定 浮动 悬浮 默认展示 进度 上下文 回顾 目标 计划 执行 活动 子智能体 后台 进程 侧边 聊天 技能 mcp 产出 网页 来源 知识 记忆 更新 演示 画面 开关',
+  inference:
+    '推理 加速 GPU 卸载 显存 KV 量化 flash attention 预热 卸载 驻留 基准 回合预算 token 费用 时长 上下文压缩 保留比例',
+  monitor:
+    '任务监控 监控 固定 浮动 悬浮 默认展示 进度 上下文 回顾 目标 计划 执行 活动 子智能体 后台 进程 侧边 聊天 技能 mcp 产出 网页 来源 知识 记忆 更新 演示 画面 开关',
   hooks: '钩子 hook webhook 命令 触发 事件 任务完成 定时 自动 执行 密钥 bearer 本地',
   coding: '编码 git 分支 前缀 强制推送 force push lease 工作区 worktree 索引 安全 扫描 修复 提交',
   advanced: '高级 网络 白名单 电脑操作 computer use 网络运维 故障转移 容灾 负载均衡 重试 出厂'
@@ -102,15 +105,12 @@ export function sectionsForPage(page: 'settings' | 'extensions' | undefined): Se
 }
 
 /** 空关键词返回全部；否则按分区名或关键词命中。 */
-export function filterSections(
-  sections: SettingsSectionEntry[],
-  keyword: string
-): SettingsSectionEntry[] {
+export function filterSections(sections: SettingsSectionEntry[], keyword: string): SettingsSectionEntry[] {
   const needle = keyword.trim().toLowerCase()
   if (!needle) return sections
-  return sections.filter((item) =>
-    item.label.toLowerCase().includes(needle)
-    || SECTION_KEYWORDS[item.id]?.toLowerCase().includes(needle))
+  return sections.filter(
+    (item) => item.label.toLowerCase().includes(needle) || SECTION_KEYWORDS[item.id]?.toLowerCase().includes(needle)
+  )
 }
 
 /**

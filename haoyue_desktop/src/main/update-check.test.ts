@@ -1,11 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  RELEASES_PAGE,
-  checkForUpdate,
-  compareVersions,
-  isNewerVersion,
-  normalizeVersion
-} from './update-check.js'
+import { RELEASES_PAGE, checkForUpdate, compareVersions, isNewerVersion, normalizeVersion } from './update-check.js'
 
 const jsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {

@@ -18,7 +18,9 @@ function createContext(): DaemonEventContext & {
     handleScheduleUpdated: vi.fn<() => void>(),
     handleEvolutionReflected: vi.fn<() => void>(),
     scrollToBottom: vi.fn<(smooth?: boolean, force?: boolean) => Promise<void>>().mockResolvedValue(undefined),
-    reloadThreadSession: vi.fn<(thread: ThreadItem, project?: ProjectItem) => Promise<void>>().mockResolvedValue(undefined),
+    reloadThreadSession: vi
+      .fn<(thread: ThreadItem, project?: ProjectItem) => Promise<void>>()
+      .mockResolvedValue(undefined),
     rememberFinishedRequest: vi.fn<(thread: ThreadItem, requestId: number) => void>(),
     isFinishedRequest: vi.fn<(thread: ThreadItem, requestId: number) => boolean>(() => false),
     scheduleQueuedDrain: vi.fn<(thread: ThreadItem) => void>(),
@@ -171,7 +173,13 @@ describe('daemon event handler — stream batching', () => {
       assistantId: 'a1'
     }
     thread.messages.push({
-      id: 'a1', role: 'assistant', content: '', thinking: '', tools: [], state: 'thinking', createdAt: Date.now()
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      thinking: '',
+      tools: [],
+      state: 'thinking',
+      createdAt: Date.now()
     })
     return thread
   }
@@ -309,8 +317,13 @@ describe('daemon event handler — turn.interrupted (N17)', () => {
 
   function runningThread(): ThreadItem {
     const thread: ThreadItem = {
-      id: 't1', title: '任务', updatedAt: Date.now(), messages: [],
-      sessionId: 's1', running: true, assistantId: 'a1'
+      id: 't1',
+      title: '任务',
+      updatedAt: Date.now(),
+      messages: [],
+      sessionId: 's1',
+      running: true,
+      assistantId: 'a1'
     }
     thread.messages.push({ id: 'a1', role: 'assistant', content: '半截回答', state: 'streaming', createdAt: 1 })
     return thread
@@ -351,17 +364,20 @@ describe('daemon event handler — turn undo ledger (TurnScope)', () => {
     }
   })
 
-  function terminalEvent(
-    event: 'done' | 'cancelled' | 'error',
-    details?: Record<string, unknown>
-  ): DaemonMessage {
+  function terminalEvent(event: 'done' | 'cancelled' | 'error', details?: Record<string, unknown>): DaemonMessage {
     return { id: 7, event, data: '', sessionId: 's1', requestMethod: 'chat', details }
   }
 
   function finishedThread(): ThreadItem {
     return {
-      id: 't1', title: '任务', updatedAt: Date.now(), messages: [],
-      sessionId: 's1', running: true, requestId: 7, assistantId: 'a1'
+      id: 't1',
+      title: '任务',
+      updatedAt: Date.now(),
+      messages: [],
+      sessionId: 's1',
+      running: true,
+      requestId: 7,
+      assistantId: 'a1'
     }
   }
 
@@ -499,8 +515,13 @@ describe('daemon event handler — startup preload progress', () => {
     const preload = ref<{ phase: string; percent: number } | null>(null)
     context.modelPreload = preload
     const thread: ThreadItem = {
-      id: 't1', title: '任务', updatedAt: Date.now(), messages: [],
-      sessionId: 's1', running: true, phase: '思考中'
+      id: 't1',
+      title: '任务',
+      updatedAt: Date.now(),
+      messages: [],
+      sessionId: 's1',
+      running: true,
+      phase: '思考中'
     }
     context.threads.value.push(thread)
     const handler = createDaemonEventHandler(context)
@@ -520,7 +541,14 @@ describe('daemon event handler — usage stats', () => {
   })
 
   function usageEvent(details: Record<string, unknown>): DaemonMessage {
-    return { id: 7, event: 'usage' as DaemonMessage['event'], data: '', sessionId: 's1', requestMethod: 'chat', details }
+    return {
+      id: 7,
+      event: 'usage' as DaemonMessage['event'],
+      data: '',
+      sessionId: 's1',
+      requestMethod: 'chat',
+      details
+    }
   }
 
   function threadFixture(): ThreadItem {
@@ -535,7 +563,13 @@ describe('daemon event handler — usage stats', () => {
       assistantId: 'a1'
     }
     thread.messages.push({
-      id: 'a1', role: 'assistant', content: '', thinking: '', tools: [], state: 'thinking', createdAt: Date.now()
+      id: 'a1',
+      role: 'assistant',
+      content: '',
+      thinking: '',
+      tools: [],
+      state: 'thinking',
+      createdAt: Date.now()
     })
     return thread
   }
@@ -546,8 +580,24 @@ describe('daemon event handler — usage stats', () => {
     context.threads.value.push(thread)
     const handler = createDaemonEventHandler(context)
 
-    handler(usageEvent({ inputTokens: 100, outputTokens: 20, totalInputTokens: 20_000, cachedInputTokens: 18_000, elapsedMs: 1500 }))
-    handler(usageEvent({ inputTokens: 100, outputTokens: 20, totalInputTokens: 21_500, cachedInputTokens: 19_000, elapsedMs: 1200 }))
+    handler(
+      usageEvent({
+        inputTokens: 100,
+        outputTokens: 20,
+        totalInputTokens: 20_000,
+        cachedInputTokens: 18_000,
+        elapsedMs: 1500
+      })
+    )
+    handler(
+      usageEvent({
+        inputTokens: 100,
+        outputTokens: 20,
+        totalInputTokens: 21_500,
+        cachedInputTokens: 19_000,
+        elapsedMs: 1200
+      })
+    )
 
     // 累计口径只服务「输入/输出/缓存命中」展示，继续累加。
     expect(thread.stats!.totalInputTokens).toBe(41_500)
@@ -575,21 +625,23 @@ describe('daemon event handler — usage stats', () => {
     context.threads.value.push(thread)
     const handler = createDaemonEventHandler(context)
 
-    handler(usageEvent({
-      inputTokens: 100,
-      outputTokens: 20,
-      totalInputTokens: 20_000,
-      cachedInputTokens: 18_000,
-      elapsedMs: 1500,
-      inference: {
-        ttftMs: 1234.5,
-        loadWaitMs: 300.4,
-        prefillTokensPerSecond: 3400.2,
-        decodeTokensPerSecond: 28.6,
-        cacheHitRate: 0.92,
-        prefixReuse: true
-      }
-    }))
+    handler(
+      usageEvent({
+        inputTokens: 100,
+        outputTokens: 20,
+        totalInputTokens: 20_000,
+        cachedInputTokens: 18_000,
+        elapsedMs: 1500,
+        inference: {
+          ttftMs: 1234.5,
+          loadWaitMs: 300.4,
+          prefillTokensPerSecond: 3400.2,
+          decodeTokensPerSecond: 28.6,
+          cacheHitRate: 0.92,
+          prefixReuse: true
+        }
+      })
+    )
 
     expect(thread.stats!.lastInference).toEqual({
       ttftMs: 1234.5,
@@ -607,12 +659,21 @@ describe('daemon event handler — usage stats', () => {
     context.threads.value.push(thread)
     const handler = createDaemonEventHandler(context)
 
-    handler(usageEvent({
-      inputTokens: 100,
-      outputTokens: 20,
-      totalInputTokens: 20_000,
-      inference: { ttftMs: 1234.5, loadWaitMs: 0, prefillTokensPerSecond: 0, decodeTokensPerSecond: 12, cacheHitRate: 0, prefixReuse: false }
-    }))
+    handler(
+      usageEvent({
+        inputTokens: 100,
+        outputTokens: 20,
+        totalInputTokens: 20_000,
+        inference: {
+          ttftMs: 1234.5,
+          loadWaitMs: 0,
+          prefillTokensPerSecond: 0,
+          decodeTokensPerSecond: 12,
+          cacheHitRate: 0,
+          prefixReuse: false
+        }
+      })
+    )
     handler(usageEvent({ inputTokens: 100, outputTokens: 20, totalInputTokens: 20_000 }))
 
     expect(thread.stats!.lastInference).toBeNull()

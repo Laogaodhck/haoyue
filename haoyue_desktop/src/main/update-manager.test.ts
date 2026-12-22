@@ -58,7 +58,8 @@ describe('update-manager 状态机（注入假 autoUpdater）', () => {
         prefsFile: join(dir, 'prefs.json'),
         autoCheckDelayMs: 0,
         loadAutoUpdater: () => fake,
-        onStatus: (status) => statuses.push({ phase: status.phase, lastCheckedAt: status.lastCheckedAt, progress: status.progress })
+        onStatus: (status) =>
+          statuses.push({ phase: status.phase, lastCheckedAt: status.lastCheckedAt, progress: status.progress })
       })
       await manager.check()
       fake.emit('update-available', { version: '1.4.0', releaseNotes: '- 修复' })
@@ -102,7 +103,9 @@ describe('update-manager 状态机（注入假 autoUpdater）', () => {
         loadAutoUpdater: () => fake,
         onStatus: () => undefined
       })
-      fake.checkForUpdates = async () => { throw new Error('network down') }
+      fake.checkForUpdates = async () => {
+        throw new Error('network down')
+      }
       await manager.check()
       expect(manager.getStatus().phase).toBe('error')
       expect(manager.getStatus().message).toContain('network down')
@@ -143,8 +146,12 @@ describe('update-manager 纯逻辑', () => {
 
   it('releaseNotes 支持字符串 / 版本数组并截断', () => {
     expect(normalizeReleaseNotes('  - 修复 A\n- 修复 B  ')).toBe('- 修复 A\n- 修复 B')
-    expect(normalizeReleaseNotes([{ version: '1.4.0', note: '新增自动更新' }, { version: '1.3.9', note: '修复' }]))
-      .toContain('新增自动更新')
+    expect(
+      normalizeReleaseNotes([
+        { version: '1.4.0', note: '新增自动更新' },
+        { version: '1.3.9', note: '修复' }
+      ])
+    ).toContain('新增自动更新')
     const long = normalizeReleaseNotes('x'.repeat(3000), 100)
     expect(long.length).toBeLessThanOrEqual(104)
     expect(long.endsWith('…')).toBe(true)
@@ -163,7 +170,11 @@ describe('update-manager Linux 检查模式', () => {
         prefsFile: join(dir, 'update-prefs.json'),
         autoCheckDelayMs: 0,
         onStatus: () => undefined,
-        checkReleaseUpdate: async () => ({ status: 'update', version: '1.4.0', url: 'https://github.com/Laogaodhck/haoyue/releases' })
+        checkReleaseUpdate: async () => ({
+          status: 'update',
+          version: '1.4.0',
+          url: 'https://github.com/Laogaodhck/haoyue/releases'
+        })
       })
       const available = await manager.check({ manual: true })
       expect(available.phase).toBe('available')
@@ -179,7 +190,11 @@ describe('update-manager Linux 检查模式', () => {
   it('已是最新 / 检查失败 / 跳过版本分支状态正确', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'haoyue-updater-linux-'))
     try {
-      let next: UpdateCheckResult = { status: 'latest', version: '1.3.49', url: 'https://github.com/Laogaodhck/haoyue/releases' }
+      let next: UpdateCheckResult = {
+        status: 'latest',
+        version: '1.3.49',
+        url: 'https://github.com/Laogaodhck/haoyue/releases'
+      }
       const manager = createUpdateManager({
         enabled: true,
         platform: 'linux',
@@ -211,27 +226,27 @@ describe('update-manager Linux 检查模式', () => {
 describe('ooxml 文档预览', () => {
   const docx = zipSync({
     'word/document.xml': strToU8(
-      '<w:document><w:body>'
-      + '<w:p><w:r><w:t>第一段 &amp; 转义 &lt;b&gt;</w:t></w:r></w:p>'
-      + '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>章节标题</w:t></w:r></w:p>'
-      + '</w:body></w:document>'
+      '<w:document><w:body>' +
+        '<w:p><w:r><w:t>第一段 &amp; 转义 &lt;b&gt;</w:t></w:r></w:p>' +
+        '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>章节标题</w:t></w:r></w:p>' +
+        '</w:body></w:document>'
     )
   })
   const xlsx = zipSync({
     'xl/sharedStrings.xml': strToU8('<sst><si><t>名称</t></si><si><t>数值</t></si></sst>'),
     'xl/worksheets/sheet1.xml': strToU8(
-      '<worksheet><sheetData>'
-      + '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>'
-      + '<row r="2"><c r="A2"><v>42</v></c><c r="C2" t="inlineStr"><is><t>备注</t></is></c></row>'
-      + '</sheetData></worksheet>'
+      '<worksheet><sheetData>' +
+        '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>' +
+        '<row r="2"><c r="A2"><v>42</v></c><c r="C2" t="inlineStr"><is><t>备注</t></is></c></row>' +
+        '</sheetData></worksheet>'
     )
   })
   const pptx = zipSync({
     'ppt/slides/slide1.xml': strToU8(
-      '<p:sld><p:cSld><p:spTree><p:sp><p:txBody>'
-      + '<a:p><a:r><a:t>封面标题</a:t></a:r></a:p>'
-      + '<a:p><a:r><a:t>要点一</a:t></a:r></a:p>'
-      + '</p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
+      '<p:sld><p:cSld><p:spTree><p:sp><p:txBody>' +
+        '<a:p><a:r><a:t>封面标题</a:t></a:r></a:p>' +
+        '<a:p><a:r><a:t>要点一</a:t></a:r></a:p>' +
+        '</p:txBody></p:sp></p:spTree></p:cSld></p:sld>'
     )
   })
 

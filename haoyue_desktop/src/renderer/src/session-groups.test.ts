@@ -63,10 +63,7 @@ describe('groupThreadsByTime', () => {
   })
 
   it('归档会话不参与分组，空分组不输出', () => {
-    const threads = [
-      makeThread('archived', NOW.getTime(), { archived: true }),
-      makeThread('today', NOW.getTime())
-    ]
+    const threads = [makeThread('archived', NOW.getTime(), { archived: true }), makeThread('today', NOW.getTime())]
     const groups = groupThreadsByTime(threads, NOW)
     expect(groups).toHaveLength(1)
     expect(groups[0]!.rows.map((thread) => thread.id)).toEqual(['today'])

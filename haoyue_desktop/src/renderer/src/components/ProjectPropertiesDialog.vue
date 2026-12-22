@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { daemonRequest } from '../daemon-rpc'
+import { useFocusTrap } from '../use-focus-trap'
 import {
   Blocks,
   ExternalLink,
@@ -21,12 +22,7 @@ import type { ProjectItem, ThreadItem } from '../types'
 import SelectMenu from './SelectMenu.vue'
 import { useEscapeClose } from '../use-escape-close'
 import { useProjectAgentConfig } from '../use-project-agent-config'
-import {
-  AUTO_VERIFY_OPTIONS,
-  LANGUAGE_OPTIONS,
-  MODE_OPTIONS,
-  PERSONALITY_OPTIONS
-} from '../project-agent-config'
+import { AUTO_VERIFY_OPTIONS, LANGUAGE_OPTIONS, MODE_OPTIONS, PERSONALITY_OPTIONS } from '../project-agent-config'
 
 interface McpServerInfo {
   name: string
@@ -56,6 +52,11 @@ const props = defineProps<{
   project?: ProjectItem
   threads?: ThreadItem[]
 }>()
+const dialogEl = ref<HTMLElement | null>(null)
+useFocusTrap(
+  () => props.open,
+  () => dialogEl.value
+)
 
 const emit = defineEmits<{
   close: []
@@ -63,7 +64,10 @@ const emit = defineEmits<{
   openExtensions: [tab: 'mcp' | 'skills' | 'experts']
 }>()
 
-useEscapeClose(() => props.open, () => emit('close'))
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
 
 const activeTab = ref<'general' | 'agent' | 'mcp' | 'skills'>('general')
 const gitOverview = ref<GitOverview | null>(null)
@@ -106,27 +110,27 @@ async function loadProjectData(): Promise<void> {
   }
 }
 
-watch(() => [props.open, props.project?.id] as const, ([isOpen, projectId]) => {
-  if (isOpen && projectId) {
-    activeTab.value = 'general'
-    void loadProjectData()
-  }
-}, { immediate: true })
-
-const projectMcpServers = computed(() =>
-  mcpServers.value.filter((s) => s.scope === 'workspace')
+watch(
+  () => [props.open, props.project?.id] as const,
+  ([isOpen, projectId]) => {
+    if (isOpen && projectId) {
+      activeTab.value = 'general'
+      void loadProjectData()
+    }
+  },
+  { immediate: true }
 )
 
-const projectSkills = computed(() =>
-  skills.value.filter((s) => s.scope === 'workspace')
+const projectMcpServers = computed(() => mcpServers.value.filter((s) => s.scope === 'workspace'))
+
+const projectSkills = computed(() => skills.value.filter((s) => s.scope === 'workspace'))
+
+const activeTasksCount = computed(
+  () => (props.threads ?? []).filter((t) => t.projectId === props.project?.id && !t.archived).length
 )
 
-const activeTasksCount = computed(() =>
-  (props.threads ?? []).filter((t) => t.projectId === props.project?.id && !t.archived).length
-)
-
-const archivedTasksCount = computed(() =>
-  (props.threads ?? []).filter((t) => t.projectId === props.project?.id && t.archived).length
+const archivedTasksCount = computed(
+  () => (props.threads ?? []).filter((t) => t.projectId === props.project?.id && t.archived).length
 )
 
 async function toggleMcp(server: McpServerInfo): Promise<void> {
@@ -159,7 +163,9 @@ async function toggleSkill(skill: SkillInfo): Promise<void> {
 
 const agent = useProjectAgentConfig({
   projectPath: () => props.project?.path,
-  onError: (message) => { error.value = message }
+  onError: (message) => {
+    error.value = message
+  }
 })
 // 模板沿用原变量名，避免整块模板为了改名而重排。
 const agentForm = agent.form
@@ -187,8 +193,13 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
 <template>
   <Transition name="modal-fade">
     <div v-if="open && project" class="modal-backdrop project-properties-backdrop" @mousedown.self="emit('close')">
-      <section class="project-properties-dialog" role="dialog" aria-modal="true"
-        aria-labelledby="project-properties-title">
+      <section
+        ref="dialogEl"
+        class="project-properties-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="project-properties-title"
+      >
         <!-- Minimal Header -->
         <header class="properties-header">
           <div class="header-title">
@@ -209,13 +220,21 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
 
         <!-- Clean Underline Tabs -->
         <nav class="properties-tabs">
-          <button type="button" class="tab-item" :class="{ active: activeTab === 'general' }"
-            @click="activeTab = 'general'">
+          <button
+            type="button"
+            class="tab-item"
+            :class="{ active: activeTab === 'general' }"
+            @click="activeTab = 'general'"
+          >
             <Info :size="14" />
             <span>概览属性</span>
           </button>
-          <button type="button" class="tab-item" :class="{ active: activeTab === 'agent' }"
-            @click="activeTab = 'agent'">
+          <button
+            type="button"
+            class="tab-item"
+            :class="{ active: activeTab === 'agent' }"
+            @click="activeTab = 'agent'"
+          >
             <Sparkles :size="14" />
             <span>智能体</span>
           </button>
@@ -224,8 +243,12 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
             <span>项目MCP</span>
             <span v-if="projectMcpServers.length > 0" class="tab-badge">{{ projectMcpServers.length }}</span>
           </button>
-          <button type="button" class="tab-item" :class="{ active: activeTab === 'skills' }"
-            @click="activeTab = 'skills'">
+          <button
+            type="button"
+            class="tab-item"
+            :class="{ active: activeTab === 'skills' }"
+            @click="activeTab = 'skills'"
+          >
             <Wrench :size="14" />
             <span>项目Skills</span>
             <span v-if="projectSkills.length > 0" class="tab-badge">{{ projectSkills.length }}</span>
@@ -252,9 +275,7 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
             <div class="property-row">
               <span class="row-label">Git 状态</span>
               <div class="row-value">
-                <div v-if="gitLoading" class="inline-loading">
-                  <LoaderCircle :size="13" class="spin" /> 检查中…
-                </div>
+                <div v-if="gitLoading" class="inline-loading"><LoaderCircle :size="13" class="spin" /> 检查中…</div>
                 <div v-else-if="gitOverview?.isRepository" class="git-status-inline">
                   <span class="branch-pill">
                     <GitBranch :size="12" />
@@ -296,9 +317,15 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
           <div v-else-if="activeTab === 'agent'" class="tab-content">
             <div class="tab-toolbar">
               <span class="tab-desc">
-                写入 <code>{{ agentPath || '.haoyue/config.json' }}</code>，只覆盖与全局不同的项；留空 = 继承全局。
+                写入 <code>{{ agentPath || '.haoyue/config.json' }}</code
+                >，只覆盖与全局不同的项；留空 = 继承全局。
               </span>
-              <button type="button" class="secondary-button compact" :disabled="agentSaving" @click="saveWorkspaceAgent">
+              <button
+                type="button"
+                class="secondary-button compact"
+                :disabled="agentSaving"
+                @click="saveWorkspaceAgent"
+              >
                 <LoaderCircle v-if="agentSaving" :size="12" class="spin" />
                 <Save v-else :size="12" /> 保存
               </button>
@@ -307,7 +334,12 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
             <div class="agent-form-grid">
               <label>
                 <span>项目默认模型</span>
-                <SelectMenu v-model="agentForm.model" :options="modelOptions" label="项目默认模型" :menu-min-width="300" />
+                <SelectMenu
+                  v-model="agentForm.model"
+                  :options="modelOptions"
+                  label="项目默认模型"
+                  :menu-min-width="300"
+                />
               </label>
               <label>
                 <span>提供商</span>
@@ -315,7 +347,14 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
               </label>
               <label>
                 <span>温度</span>
-                <input v-model="agentForm.temperature" type="number" min="0" max="2" step="0.05" placeholder="继承全局" />
+                <input
+                  v-model="agentForm.temperature"
+                  type="number"
+                  min="0"
+                  max="2"
+                  step="0.05"
+                  placeholder="继承全局"
+                />
               </label>
               <label>
                 <span>Agent 模式</span>
@@ -335,12 +374,20 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
               </label>
               <label class="span-2">
                 <span>单步验证命令</span>
-                <input v-model="agentForm.verifyCommand" placeholder="例如：pnpm build（留空 = 自动探测）" spellcheck="false" />
+                <input
+                  v-model="agentForm.verifyCommand"
+                  placeholder="例如：pnpm build（留空 = 自动探测）"
+                  spellcheck="false"
+                />
               </label>
               <label class="span-2">
                 <span>多步验证链（每行一步，按顺序执行、失败即停）</span>
-                <textarea v-model="agentForm.verifyCommands" rows="3"
-                  placeholder="dotnet build&#10;dotnet test" spellcheck="false" />
+                <textarea
+                  v-model="agentForm.verifyCommands"
+                  rows="3"
+                  placeholder="dotnet build&#10;dotnet test"
+                  spellcheck="false"
+                />
               </label>
               <label class="span-2">
                 <span>项目系统提示词</span>
@@ -372,25 +419,39 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
                   <div class="row-title">
                     <span class="name">{{ server.name }}</span>
                     <span class="transport-tag">{{ server.transport.toUpperCase() }}</span>
-                    <span class="status-indicator" :class="{
-                      'is-connected': server.connected,
-                      'is-error': Boolean(server.error),
-                      'is-disabled': !server.enabled
-                    }">
+                    <span
+                      class="status-indicator"
+                      :class="{
+                        'is-connected': server.connected,
+                        'is-error': Boolean(server.error),
+                        'is-disabled': !server.enabled
+                      }"
+                    >
                       <span class="dot" />
-                      {{ !server.enabled ? '已禁用' : server.connected ? '已连接' : server.error ? '连接异常' : '未连接' }}
+                      {{
+                        !server.enabled ? '已禁用' : server.connected ? '已连接' : server.error ? '连接异常' : '未连接'
+                      }}
                     </span>
                   </div>
                   <div class="row-subtitle">
-                    <span v-if="server.command"><code>{{ server.command }} {{ server.args.join(' ') }}</code></span>
-                    <span v-else-if="server.url"><code>{{ server.url }}</code></span>
+                    <span v-if="server.command"
+                      ><code>{{ server.command }} {{ server.args.join(' ') }}</code></span
+                    >
+                    <span v-else-if="server.url"
+                      ><code>{{ server.url }}</code></span
+                    >
                     <span v-if="server.toolCount > 0" class="text-muted">· {{ server.toolCount }} 个工具</span>
                   </div>
                   <div v-if="server.error" class="row-error">{{ server.error }}</div>
                 </div>
 
-                <button type="button" class="icon-button" :class="{ 'is-active': server.enabled }"
-                  :title="server.enabled ? '禁用服务' : '启用服务'" @click="toggleMcp(server)">
+                <button
+                  type="button"
+                  class="icon-button"
+                  :class="{ 'is-active': server.enabled }"
+                  :title="server.enabled ? '禁用服务' : '启用服务'"
+                  @click="toggleMcp(server)"
+                >
                   <Power :size="15" />
                 </button>
               </div>
@@ -421,8 +482,13 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
                   <span class="row-meta" :title="skill.directory">{{ skill.directory }}</span>
                 </div>
 
-                <button type="button" class="icon-button" :class="{ 'is-active': skill.enabled }"
-                  :title="skill.enabled ? '禁用技能' : '启用技能'" @click="toggleSkill(skill)">
+                <button
+                  type="button"
+                  class="icon-button"
+                  :class="{ 'is-active': skill.enabled }"
+                  :title="skill.enabled ? '禁用技能' : '启用技能'"
+                  @click="toggleSkill(skill)"
+                >
                   <Power :size="15" />
                 </button>
               </div>
@@ -432,9 +498,7 @@ function navigateToExtensions(tab: 'mcp' | 'skills' | 'experts'): void {
 
         <!-- Footer -->
         <footer class="properties-footer">
-          <button type="button" class="secondary-button primary-action" @click="emit('close')">
-            关闭
-          </button>
+          <button type="button" class="secondary-button primary-action" @click="emit('close')">关闭</button>
         </footer>
       </section>
     </div>

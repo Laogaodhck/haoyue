@@ -1,9 +1,5 @@
 import { computed, ref } from 'vue'
-import {
-  type KnowledgeLinks,
-  type SemanticBuildPayload,
-  type SemanticState
-} from './knowledge-types'
+import { type KnowledgeLinks, type SemanticBuildPayload, type SemanticState } from './knowledge-types'
 
 /// 语义索引面板：状态来自 knowledge.semantic.status，建索引按批循环调用
 /// knowledge.semantic.build。整库靠逐批推进，因此循环与取消标记都留在这里。
@@ -32,7 +28,8 @@ export function useKnowledgeSemantic(links: KnowledgeLinks) {
     const status = semantic.value
     if (!status) return '语义索引状态未知'
     if (!status.enabled) return '语义检索未启用'
-    if (status.pending > 0) return `语义检索已启用 · 已嵌入 ${status.embedded}/${status.total}，${status.pending} 条待建`
+    if (status.pending > 0)
+      return `语义检索已启用 · 已嵌入 ${status.embedded}/${status.total}，${status.pending} 条待建`
     return `语义检索已启用 · ${status.total} 条已全部嵌入`
   })
 
@@ -44,8 +41,7 @@ export function useKnowledgeSemantic(links: KnowledgeLinks) {
   })
 
   /** 未启用或已全部嵌入时不给点：按钮亮着却必然失败，不如让用户先读原因。 */
-  const semanticBuildBlocked = computed(() =>
-    indexing.value || !semanticEnabled.value || semanticPending.value === 0)
+  const semanticBuildBlocked = computed(() => indexing.value || !semanticEnabled.value || semanticPending.value === 0)
 
   const semanticBuildTitle = computed(() => {
     if (indexing.value) return '正在分批建立语义索引'
@@ -72,7 +68,10 @@ export function useKnowledgeSemantic(links: KnowledgeLinks) {
     try {
       for (let round = 0; round < BUILD_MAX_ROUNDS; round++) {
         const result = await links.requestJsonWithTimeout<SemanticBuildPayload>(
-          'knowledge.semantic.build', params, BUILD_TIMEOUT_MS)
+          'knowledge.semantic.build',
+          params,
+          BUILD_TIMEOUT_MS
+        )
         embeddedThisRun += result.embedded
         if (result.error) {
           links.fail(`语义索引中断（本次已嵌入 ${embeddedThisRun} 条）：${result.error}`)
@@ -80,9 +79,11 @@ export function useKnowledgeSemantic(links: KnowledgeLinks) {
         }
         indexProgress.value = `已嵌入 ${result.total - result.pending} / ${result.total} 条`
         if (result.pending <= 0) {
-          links.say(embeddedThisRun > 0
-            ? `语义索引已建完，本次新增 ${embeddedThisRun} 条向量`
-            : '语义索引已是完整状态，无需重建')
+          links.say(
+            embeddedThisRun > 0
+              ? `语义索引已建完，本次新增 ${embeddedThisRun} 条向量`
+              : '语义索引已是完整状态，无需重建'
+          )
           break
         }
         if (result.embedded === 0) {

@@ -11,17 +11,19 @@ describe('conversation media (内联产物路径)', () => {
   it('extracts video and audio paths from the answer text', () => {
     const content = '已生成：E:\\GitHub\\haoyue\\.haoyue\\outputs\\demo.mp4 和 D:\\out\\voice.mp3。'
     const paths = collectMediaPaths(content)
-    expect(paths).toEqual([
-      'E:\\GitHub\\haoyue\\.haoyue\\outputs\\demo.mp4',
-      'D:\\out\\voice.mp3'
-    ])
+    expect(paths).toEqual(['E:\\GitHub\\haoyue\\.haoyue\\outputs\\demo.mp4', 'D:\\out\\voice.mp3'])
     expect(isAudioPath(paths[1]!)).toBe(true)
     expect(isAudioPath(paths[0]!)).toBe(false)
   })
 
   it('deduplicates, caps at four and ignores truncated paths', () => {
     const content = [
-      'C:\\a\\1.mp4', 'C:\\a\\1.mp4', 'C:\\a\\2.mp4', 'C:\\a\\3.mp4', 'C:\\a\\4.mp4', 'C:\\a\\5.mp4'
+      'C:\\a\\1.mp4',
+      'C:\\a\\1.mp4',
+      'C:\\a\\2.mp4',
+      'C:\\a\\3.mp4',
+      'C:\\a\\4.mp4',
+      'C:\\a\\5.mp4'
     ].join(' ')
     expect(collectMediaPaths(content)).toHaveLength(4)
     expect(collectMediaPaths('>>> [output truncated]')).toEqual([])

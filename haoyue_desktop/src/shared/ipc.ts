@@ -10,7 +10,7 @@ export {
   DAEMON_EVENT_NAMES,
   DAEMON_METHODS,
   DAEMON_STREAM_EVENTS,
-  DAEMON_TERMINAL_EVENTS,
+  DAEMON_TERMINAL_EVENTS
 } from './daemon-contract.gen.js'
 
 export interface DaemonMessage {
@@ -60,9 +60,7 @@ export interface DaemonRpcError {
  * `daemon:request` 的跨 IPC 返回值。成功回显原 DaemonMessage，失败回结构化错误，
  * 而不是让 ipcMain.handle 直接 reject——reject 后 code/method 在渲染进程不可见。
  */
-export type DaemonRpcResult =
-  | { ok: true; message: DaemonMessage }
-  | { ok: false; error: DaemonRpcError }
+export type DaemonRpcResult = { ok: true; message: DaemonMessage } | { ok: false; error: DaemonRpcError }
 
 /** 渲染进程侧的契约化异常：行为分支看 code，message 仅展示。 */
 export class DaemonRequestError extends Error {
@@ -306,14 +304,7 @@ export interface UpdateCheckResult {
 /** 桌面端自动更新状态（electron-updater 驱动的完整闭环：检查 → 下载 → 重启安装）。 */
 export type UpdateChannel = 'stable' | 'beta'
 export type UpdatePhase =
-  | 'disabled'
-  | 'idle'
-  | 'checking'
-  | 'available'
-  | 'downloading'
-  | 'downloaded'
-  | 'not-available'
-  | 'error'
+  'disabled' | 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'not-available' | 'error'
 
 export interface UpdateStatus {
   phase: UpdatePhase
@@ -568,11 +559,7 @@ export interface DesktopApi {
   }
   daemon: {
     connect(): Promise<DaemonState>
-    request(
-      method: string,
-      params?: Record<string, unknown>,
-      options?: DaemonRequestOptions
-    ): Promise<DaemonRpcResult>
+    request(method: string, params?: Record<string, unknown>, options?: DaemonRequestOptions): Promise<DaemonRpcResult>
     onEvent(listener: (message: DaemonMessage) => void): () => void
     onState(listener: (state: DaemonState) => void): () => void
   }

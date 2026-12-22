@@ -76,7 +76,9 @@ async function copyPrompt(): Promise<void> {
   try {
     await navigator.clipboard.writeText(selected.value.prompt)
     copied.value = true
-    window.setTimeout(() => { copied.value = false }, 1600)
+    window.setTimeout(() => {
+      copied.value = false
+    }, 1600)
   } catch {
     copied.value = false
   }
@@ -112,10 +114,16 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
       </div>
 
       <div v-if="domainOptions.length > 0" class="experts-domain-filter" role="tablist" aria-label="按领域筛选">
-        <button class="experts-domain-chip" :class="{ active: activeDomain === '' }"
-          @click="activeDomain = ''">全部</button>
-        <button v-for="domain in domainOptions" :key="domain" class="experts-domain-chip"
-          :class="{ active: activeDomain === domain }" @click="activeDomain = activeDomain === domain ? '' : domain">
+        <button class="experts-domain-chip" :class="{ active: activeDomain === '' }" @click="activeDomain = ''">
+          全部
+        </button>
+        <button
+          v-for="domain in domainOptions"
+          :key="domain"
+          class="experts-domain-chip"
+          :class="{ active: activeDomain === domain }"
+          @click="activeDomain = activeDomain === domain ? '' : domain"
+        >
           {{ domain }}
         </button>
       </div>
@@ -138,8 +146,13 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
           <span>换个关键词或清除领域筛选试试。</span>
         </div>
         <div v-else class="experts-grid">
-          <button v-for="expert in filtered" :key="expert.id" class="experts-card" type="button"
-            @click="selectExpert(expert)">
+          <button
+            v-for="expert in filtered"
+            :key="expert.id"
+            class="experts-card"
+            type="button"
+            @click="selectExpert(expert)"
+          >
             <span class="experts-avatar">{{ expert.avatar }}</span>
             <strong class="experts-card-name">{{ expert.name }}</strong>
             <span class="experts-card-title">{{ expert.title }}</span>
@@ -167,7 +180,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
             <span v-for="domain in selected.domains" :key="domain" class="inline-badge">{{ domain }}</span>
           </div>
         </div>
-        <button class="secondary-button primary-action experts-start-button" type="button" @click="startWithExpert(selected)">
+        <button
+          class="secondary-button primary-action experts-start-button"
+          type="button"
+          @click="startWithExpert(selected)"
+        >
           <Sparkles :size="15" />
           以此专家开始新任务
         </button>
@@ -266,7 +283,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   border: 1px solid var(--border);
   border-radius: 999px;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .experts-domain-chip:hover {
@@ -302,7 +321,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
 }
 
 .experts-empty svg {
-  opacity: .7;
+  opacity: 0.7;
 }
 
 .experts-grid {
@@ -322,7 +341,10 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   border: 1px solid var(--border);
   border-radius: 14px;
   cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .experts-card:hover {
@@ -488,7 +510,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
 }
 
 .spinning {
-  animation: experts-panel-spin .8s linear infinite;
+  animation: experts-panel-spin 0.8s linear infinite;
 }
 
 @keyframes experts-panel-spin {

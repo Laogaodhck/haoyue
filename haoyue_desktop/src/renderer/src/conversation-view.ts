@@ -70,7 +70,9 @@ export function buildBranchThread(args: BranchThreadArgs): ThreadItem {
     warnings: m.warnings ? [...m.warnings] : undefined
   }))
   const newThreadId = newSessionId
-    ? (project ? `${project.id}:session:${newSessionId}` : `global:session:${newSessionId}`)
+    ? project
+      ? `${project.id}:session:${newSessionId}`
+      : `global:session:${newSessionId}`
     : nextId()
   return {
     id: newThreadId,
@@ -100,8 +102,9 @@ export function buildActiveThreadSteps(thread: ThreadItem | undefined): TaskStep
   if (!thread) return []
   const messages = thread.messages ?? []
   const lastUserIndex = messages.findLastIndex((m) => m.role === 'user')
-  const turnAssistants = (lastUserIndex >= 0 ? messages.slice(lastUserIndex + 1) : messages)
-    .filter((m) => m.role === 'assistant')
+  const turnAssistants = (lastUserIndex >= 0 ? messages.slice(lastUserIndex + 1) : messages).filter(
+    (m) => m.role === 'assistant'
+  )
   return computeTurnTaskSteps({
     turnAssistants,
     isTurnRunning: thread.running === true,

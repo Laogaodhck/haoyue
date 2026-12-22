@@ -88,7 +88,7 @@ const SOURCE_LABELS: Record<string, string> = {
   official: '官方',
   verified: '已认证',
   community: '社区',
-  local: '本地',
+  local: '本地'
 }
 /** 6.3 来源标签：daemon 已按完整性清单校验（official 需 SHA256SUMS 登记为证）。 */
 function sourceLabel(source: string | undefined): string {
@@ -122,10 +122,12 @@ function connectorIcon(connector: ConnectorEntry): Component {
 const filtered = computed(() => {
   const normalized = query.value.trim().toLocaleLowerCase()
   if (!normalized) return catalog.value
-  return catalog.value.filter((connector) =>
-    connector.name.toLocaleLowerCase().includes(normalized) ||
-    connector.description.toLocaleLowerCase().includes(normalized) ||
-    connector.tags?.some((tag) => tag.toLocaleLowerCase().includes(normalized)))
+  return catalog.value.filter(
+    (connector) =>
+      connector.name.toLocaleLowerCase().includes(normalized) ||
+      connector.description.toLocaleLowerCase().includes(normalized) ||
+      connector.tags?.some((tag) => tag.toLocaleLowerCase().includes(normalized))
+  )
 })
 
 const installedCount = computed(() => catalog.value.filter((item) => item.installed).length)
@@ -191,13 +193,19 @@ function toggleForm(connector: ConnectorEntry): void {
 /** 一键安装：无需收集项直接装；有 inputs 时展开表单收集后再装。 */
 async function install(connector: ConnectorEntry): Promise<void> {
   // 6.3 信任分级：非官方来源首次安装必须显式确认（它会以 MCP 服务器身份在本机运行）。
-  if (connector.source && connector.source !== 'official' && !await confirmAction({
-    title: '安装来源未经验证',
-    message: `「${connector.name}」的来源为「${sourceLabel(connector.source)}」，不是随分发包分发的官方连接器。`
-      + '安装后它会以 MCP 服务器身份在你的环境运行，请确认来源可信后再继续。',
-    confirmLabel: '仍然安装',
-    danger: true,
-  })) return
+  if (
+    connector.source &&
+    connector.source !== 'official' &&
+    !(await confirmAction({
+      title: '安装来源未经验证',
+      message:
+        `「${connector.name}」的来源为「${sourceLabel(connector.source)}」，不是随分发包分发的官方连接器。` +
+        '安装后它会以 MCP 服务器身份在你的环境运行，请确认来源可信后再继续。',
+      confirmLabel: '仍然安装',
+      danger: true
+    }))
+  )
+    return
 
   const needed = connector.inputs.filter((input) => input.required && !input.hasDefault)
   if (needed.length > 0 && expanded.value !== connector.id) {
@@ -218,9 +226,10 @@ async function install(connector: ConnectorEntry): Promise<void> {
   formError.value = ''
   try {
     const withValues = expanded.value === connector.id
-    const payload = await requestJson<{ connectors: ConnectorEntry[], unfilledInputs?: string[] }>(
+    const payload = await requestJson<{ connectors: ConnectorEntry[]; unfilledInputs?: string[] }>(
       'connectors.install',
-      withValues ? { id: connector.id, values: { ...formValues.value } } : { id: connector.id })
+      withValues ? { id: connector.id, values: { ...formValues.value } } : { id: connector.id }
+    )
     catalog.value = payload.connectors
     notice.value = payload.unfilledInputs?.length
       ? `未填写的配置项：${payload.unfilledInputs.join('、')}。相关功能可能不可用，重新安装并填写即可补齐。`
@@ -261,7 +270,7 @@ async function toggleEnabled(connector: ConnectorEntry): Promise<void> {
     await requestJson('mcp.upsert', {
       name: connector.id,
       scope: 'global',
-      server: { enabled: !connector.enabled },
+      server: { enabled: !connector.enabled }
     })
     await loadCatalog()
     emit('changed')
@@ -272,7 +281,9 @@ async function toggleEnabled(connector: ConnectorEntry): Promise<void> {
   }
 }
 
-onMounted(() => { void loadCatalog() })
+onMounted(() => {
+  void loadCatalog()
+})
 </script>
 
 <template>
@@ -305,8 +316,12 @@ onMounted(() => { void loadCatalog() })
         <span>试试其他搜索词。</span>
       </div>
       <div v-else-if="catalog.length > 0" class="connectors-grid">
-        <div v-for="connector in filtered" :key="connector.id" class="connector-card"
-          :class="{ installed: connector.installed }">
+        <div
+          v-for="connector in filtered"
+          :key="connector.id"
+          class="connector-card"
+          :class="{ installed: connector.installed }"
+        >
           <div class="connector-head">
             <span class="connector-icon" aria-hidden="true">
               <component :is="connectorIcon(connector)" :size="20" />
@@ -323,8 +338,12 @@ onMounted(() => { void loadCatalog() })
             <span class="inline-badge">{{ connector.category }}</span>
             <span v-if="connector.offline" class="inline-badge">离线可用</span>
             <!-- 6.3 来源角标：official 经清单校验；声明的 official 未通过校验时显示降级说明 -->
-            <span v-if="connector.source" class="inline-badge source-badge" :class="`source-${connector.source}`"
-              :title="connector.sourceWarning ?? sourceLabel(connector.source)">
+            <span
+              v-if="connector.source"
+              class="inline-badge source-badge"
+              :class="`source-${connector.source}`"
+              :title="connector.sourceWarning ?? sourceLabel(connector.source)"
+            >
               {{ sourceLabel(connector.source) }}
             </span>
             <span v-for="tag in connector.tags" :key="tag" class="inline-badge">{{ tag }}</span>
@@ -345,8 +364,11 @@ onMounted(() => { void loadCatalog() })
             </div>
             <p v-if="ghCliView.error" class="gh-cli-error">{{ ghCliView.error }}</p>
             <div v-if="ghCliView.needsInstall || ghCliView.needsLogin" class="gh-cli-actions">
-              <button v-if="ghCliView.needsInstall" class="secondary-button compact"
-                @click="openExternal(GH_CLI_INSTALL_URL)">
+              <button
+                v-if="ghCliView.needsInstall"
+                class="secondary-button compact"
+                @click="openExternal(GH_CLI_INSTALL_URL)"
+              >
                 <ExternalLink :size="13" /> 安装文档
               </button>
               <template v-if="ghCliView.needsLogin">
@@ -363,36 +385,49 @@ onMounted(() => { void loadCatalog() })
           <div v-if="expanded === connector.id" class="connector-form">
             <label v-for="input in connector.inputs" :key="input.key" class="connector-field">
               <span>{{ input.title }}<em v-if="input.required && !input.hasDefault">*</em></span>
-              <input v-model="formValues[input.key]" :type="input.secret ? 'password' : 'text'"
-                :placeholder="input.hasDefault ? `默认值已内置` : (input.description || input.key)"
-                :autocomplete="input.secret ? 'new-password' : 'off'" />
+              <input
+                v-model="formValues[input.key]"
+                :type="input.secret ? 'password' : 'text'"
+                :placeholder="input.hasDefault ? `默认值已内置` : input.description || input.key"
+                :autocomplete="input.secret ? 'new-password' : 'off'"
+              />
             </label>
             <p v-if="formError" class="connector-form-error">{{ formError }}</p>
           </div>
 
           <div class="connector-actions">
             <template v-if="!connector.installed">
-              <button class="primary-button compact" :disabled="isPending(connector)"
-                @click="install(connector)">
+              <button class="primary-button compact" :disabled="isPending(connector)" @click="install(connector)">
                 <LoaderCircle v-if="isPending(connector)" class="spin" :size="14" />
                 {{ expanded === connector.id ? '确认安装' : '一键安装' }}
               </button>
               <button v-if="expanded === connector.id" class="secondary-button compact" @click="toggleForm(connector)">
                 取消
               </button>
-              <button v-else-if="connector.inputs.length > 0" class="icon-button compact"
-                :aria-label="`配置 ${connector.name}`" @click="toggleForm(connector)">
+              <button
+                v-else-if="connector.inputs.length > 0"
+                class="icon-button compact"
+                :aria-label="`配置 ${connector.name}`"
+                @click="toggleForm(connector)"
+              >
                 <ChevronDown :size="15" />
               </button>
             </template>
             <template v-else>
-              <button class="switch-control" :class="{ active: connector.enabled, pending: isPending(connector) }"
+              <button
+                class="switch-control"
+                :class="{ active: connector.enabled, pending: isPending(connector) }"
                 :disabled="isPending(connector)"
-                :aria-label="connector.enabled ? '停用' : '启用'" @click="toggleEnabled(connector)">
+                :aria-label="connector.enabled ? '停用' : '启用'"
+                @click="toggleEnabled(connector)"
+              >
                 <LoaderCircle v-if="isPending(connector)" class="spin" :size="12" /><span v-else />
               </button>
-              <button class="secondary-button compact danger" :disabled="isPending(connector)"
-                @click="uninstall(connector)">
+              <button
+                class="secondary-button compact danger"
+                :disabled="isPending(connector)"
+                @click="uninstall(connector)"
+              >
                 卸载
               </button>
             </template>
@@ -499,7 +534,7 @@ onMounted(() => { void loadCatalog() })
 .connectors-empty svg {
   margin-bottom: 6px;
   color: var(--text-muted);
-  opacity: .7;
+  opacity: 0.7;
 }
 
 .connectors-empty strong {
@@ -659,7 +694,7 @@ onMounted(() => { void loadCatalog() })
 }
 
 .spinning {
-  animation: connectors-spin .8s linear infinite;
+  animation: connectors-spin 0.8s linear infinite;
 }
 
 /* 6.3 来源角标：official 最可信（成功色），community/local 用中性色，降级警告单独一行。 */
@@ -670,7 +705,7 @@ onMounted(() => { void loadCatalog() })
 
 .source-badge.source-community,
 .source-badge.source-local {
-  opacity: .75;
+  opacity: 0.75;
 }
 
 .connector-source-warning {

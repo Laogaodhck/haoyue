@@ -43,17 +43,34 @@ beforeEach(() => {
     workspace: 'E:\\projects\\haoyue',
     isGlobal: false,
     count: 1,
-    notebooks: [{
-      id: 1, name: '项目', description: '工程笔记', isDefault: true,
-      entryCount: 1, sourceCount: 0, createdAt: '2026-12-01T09:00:00Z', updatedAt: '2026-12-02T09:00:00Z'
-    }]
+    notebooks: [
+      {
+        id: 1,
+        name: '项目',
+        description: '工程笔记',
+        isDefault: true,
+        entryCount: 1,
+        sourceCount: 0,
+        createdAt: '2026-12-01T09:00:00Z',
+        updatedAt: '2026-12-02T09:00:00Z'
+      }
+    ]
   }
   payloads['knowledge.source.list'] = {
-    workspace: 'E:\\projects\\haoyue', isGlobal: false, notebookId: 1, count: 0, sources: []
+    workspace: 'E:\\projects\\haoyue',
+    isGlobal: false,
+    notebookId: 1,
+    count: 0,
+    sources: []
   }
   payloads['knowledge.tags'] = {
-    workspace: 'E:\\projects\\haoyue', isGlobal: false, total: 2,
-    tags: [{ tag: 'build', count: 1 }, { tag: '发布', count: 1 }]
+    workspace: 'E:\\projects\\haoyue',
+    isGlobal: false,
+    total: 2,
+    tags: [
+      { tag: 'build', count: 1 },
+      { tag: '发布', count: 1 }
+    ]
   }
   payloads['knowledge.semantic.status'] = { enabled: true, total: 1, embedded: 1, pending: 0, model: 'bge-m3' }
   payloads['knowledge.save'] = listPayload

@@ -80,6 +80,29 @@ function Assert-InstalledRuntimeBoots {
   }
 }
 
+function Assert-RuntimeDbMaintenance {
+  param([string]$IsolatedHome, [string]$BackupPath)
+  $runtime = Join-Path $InstallDir "runtime\haoyue.exe"
+  if (-not (Test-Path $runtime)) { throw "未找到安装目录 Runtime CLI：$runtime" }
+  New-Item -ItemType Directory -Path $IsolatedHome -Force | Out-Null
+  $previousHome = $env:HAOYUE_HOME
+  try {
+    $env:HAOYUE_HOME = $IsolatedHome
+    & $runtime db backup $BackupPath | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "db backup 退出码 $($LASTEXITCODE)" }
+    $backup = Get-Item -LiteralPath $BackupPath -ErrorAction Stop
+    if ($backup.Length -le 0) { throw "db backup 生成的快照为空：$BackupPath" }
+    & $runtime db restore $BackupPath | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "db restore 退出码 $($LASTEXITCODE)" }
+    $db = Join-Path $IsolatedHome "haoyue.db"
+    if (-not (Test-Path $db)) { throw "db restore 后未找到 $db" }
+    Write-Host "runtime db backup/restore verified: $($backup.Length) bytes"
+  }
+  finally {
+    $env:HAOYUE_HOME = $previousHome
+  }
+}
+
 $fromVersion = $FromTag.TrimStart("v")
 $toVersion = $ToTag.TrimStart("v")
 $fromName = "Haoyue-Rust-Setup-$fromVersion-win-x64.exe"
@@ -100,6 +123,9 @@ Assert-Sha256 -FilePath $toSetup -SumsPath $toSums -AssetName $toName
 Install-Setup -Setup $toSetup -TargetDir $InstallDir
 Assert-InstalledVersion -ExpectedVersion $toVersion
 Assert-InstalledRuntimeBoots
+
+Write-Host "== 数据库维护入口冒烟：runtime\haoyue.exe db backup / restore =="
+Assert-RuntimeDbMaintenance -IsolatedHome (Join-Path $work "db-home") -BackupPath (Join-Path $work "db-backup.db")
 
 $uninstaller = Join-Path $InstallDir "uninstall.exe"
 if (Test-Path $uninstaller) { Start-Process -FilePath $uninstaller -ArgumentList "/S" -Wait }

@@ -104,10 +104,20 @@ function nameOf(run: TeamRun, memberId: string): string {
   font-weight: 600;
 }
 
-.team-run-ok { color: var(--success, #3fb950); }
-.team-run-fail { color: var(--danger); }
-.team-run-error { color: var(--danger); font-size: 12px; }
-.team-run-ms, .team-run-tools { color: var(--muted); }
+.team-run-ok {
+  color: var(--success, #3fb950);
+}
+.team-run-fail {
+  color: var(--danger);
+}
+.team-run-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+.team-run-ms,
+.team-run-tools {
+  color: var(--muted);
+}
 
 .team-run-result {
   margin: 10px 0 0;

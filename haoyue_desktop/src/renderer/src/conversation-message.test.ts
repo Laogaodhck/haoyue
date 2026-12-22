@@ -47,17 +47,21 @@ beforeEach(() => {
 
 describe('conversation message', () => {
   it('renders user files and images, and opens the preview through the parent dialog', async () => {
-    const wrapper = mountMessage({
-      role: 'user',
-      content: '看这两个',
-      files: [{ id: 'f1', name: 'spec.md', path: 'E:/a/spec.md', extension: 'md' }],
-      images: [{ id: 'i1', name: 'shot.png' }]
-    } as Partial<ChatMessage>, { imageSources: { i1: 'data:image/png;base64,AAA' } })
+    const wrapper = mountMessage(
+      {
+        role: 'user',
+        content: '看这两个',
+        files: [{ id: 'f1', name: 'spec.md', path: 'E:/a/spec.md', extension: 'md' }],
+        images: [{ id: 'i1', name: 'shot.png' }]
+      } as Partial<ChatMessage>,
+      { imageSources: { i1: 'data:image/png;base64,AAA' } }
+    )
 
     expect(wrapper.find('.user-file-chip').text()).toContain('spec.md')
     await wrapper.find('.user-file-chip').trigger('click')
-    expect((window as unknown as { haoyue: { showItemInFolder: ReturnType<typeof vi.fn> } }).haoyue.showItemInFolder)
-      .toHaveBeenCalledWith('E:/a/spec.md')
+    expect(
+      (window as unknown as { haoyue: { showItemInFolder: ReturnType<typeof vi.fn> } }).haoyue.showItemInFolder
+    ).toHaveBeenCalledWith('E:/a/spec.md')
 
     const image = wrapper.find('.user-image-button img')
     expect(image.attributes('src')).toBe('data:image/png;base64,AAA')
@@ -65,14 +69,16 @@ describe('conversation message', () => {
 
   it('lists tool calls with duration and expands the detail on click', async () => {
     const wrapper = mountMessage({
-      tools: [{
-        id: 't1',
-        name: 'read_file',
-        state: 'done',
-        args: '{"path":"src/a.ts"}',
-        detail: 'export const a = 1',
-        durationMs: 1500
-      }]
+      tools: [
+        {
+          id: 't1',
+          name: 'read_file',
+          state: 'done',
+          args: '{"path":"src/a.ts"}',
+          detail: 'export const a = 1',
+          durationMs: 1500
+        }
+      ]
     } as Partial<ChatMessage>)
 
     const row = wrapper.find('.tool-row')

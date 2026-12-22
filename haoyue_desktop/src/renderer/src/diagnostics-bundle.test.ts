@@ -11,8 +11,27 @@ const base = {
   daemonEndpoint: '\\\\.\\pipe\\haoyue-runtime',
   usageDays: 14,
   checks: [{ name: '后台进程', ok: false, detail: '未检测到监听端点' }],
-  usage: [{ provider: 'openai', model: 'gpt', calls: 12, failures: 2, inputTokens: 900, outputTokens: 300, avgLatencyMs: 800, successRate: 0.833 }],
-  totals: { calls: 12, failures: 2, successRate: 0.833, tokens: 1200, cachedTokens: 400, cacheEfficiency: 33, avgLatencyMs: 800 },
+  usage: [
+    {
+      provider: 'openai',
+      model: 'gpt',
+      calls: 12,
+      failures: 2,
+      inputTokens: 900,
+      outputTokens: 300,
+      avgLatencyMs: 800,
+      successRate: 0.833
+    }
+  ],
+  totals: {
+    calls: 12,
+    failures: 2,
+    successRate: 0.833,
+    tokens: 1200,
+    cachedTokens: 400,
+    cacheEfficiency: 33,
+    avgLatencyMs: 800
+  },
   logTail: 'llama_kv_cache: out of memory',
   logBytes: 20480,
   skippedLogBytes: 0

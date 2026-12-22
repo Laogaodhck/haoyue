@@ -42,13 +42,8 @@ export function sessionGroupKeyFor(updatedAt: number, now: Date = new Date()): S
 
 /// 全部未归档会话按时间分组：先按更新时间倒序，再依次落入有序分组；
 /// 空分组不输出，保证侧栏不出现「今天（0）」这类空标题。
-export function groupThreadsByTime(
-  source: readonly ThreadItem[],
-  now: Date = new Date()
-): SessionGroup[] {
-  const sorted = source
-    .filter((thread) => !thread.archived)
-    .sort((left, right) => right.updatedAt - left.updatedAt)
+export function groupThreadsByTime(source: readonly ThreadItem[], now: Date = new Date()): SessionGroup[] {
+  const sorted = source.filter((thread) => !thread.archived).sort((left, right) => right.updatedAt - left.updatedAt)
   const buckets = new Map<SessionGroupKey, ThreadItem[]>()
   for (const thread of sorted) {
     const key = sessionGroupKeyFor(thread.updatedAt, now)

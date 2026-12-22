@@ -9,4 +9,3 @@ import './ide-theme.css'
 import './theme-doubao.css'
 
 createApp(App).mount('#app')
-

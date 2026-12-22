@@ -1,11 +1,6 @@
 import type { Ref } from 'vue'
 import type { AppInfo } from '../../shared/ipc'
-import {
-  makeId,
-  pathName,
-  samePath,
-  type RuntimeProject
-} from './app-helpers'
+import { makeId, pathName, samePath, type RuntimeProject } from './app-helpers'
 import { isForbiddenProjectPath } from './project-paths'
 import { daemonRequest } from './daemon-rpc'
 import {
@@ -45,12 +40,14 @@ export function createProjectStore({
   function loadStoredProjects(): ProjectItem[] {
     try {
       const saved = JSON.parse(localStorage.getItem(PROJECTS_STORAGE_KEY) ?? '[]') as ProjectItem[]
-      return saved.filter((project) => project?.id && project?.path).map((project) => ({
-        id: project.id,
-        name: project.name || pathName(project.path),
-        path: project.path,
-        loaded: false
-      }))
+      return saved
+        .filter((project) => project?.id && project?.path)
+        .map((project) => ({
+          id: project.id,
+          name: project.name || pathName(project.path),
+          path: project.path,
+          loaded: false
+        }))
     } catch {
       return []
     }
@@ -117,7 +114,8 @@ export function createProjectStore({
     // made every plain folder under the profile share one session scope. Drop those rows
     // now; sessions are preserved in the database instead of being deleted with them.
     const invalid = projects.value.filter((project) =>
-      isForbiddenProjectPath(project.path, appInfo.value.userProfilePath))
+      isForbiddenProjectPath(project.path, appInfo.value.userProfilePath)
+    )
     for (const project of invalid) {
       try {
         await daemonRequest('project.remove', { id: project.id, keepSessions: true })

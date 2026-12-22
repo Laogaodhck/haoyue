@@ -109,7 +109,13 @@ export function collectOutputs(thread: ThreadItem | undefined, activities: ToolA
   }
   for (const entry of activities) {
     if (entry.name === 'write_file' || entry.name === 'edit_file') {
-      push({ path: entry.filePath ?? entry.detail ?? '', addedLines: entry.addedLines, removedLines: entry.removedLines, detail: entry.detail, at: entry.at })
+      push({
+        path: entry.filePath ?? entry.detail ?? '',
+        addedLines: entry.addedLines,
+        removedLines: entry.removedLines,
+        detail: entry.detail,
+        at: entry.at
+      })
     }
   }
   for (const path of thread?.undoableFiles ?? []) push({ path, at: thread?.updatedAt ?? 0 })
@@ -209,10 +215,7 @@ export interface MemoryUpdate {
 }
 
 /** 记忆更新：本面板订阅期间收到的 memory.consolidated 广播 + 会话内事实类工具。 */
-export function collectMemoryUpdates(
-  broadcasts: MemoryUpdate[],
-  activities: ToolActivityEntry[]
-): MemoryUpdate[] {
+export function collectMemoryUpdates(broadcasts: MemoryUpdate[], activities: ToolActivityEntry[]): MemoryUpdate[] {
   const updates = [...broadcasts]
   for (const entry of activities) {
     if (entry.name === 'fact_save' || entry.name === 'memory_save') {

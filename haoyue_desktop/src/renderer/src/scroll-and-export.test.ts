@@ -49,7 +49,7 @@ describe('buildConversationMarkdown (1.6 会话导出)', () => {
       user('u1', '第一问'),
       assistant('a1', '第一答', { modelRef: 'openai/gpt-4o' }),
       user('u2', '第二问'),
-      assistant('a2', '第二答'),
+      assistant('a2', '第二答')
     ])
     const markdown = buildConversationMarkdown(thread, 1_700_000_100_000)
 
@@ -67,10 +67,16 @@ describe('buildConversationMarkdown (1.6 会话导出)', () => {
     const thread = threadOf([
       assistant('a1', '看下结果', {
         tools: [
-          { id: 't1', name: 'read_file', state: 'done', args: '{"path":"src/a.ts"}', detail: 'export const a = 1\n第二行' },
-          { id: 't2', name: 'bash', state: 'error', args: 'npm test', detail: 'failed' },
-        ],
-      }),
+          {
+            id: 't1',
+            name: 'read_file',
+            state: 'done',
+            args: '{"path":"src/a.ts"}',
+            detail: 'export const a = 1\n第二行'
+          },
+          { id: 't2', name: 'bash', state: 'error', args: 'npm test', detail: 'failed' }
+        ]
+      })
     ])
     const markdown = buildConversationMarkdown(thread)
     expect(markdown).toContain('- `read_file` · 完成 · {"path":"src/a.ts"}')
@@ -79,9 +85,7 @@ describe('buildConversationMarkdown (1.6 会话导出)', () => {
   })
 
   it('marks interrupted turns and non-stop finish reasons', () => {
-    const thread = threadOf([
-      assistant('a1', '半截回答', { interrupted: true, finishReason: 'length' }),
-    ])
+    const thread = threadOf([assistant('a1', '半截回答', { interrupted: true, finishReason: 'length' })])
     const markdown = buildConversationMarkdown(thread)
     expect(markdown).toContain('回答被手动停止')
     expect(markdown).toContain('回合终态：length')

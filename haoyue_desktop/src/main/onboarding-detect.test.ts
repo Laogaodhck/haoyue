@@ -22,7 +22,10 @@ function fakeFetch(routes: Record<string, unknown> | (() => never)): typeof fetc
 
 describe('onboarding-detect', () => {
   it('解析 Ollama / LM Studio 模型列表并容错', () => {
-    expect(parseOllamaModels({ models: [{ name: 'qwen2.5:7b' }, { model: 'llama3' }, {}] })).toEqual(['qwen2.5:7b', 'llama3'])
+    expect(parseOllamaModels({ models: [{ name: 'qwen2.5:7b' }, { model: 'llama3' }, {}] })).toEqual([
+      'qwen2.5:7b',
+      'llama3'
+    ])
     expect(parseOllamaModels({})).toEqual([])
     expect(parseLmStudioModels({ data: [{ id: 'qwen-7b' }, { id: 3 }] })).toEqual(['qwen-7b'])
     expect(parseLmStudioModels(null)).toEqual([])
@@ -47,9 +50,11 @@ describe('onboarding-detect', () => {
   })
 
   it('两个服务都不可达时不抛错', async () => {
-    const runtimes = await detectLocalRuntimes(fakeFetch(() => {
-      throw new Error('connect ECONNREFUSED')
-    }))
+    const runtimes = await detectLocalRuntimes(
+      fakeFetch(() => {
+        throw new Error('connect ECONNREFUSED')
+      })
+    )
     expect(runtimes.every((runtime) => !runtime.available)).toBe(true)
   })
 

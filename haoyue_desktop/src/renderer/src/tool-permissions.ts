@@ -137,20 +137,16 @@ export interface ToolPermissionSaveInput {
 /** 保存回执文案：区分「已热生效」「写了别的工作区」「当前工作区未受信」三种情况。 */
 export function describeToolPermissionSave(input: ToolPermissionSaveInput): string {
   const changes = [
-    input.allowedCount === 0
-      ? '已清空白名单（= 不限制工具）'
-      : `已保存 ${input.allowedCount} 条白名单模式`,
-    input.disabledCount === 0
-      ? '已清空硬禁用清单'
-      : `已保存 ${input.disabledCount} 条硬禁用模式`
+    input.allowedCount === 0 ? '已清空白名单（= 不限制工具）' : `已保存 ${input.allowedCount} 条白名单模式`,
+    input.disabledCount === 0 ? '已清空硬禁用清单' : `已保存 ${input.disabledCount} 条硬禁用模式`
   ]
-  const suffix = input.reason === 'applied'
-    ? '项目配置已同步到内存，下一回合生效。'
-    : input.reason === 'untrusted'
-      ? `已写入配置文件（${input.path}），但当前工作区尚未受信任（内存中没有加载配置），`
-        + '信任或重新打开该工作区后生效。'
-      : `已写入配置文件（${input.path}），但当前引擎驻留的是另一个工作区，`
-        + '切换到该工作区后生效。'
+  const suffix =
+    input.reason === 'applied'
+      ? '项目配置已同步到内存，下一回合生效。'
+      : input.reason === 'untrusted'
+        ? `已写入配置文件（${input.path}），但当前工作区尚未受信任（内存中没有加载配置），` +
+          '信任或重新打开该工作区后生效。'
+        : `已写入配置文件（${input.path}），但当前引擎驻留的是另一个工作区，` + '切换到该工作区后生效。'
   return `${changes.join('，')}；${suffix}`
 }
 

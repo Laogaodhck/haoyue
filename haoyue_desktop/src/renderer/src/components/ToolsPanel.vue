@@ -22,16 +22,19 @@ import { collectActivities, formatDuration, toolKind, toolLabel, uniqueToolNames
  * 提供按工具筛选、展开入参/结果、定位来源消息。与 GitWorkspacePanel
  * 同一滑入式面板模型（可拖宽，逻辑全部内聚在本组件，App.vue 零膨胀）。
  */
-const props = withDefaults(defineProps<{
-  open: boolean
-  thread?: ThreadItem
-  width?: number
-  /** 嵌入 WorkDock：隐藏自身外壳（手柄/头部），由 dock 统一提供。 */
-  embedded?: boolean
-}>(), {
-  width: 520,
-  embedded: false
-})
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    thread?: ThreadItem
+    width?: number
+    /** 嵌入 WorkDock：隐藏自身外壳（手柄/头部），由 dock 统一提供。 */
+    embedded?: boolean
+  }>(),
+  {
+    width: 520,
+    embedded: false
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -52,7 +55,8 @@ let flashTimer: ReturnType<typeof setTimeout> | null = null
 const activities = computed<ToolActivityEntry[]>(() => collectActivities(props.thread?.messages ?? []))
 const toolNames = computed(() => uniqueToolNames(activities.value))
 const filtered = computed(() =>
-  filter.value === 'all' ? activities.value : activities.value.filter((entry) => entry.name === filter.value))
+  filter.value === 'all' ? activities.value : activities.value.filter((entry) => entry.name === filter.value)
+)
 const runningCount = computed(() => activities.value.filter((entry) => entry.state === 'running').length)
 const errorCount = computed(() => activities.value.filter((entry) => entry.state === 'error').length)
 const panelStyle = computed(() => ({ '--tools-panel-width': `${props.width}px` }))
@@ -68,9 +72,7 @@ function isOpen(id: string): boolean {
 
 function toggle(entry: ToolActivityEntry): void {
   if (!entry.detail && !entry.args) return
-  openIds.value = isOpen(entry.id)
-    ? openIds.value.filter((id) => id !== entry.id)
-    : [...openIds.value, entry.id]
+  openIds.value = isOpen(entry.id) ? openIds.value.filter((id) => id !== entry.id) : [...openIds.value, entry.id]
 }
 
 function selectFilter(name: string): void {
@@ -84,7 +86,9 @@ function locate(entry: ToolActivityEntry): void {
   node.scrollIntoView({ behavior: 'smooth', block: 'center' })
   flashMessageId.value = entry.messageId
   if (flashTimer) clearTimeout(flashTimer)
-  flashTimer = setTimeout(() => { flashMessageId.value = null }, 1400)
+  flashTimer = setTimeout(() => {
+    flashMessageId.value = null
+  }, 1400)
 }
 
 const KIND_ICONS: Record<ToolKind, typeof Wrench> = {
@@ -133,14 +137,20 @@ function startResize(event: PointerEvent): void {
 }
 
 // 切换任务时重置筛选与展开态，避免上一个任务的上下文泄漏。
-watch(() => props.thread?.id, () => {
-  filter.value = 'all'
-  openIds.value = []
-})
+watch(
+  () => props.thread?.id,
+  () => {
+    filter.value = 'all'
+    openIds.value = []
+  }
+)
 
-watch(() => props.open, (open) => {
-  if (!open) stopResize()
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) stopResize()
+  }
+)
 
 onBeforeUnmount(stopResize)
 </script>
@@ -183,8 +193,13 @@ onBeforeUnmount(stopResize)
         <button :class="{ active: filter === 'all' }" role="tab" @click="selectFilter('all')">
           全部 {{ activities.length }}
         </button>
-        <button v-for="name in toolNames" :key="name" :class="{ active: filter === name }" role="tab"
-          @click="selectFilter(name)">
+        <button
+          v-for="name in toolNames"
+          :key="name"
+          :class="{ active: filter === name }"
+          role="tab"
+          @click="selectFilter(name)"
+        >
           {{ toolLabel(name) }}
         </button>
       </div>
@@ -197,8 +212,12 @@ onBeforeUnmount(stopResize)
         <div v-else-if="filtered.length === 0" class="tools-panel-state">没有符合筛选条件的工具调用。</div>
         <ol v-else class="tools-activity-list">
           <li v-for="entry in filtered" :key="entry.id" class="tools-activity-row" :data-state="entry.state">
-            <button type="button" class="tools-activity-summary" :aria-expanded="isOpen(entry.id)"
-              @click="toggle(entry)">
+            <button
+              type="button"
+              class="tools-activity-summary"
+              :aria-expanded="isOpen(entry.id)"
+              @click="toggle(entry)"
+            >
               <component :is="kindIcon(entry.name)" :size="15" class="tools-activity-icon" aria-hidden="true" />
               <span class="tools-activity-name">{{ toolLabel(entry.name) }}</span>
               <span class="tools-activity-args">{{ summary(entry) }}</span>
@@ -211,8 +230,12 @@ onBeforeUnmount(stopResize)
               <span v-else class="tools-activity-state is-done">
                 <Check :size="13" />{{ formatDuration(entry.durationMs) || '完成' }}
               </span>
-              <ChevronDown v-if="entry.detail || entry.args" :size="14" class="tools-activity-chevron"
-                :class="{ rotated: isOpen(entry.id) }" />
+              <ChevronDown
+                v-if="entry.detail || entry.args"
+                :size="14"
+                class="tools-activity-chevron"
+                :class="{ rotated: isOpen(entry.id) }"
+              />
             </button>
             <div v-if="isOpen(entry.id)" class="tools-activity-detail">
               <template v-if="entry.args">

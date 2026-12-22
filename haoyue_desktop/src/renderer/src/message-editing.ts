@@ -24,12 +24,7 @@ interface MessageEditingDeps {
  * 「编辑用户消息」流程：收集该消息之后产生的文件补丁 → 可选反向撤销 → 截断后端会话 →
  * 截断前端消息 → 回填输入框。拆出 App.vue 以隔离这一组强顺序、强副作用的状态机。
  */
-export function createMessageEditing({
-  activeThread,
-  projects,
-  appInfo,
-  composer
-}: MessageEditingDeps) {
+export function createMessageEditing({ activeThread, projects, appInfo, composer }: MessageEditingDeps) {
   const editingUserMessage = ref<ChatMessage | null>(null)
   const editMessageModifiedFiles = ref<string[]>([])
   const editMessagePatches = ref<Array<{ filePath: string; diff: string }>>([])
@@ -85,9 +80,7 @@ export function createMessageEditing({
       try {
         const res = await window.haoyue.project.revertFileDiffs(workspace, patches)
         if (res.failed.length > 0) {
-          const failedSummary = res.failed
-            .map((f) => `• ${f.filePath} (${f.reason})`)
-            .join('\n')
+          const failedSummary = res.failed.map((f) => `• ${f.filePath} (${f.reason})`).join('\n')
           await confirmAction({
             title: '部分文件撤销失败',
             message: `以下文件未能成功自动撤回（可能已被外部修改或存在冲突），建议您手动检查：\n${failedSummary}`,

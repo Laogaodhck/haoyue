@@ -2,13 +2,16 @@
  * Tauri 运行时兼容桥：在 Rust/Tauri 2 壳中注入与 Electron preload 完全一致的
  * `window.haoyue`（DesktopApi 契约见 `src/shared/ipc.ts`）。
  *
- * - Electron 版：`window.__TAURI__` 不存在，本模块直接返回，不做任何事；
- * - Tauri 版：`withGlobalTauri: true` 暴露 `window.__TAURI__`，这里把每个方法
- *   映射到 `src-tauri/src/commands.rs` 中同语义的 Tauri 命令与事件。
+ * - Electron 版：`isTauri()` 为 false，本模块直接返回，不做任何事；
+ * - Tauri 版：`withGlobalTauri: false` 不暴露全局对象，这里通过 `@tauri-apps/api`
+ *   模块把每个方法映射到 `src-tauri/src/commands.rs` 中同语义的 Tauri 命令与事件。
  *
  * 额外扩展（仅 Tauri）：`window.haoyue.onDropFiles(cb)` —— WebView2 不提供拖入文件的
  * 本地路径（Electron 用 `webUtils.getPathForFile`），改由 Tauri 的原生拖放事件提供路径。
  */
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { toIpcPayload } from '../../../shared/ipc'
 import type {
   AccelStatus,
@@ -33,48 +36,20 @@ interface TauriDragDropPayload {
   position?: { x: number; y: number }
 }
 
-interface TauriGlobal {
-  core: {
-    invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>
-  }
-  event: {
-    listen<T = unknown>(event: string, handler: (event: { payload: T }) => void): Promise<() => void>
-  }
-  webview?: {
-    getCurrentWebview(): {
-      onDragDropEvent(handler: (event: { payload: TauriDragDropPayload }) => void): Promise<() => void>
-    }
-  }
-  window?: {
-    getCurrentWindow(): {
-      isMaximized(): Promise<boolean>
-      onResized(handler: () => void): Promise<() => void>
-    }
-  }
-}
-
 export type TauriRuntimeWindow = Window & {
-  __TAURI__?: TauriGlobal
   haoyue: DesktopApi & {
     /** 仅 Tauri：订阅系统级文件拖放（返回取消订阅函数）。 */
     onDropFiles?: (listener: (paths: string[]) => void) => Promise<() => void>
   }
 }
 
-const tauri = (window as TauriRuntimeWindow).__TAURI__
-
-function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return tauri!.core.invoke<T>(cmd, args)
-}
-
 /** 订阅 Tauri 事件并返回同步可用的取消订阅函数（未就绪前的取消会在注册完成后补执行）。 */
 function subscribe<T>(eventName: string, listener: (payload: T) => void): () => void {
   let disposed = false
   let unlisten: (() => void) | null = null
-  void tauri!.event
-    .listen<T>(eventName, (event) => {
-      if (!disposed) listener(event.payload)
-    })
+  void listen<T>(eventName, (event) => {
+    if (!disposed) listener(event.payload)
+  })
     .then((fn) => {
       if (disposed) fn()
       else unlisten = fn
@@ -90,8 +65,10 @@ function subscribe<T>(eventName: string, listener: (payload: T) => void): () => 
 }
 
 function onDropFiles(listener: (paths: string[]) => void): Promise<() => void> {
-  const webview = tauri!.webview?.getCurrentWebview()
-  if (!webview) return Promise.resolve(() => undefined)
+  const webview = getCurrentWebview() as
+    | { onDragDropEvent?: (handler: (event: { payload: TauriDragDropPayload }) => void) => Promise<() => void> }
+    | undefined
+  if (!webview?.onDragDropEvent) return Promise.resolve(() => undefined)
   return webview.onDragDropEvent((event) => {
     if (event.payload.type === 'drop' && event.payload.paths && event.payload.paths.length > 0) {
       listener(event.payload.paths)
@@ -107,7 +84,7 @@ function applyRuntimeStyles(): void {
   document.documentElement.dataset.runtime = 'tauri'
 }
 
-if (tauri) {
+if (isTauri()) {
   applyRuntimeStyles()
 
   const api: DesktopApi = {
@@ -184,8 +161,7 @@ if (tauri) {
       // 原生子 WebView 浏览器：替代 Electron <webview> / iframe 降级，导航白名单由 Rust 侧兜底拦截。
       browser: {
         open: (url) => invoke<void>('browser_open', { url }),
-        setBounds: (x, y, width, height) =>
-          invoke<void>('browser_set_bounds', { x, y, width, height }),
+        setBounds: (x, y, width, height) => invoke<void>('browser_set_bounds', { x, y, width, height }),
         hide: () => invoke<void>('browser_hide'),
         close: () => invoke<void>('browser_close'),
         reload: () => invoke<void>('browser_reload'),

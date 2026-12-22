@@ -142,11 +142,13 @@ export function useInferencePanel(isConnected: () => boolean) {
   const benchResult = ref<BenchAggregate | null>(null)
   const benchModel = ref('')
 
-  const modelOptions = computed(() => models.value.map((model) => ({
-    value: model.ref,
-    label: model.alias ? `${model.alias}（${model.ref}）` : model.ref,
-    description: `${model.contextWindow.toLocaleString()} 上下文 · ${model.provider}`
-  })))
+  const modelOptions = computed(() =>
+    models.value.map((model) => ({
+      value: model.ref,
+      label: model.alias ? `${model.alias}（${model.ref}）` : model.ref,
+      description: `${model.contextWindow.toLocaleString()} 上下文 · ${model.provider}`
+    }))
+  )
 
   /** 模型级显式设置了上下文时，提供商级的「上下文长度」对它是无效的——必须点名提示。 */
   const overriddenByModel = computed(() => {
@@ -177,12 +179,19 @@ export function useInferencePanel(isConnected: () => boolean) {
         value: auto
           ? (loaded?.gpuOffload ?? config.providerDefaults.gpuLayers ?? 0)
           : (loaded?.gpuOffload ?? config.providerDefaults.gpuLayers ?? 0),
-        source: auto ? '自适应调优' : (loaded?.gpuOffload !== null && loaded?.gpuOffload !== undefined ? '模型级' : '提供商级'),
+        source: auto
+          ? '自适应调优'
+          : loaded?.gpuOffload !== null && loaded?.gpuOffload !== undefined
+            ? '模型级'
+            : '提供商级',
         measured
       },
       {
         label: '上下文长度',
-        value: (loaded?.autoOptimize === false && loaded.contextLength ? loaded.contextLength : config.contextWindow).toLocaleString(),
+        value: (loaded?.autoOptimize === false && loaded.contextLength
+          ? loaded.contextLength
+          : config.contextWindow
+        ).toLocaleString(),
         source: loaded?.autoOptimize === false && loaded.contextLength ? '模型级' : '模型注册值',
         measured: ''
       },
@@ -211,14 +220,29 @@ export function useInferencePanel(isConnected: () => boolean) {
     if (!isConnected()) return
     try {
       const [catalog, providers] = await Promise.all([
-        requestJson<Array<{ ref: string; provider: string; id: string; alias?: string; contextWindow: number; providerEnabled: boolean }>>('model.catalog'),
+        requestJson<
+          Array<{
+            ref: string
+            provider: string
+            id: string
+            alias?: string
+            contextWindow: number
+            providerEnabled: boolean
+          }>
+        >('model.catalog'),
         requestJson<Array<{ id: string; kind: string }>>('provider.list')
       ])
-      const localProviders = new Set(providers.filter((provider) => provider.kind === 'local').map((provider) => provider.id))
+      const localProviders = new Set(
+        providers.filter((provider) => provider.kind === 'local').map((provider) => provider.id)
+      )
       models.value = catalog
         .filter((model) => localProviders.has(model.provider) && model.providerEnabled)
         .map((model) => ({
-          ref: model.ref, provider: model.provider, id: model.id, alias: model.alias, contextWindow: model.contextWindow
+          ref: model.ref,
+          provider: model.provider,
+          id: model.id,
+          alias: model.alias,
+          contextWindow: model.contextWindow
         }))
       if (!selected.value || !models.value.some((model) => model.ref === selected.value))
         selected.value = models.value[0]?.ref ?? ''
@@ -278,7 +302,13 @@ export function useInferencePanel(isConnected: () => boolean) {
   async function loadProviderLevel(): Promise<void> {
     try {
       const config = await requestJson<{
-        localInference?: { providerId: string; gpuLayers: number; contextLength: number; kvCacheQuantization: string; flashAttention: boolean } | null
+        localInference?: {
+          providerId: string
+          gpuLayers: number
+          contextLength: number
+          kvCacheQuantization: string
+          flashAttention: boolean
+        } | null
       }>('advanced.get')
       if (config.localInference) {
         providerDefaults.gpuLayers = config.localInference.gpuLayers
@@ -308,7 +338,8 @@ export function useInferencePanel(isConnected: () => boolean) {
       })
       governance.localModelMaxResident = config.localModelMaxResident ?? governance.localModelMaxResident
       governance.localModelConcurrency = config.localModelConcurrency ?? governance.localModelConcurrency
-      governance.localModelIdleUnloadMinutes = config.localModelIdleUnloadMinutes ?? governance.localModelIdleUnloadMinutes
+      governance.localModelIdleUnloadMinutes =
+        config.localModelIdleUnloadMinutes ?? governance.localModelIdleUnloadMinutes
       note.value = '驻留策略已保存；并发槽与空闲回收由运行时在数百毫秒内接管'
     } catch (reason) {
       error.value = reason instanceof Error ? reason.message : String(reason)
@@ -334,7 +365,8 @@ export function useInferencePanel(isConnected: () => boolean) {
       budgets.turnTokenBudget = config.turnTokenBudget
       budgets.turnCostBudget = config.turnCostBudget
       budgets.turnWallClockSeconds = config.turnWallClockSeconds
-      note.value = '已保存回合预算（0 = 不限）。超限的回合会先用一步给出进展总结再结束，并标记为「预算耗尽」而非「任务完成」。'
+      note.value =
+        '已保存回合预算（0 = 不限）。超限的回合会先用一步给出进展总结再结束，并标记为「预算耗尽」而非「任务完成」。'
     } catch (reason) {
       error.value = reason instanceof Error ? reason.message : String(reason)
       try {
@@ -346,7 +378,9 @@ export function useInferencePanel(isConnected: () => boolean) {
         budgets.turnTokenBudget = config.turnTokenBudget
         budgets.turnCostBudget = config.turnCostBudget
         budgets.turnWallClockSeconds = config.turnWallClockSeconds
-      } catch { /* keep last known state */ }
+      } catch {
+        /* keep last known state */
+      }
     } finally {
       busy.value = ''
     }
@@ -358,7 +392,9 @@ export function useInferencePanel(isConnected: () => boolean) {
     error.value = ''
     try {
       const ratio = clampCompactionTailRatio(Number(budgets.compactionTailRatio))
-      const config = await requestJson<{ compactionTailRatio: number }>('agent.config.set', { compactionTailRatio: ratio })
+      const config = await requestJson<{ compactionTailRatio: number }>('agent.config.set', {
+        compactionTailRatio: ratio
+      })
       budgets.compactionTailRatio = config.compactionTailRatio
       note.value = `已保存上下文压缩保留比例：最近对话保留窗口预算的 ${Math.round(config.compactionTailRatio * 100)}%，更早的对话由摘要代替。`
     } catch (reason) {
@@ -366,7 +402,9 @@ export function useInferencePanel(isConnected: () => boolean) {
       try {
         const config = await requestJson<{ compactionTailRatio: number }>('agent.config.get')
         budgets.compactionTailRatio = config.compactionTailRatio ?? 0.5
-      } catch { /* keep last known state */ }
+      } catch {
+        /* keep last known state */
+      }
     } finally {
       busy.value = ''
     }
@@ -398,12 +436,15 @@ export function useInferencePanel(isConnected: () => boolean) {
 
   async function removePreset(preset: InferencePreset): Promise<void> {
     // 删除不可撤销（名字能重建，调好的数值不能），与旧页一致走二次确认。
-    if (!await confirmAction({
-      title: '删除推理预设',
-      message: `删除预设「${preset.name}」？此操作无法撤销。`,
-      confirmLabel: '删除',
-      danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '删除推理预设',
+        message: `删除预设「${preset.name}」？此操作无法撤销。`,
+        confirmLabel: '删除',
+        danger: true
+      }))
+    )
+      return
     presets.value = presets.value.filter((entry) => entry !== preset)
     persistInferencePresets(presets.value)
   }
@@ -469,11 +510,15 @@ export function useInferencePanel(isConnected: () => boolean) {
     benchResult.value = null
     benchModel.value = selected.value
     try {
-      const result = await requestJson<{ aggregate?: BenchAggregate }>('model.benchmark', {
-        model: selected.value,
-        runs: bench.runs,
-        maxTokens: bench.maxTokens
-      }, 600_000)
+      const result = await requestJson<{ aggregate?: BenchAggregate }>(
+        'model.benchmark',
+        {
+          model: selected.value,
+          runs: bench.runs,
+          maxTokens: bench.maxTokens
+        },
+        600_000
+      )
       benchResult.value = result.aggregate ?? null
       note.value = `基准完成（${bench.runs} 轮，稳态样本 ${result.aggregate?.steadyRuns ?? 0} 轮）`
       await loadDetail()
@@ -500,12 +545,17 @@ export function useInferencePanel(isConnected: () => boolean) {
     unsubscribe = null
   })
 
-  watch(() => isConnected(), (connected) => {
-    if (!connected) return
-    void loadGovernance()
-    void loadModels()
+  watch(
+    () => isConnected(),
+    (connected) => {
+      if (!connected) return
+      void loadGovernance()
+      void loadModels()
+    }
+  )
+  watch(selected, () => {
+    void loadDetail()
   })
-  watch(selected, () => { void loadDetail() })
 
   return {
     models,

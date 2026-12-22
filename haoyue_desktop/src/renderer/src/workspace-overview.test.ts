@@ -32,11 +32,7 @@ describe('summarizeWorkspaceFiles', () => {
   })
 
   it('目录按文件数倒序，其次按名称；文件按名称排序', () => {
-    const summary = summarizeWorkspaceFiles([
-      'b/a.txt', 'b/c.txt',
-      'a/x.txt',
-      'zeta.md', 'alpha.md'
-    ])
+    const summary = summarizeWorkspaceFiles(['b/a.txt', 'b/c.txt', 'a/x.txt', 'zeta.md', 'alpha.md'])
     const dirs = summary.filter((entry) => entry.kind === 'dir')
     const files = summary.filter((entry) => entry.kind === 'file')
     expect(dirs.map((entry) => entry.name)).toEqual(['b', 'a'])

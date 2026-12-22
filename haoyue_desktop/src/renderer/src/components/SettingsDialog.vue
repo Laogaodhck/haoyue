@@ -52,7 +52,7 @@ const emit = defineEmits<{
   reconnect: []
   openRulesMemory: []
   runtimeChanged: []
-  startExpert: [expert: { id: string, name: string, avatar: string }]
+  startExpert: [expert: { id: string; name: string; avatar: string }]
 }>()
 
 const section = ref<SettingsSection>('general')
@@ -66,12 +66,7 @@ const error = ref('')
 const notice = ref('')
 
 // 模型目录与提供商操作由共享 store 承担：智能体页的根模型 / 视觉模型下拉读同一份列表。
-const {
-  selectedModel,
-  modelOptions,
-  visionModelOptions,
-  action: catalogAction
-} = useModelCatalog()
+const { selectedModel, modelOptions, visionModelOptions, action: catalogAction } = useModelCatalog()
 
 /** 智能体设置：视觉子智能体模型、探索者委派与自动验证。visionModel 为空表示自动选择。 */
 const agentConfig = reactive({
@@ -82,12 +77,16 @@ const agentConfig = reactive({
 
 // 模型动作的提示统一走设置页现有的提示区；运行时模型变更需 App 重新拉取目录。
 bindModelCatalog({
-  notice: (message) => { notice.value = message },
-  error: (message) => { error.value = message },
+  notice: (message) => {
+    notice.value = message
+  },
+  error: (message) => {
+    error.value = message
+  },
   runtimeChanged: () => emit('runtimeChanged')
 })
 
-const pageTitle = computed(() => props.page === 'extensions' ? '扩展' : '设置')
+const pageTitle = computed(() => (props.page === 'extensions' ? '扩展' : '设置'))
 
 const search = ref('')
 const filteredSections = computed(() => filterSections(sectionsForPage(props.page), search.value))
@@ -126,8 +125,13 @@ function onPanelError(message: string): void {
 async function loadCurrentSection(): Promise<void> {
   if (!props.open || !props.daemonConnected) return
   // 专家目录、诊断看板、技能与规则记忆各自加载，避免外壳再套一层 loading。
-  if (section.value === 'experts' || section.value === 'diagnostics'
-    || section.value === 'skills' || section.value === 'rules-memory') return
+  if (
+    section.value === 'experts' ||
+    section.value === 'diagnostics' ||
+    section.value === 'skills' ||
+    section.value === 'rules-memory'
+  )
+    return
   loading.value = true
   error.value = ''
   notice.value = ''
@@ -159,11 +163,12 @@ async function changeReplyLanguage(value: 'auto' | 'zh' | 'en'): Promise<void> {
   try {
     const config = await requestJson<{ language: string }>('advanced.set', { language: value })
     replyLanguage.value = normalizeReplyLanguage(config.language)
-    notice.value = replyLanguage.value === 'en'
-      ? '回复语言已设为 English：模型将以英文回复'
-      : replyLanguage.value === 'zh'
-        ? '回复语言已设为中文：模型将以简体中文回复'
-        : '回复语言已设为跟随系统：中文系统默认中文回复，其它系统默认英文回复'
+    notice.value =
+      replyLanguage.value === 'en'
+        ? '回复语言已设为 English：模型将以英文回复'
+        : replyLanguage.value === 'zh'
+          ? '回复语言已设为中文：模型将以简体中文回复'
+          : '回复语言已设为跟随系统：中文系统默认中文回复，其它系统默认英文回复'
   } catch (reason) {
     replyLanguage.value = previous
     fail(reason)
@@ -210,7 +215,9 @@ async function toggleAgentNetwork(): Promise<void> {
     try {
       const config = await requestJson<{ networkEnabled: boolean }>('agent.config.get')
       networkEnabled.value = config.networkEnabled
-    } catch { /* keep last known state */ }
+    } catch {
+      /* keep last known state */
+    }
   } finally {
     endAction()
   }
@@ -229,7 +236,9 @@ async function toggleDelegation(): Promise<void> {
     try {
       const config = await requestJson<{ delegationEnabled: boolean }>('agent.config.get')
       agentConfig.delegationEnabled = config.delegationEnabled
-    } catch { /* keep last known state */ }
+    } catch {
+      /* keep last known state */
+    }
   } finally {
     endAction()
   }
@@ -248,7 +257,9 @@ async function toggleAgentAutoVerify(): Promise<void> {
     try {
       const config = await requestJson<{ autoVerify: boolean }>('agent.config.get')
       agentConfig.autoVerify = config.autoVerify
-    } catch { /* keep last known state */ }
+    } catch {
+      /* keep last known state */
+    }
   } finally {
     endAction()
   }
@@ -267,27 +278,39 @@ async function setVisionModel(): Promise<void> {
     try {
       const config = await requestJson<{ visionModel: string }>('agent.config.get')
       agentConfig.visionModel = config.visionModel
-    } catch { /* keep last known state */ }
+    } catch {
+      /* keep last known state */
+    }
   } finally {
     endAction()
   }
 }
 
-watch(() => props.open, (open) => {
-  if (!open) return
-  section.value = normalizeSection(props.page, props.initialSection)
-  void loadCurrentSection()
-}, { immediate: true })
-watch(() => props.initialSection, (value) => {
-  if (!props.open || !value) return
-  section.value = normalizeSection(props.page, value)
-  void loadCurrentSection()
-})
-watch(() => props.page, () => {
-  if (!props.open) return
-  section.value = normalizeSection(props.page, props.initialSection)
-  void loadCurrentSection()
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return
+    section.value = normalizeSection(props.page, props.initialSection)
+    void loadCurrentSection()
+  },
+  { immediate: true }
+)
+watch(
+  () => props.initialSection,
+  (value) => {
+    if (!props.open || !value) return
+    section.value = normalizeSection(props.page, value)
+    void loadCurrentSection()
+  }
+)
+watch(
+  () => props.page,
+  () => {
+    if (!props.open) return
+    section.value = normalizeSection(props.page, props.initialSection)
+    void loadCurrentSection()
+  }
+)
 watch(section, (next) => {
   if (next === 'mcp') connectorsView.value = 'store'
   void loadCurrentSection()
@@ -311,7 +334,10 @@ let unsubscribeDaemonEvents: (() => void) | null = null
 
 // Esc 返回应用页，与规则/知识/计划/归档四个整页页签一致。整页设置用的是 role="region"
 // 而非 aria-modal，所以按键归属由栈管：嵌套模态打开时这一次 Esc 归模态，设置页不动。
-useEscapeClose(() => props.open, () => emit('close'))
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
 
 onMounted(() => {
   unsubscribeDaemonEvents = window.haoyue.daemon.onEvent((message) => {
@@ -352,8 +378,13 @@ onBeforeUnmount(() => {
       </label>
 
       <div class="settings-nav-list">
-        <button v-for="item in filteredSections" :key="item.id" class="settings-nav-item"
-          :class="{ active: section === item.id }" @click="section = item.id">
+        <button
+          v-for="item in filteredSections"
+          :key="item.id"
+          class="settings-nav-item"
+          :class="{ active: section === item.id }"
+          @click="section = item.id"
+        >
           <component :is="item.icon" :size="17" />
           <span>{{ item.label }}</span>
         </button>
@@ -368,33 +399,49 @@ onBeforeUnmount(() => {
            这类空态被读成"配置丢了"，开关显示的还是 ref 初值。 -->
       <div v-if="!daemonConnected" class="settings-offline-banner" role="status">
         <Circle :size="8" fill="currentColor" />
-        <span v-if="section === 'network'">运行时离线：连接设置仍可修改；连上目标 Runtime 后，其余设置才会重新加载。</span>
-        <span v-else>运行时离线：以下内容是上次读取到的旧值，修改已全部禁用；列表为空只代表读不到，不代表没有配置。</span>
+        <span v-if="section === 'network'"
+          >运行时离线：连接设置仍可修改；连上目标 Runtime 后，其余设置才会重新加载。</span
+        >
+        <span v-else
+          >运行时离线：以下内容是上次读取到的旧值，修改已全部禁用；列表为空只代表读不到，不代表没有配置。</span
+        >
         <button class="secondary-button compact-button" type="button" @click="emit('reconnect')">
           <RefreshCw :size="13" /> 重新连接
         </button>
       </div>
       <!-- 局域网连接页不依赖 daemon（离线时正是要改连接目标），因此不受只读样式约束。 -->
       <div class="settings-content" :class="{ 'is-offline': !daemonConnected && section !== 'network' }">
-        <div v-if="loading" class="settings-loading">
-          <LoaderCircle class="spin" :size="20" /> 正在加载
-        </div>
+        <div v-if="loading" class="settings-loading"><LoaderCircle class="spin" :size="20" /> 正在加载</div>
 
         <template v-else-if="section === 'general'">
-          <SettingsGeneralPanel :theme="theme" :reply-language="replyLanguage" :action="action"
-            :daemon-endpoint="daemonEndpoint" @change-theme="emit('changeTheme', $event)"
-            @change-reply-language="changeReplyLanguage" @reconnect="emit('reconnect')" />
+          <SettingsGeneralPanel
+            :theme="theme"
+            :reply-language="replyLanguage"
+            :action="action"
+            :daemon-endpoint="daemonEndpoint"
+            @change-theme="emit('changeTheme', $event)"
+            @change-reply-language="changeReplyLanguage"
+            @reconnect="emit('reconnect')"
+          />
         </template>
 
         <template v-else-if="section === 'network'">
-          <SettingsNetworkPanel :daemon-connected="daemonConnected" :daemon-endpoint="daemonEndpoint"
-            @notice="onPanelNotice" @error="onPanelError" />
+          <SettingsNetworkPanel
+            :daemon-connected="daemonConnected"
+            :daemon-endpoint="daemonEndpoint"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+          />
         </template>
 
         <template v-else-if="section === 'models'">
-          <SettingsModelsPanel :connected="daemonConnected" :vision-model="agentConfig.visionModel"
-            :vision-options="visionModelOptions" @update:vision-model="agentConfig.visionModel = $event"
-            @save-vision="setVisionModel" />
+          <SettingsModelsPanel
+            :connected="daemonConnected"
+            :vision-model="agentConfig.visionModel"
+            :vision-options="visionModelOptions"
+            @update:vision-model="agentConfig.visionModel = $event"
+            @save-vision="setVisionModel"
+          />
         </template>
         <template v-else-if="section === 'mcp'">
           <!-- 扩展中心：连接器卡片商店为默认视图，MCP 高级配置收进二级视图；
@@ -406,19 +453,26 @@ onBeforeUnmount(() => {
             </div>
             <div class="row-actions">
               <div class="segmented-control">
-                <button :class="{ active: connectorsView === 'store' }" @click="connectorsView = 'store'">连接器商店</button>
-                <button :class="{ active: connectorsView === 'advanced' }" @click="connectorsView = 'advanced'">MCP 配置</button>
+                <button :class="{ active: connectorsView === 'store' }" @click="connectorsView = 'store'">
+                  连接器商店
+                </button>
+                <button :class="{ active: connectorsView === 'advanced' }" @click="connectorsView = 'advanced'">
+                  MCP 配置
+                </button>
               </div>
             </div>
           </div>
-          <ConnectorsPanel v-if="page === 'extensions' && connectorsView === 'store'"
-            @changed="onConnectorsChanged" />
+          <ConnectorsPanel v-if="page === 'extensions' && connectorsView === 'store'" @changed="onConnectorsChanged" />
           <McpPanel v-else :workspace-path="workspacePath" />
         </template>
 
         <template v-else-if="section === 'skills'">
-          <SettingsSkillsPanel :page="page" :connected="daemonConnected"
-            @notice="onPanelNotice" @error="onPanelError" />
+          <SettingsSkillsPanel
+            :page="page"
+            :connected="daemonConnected"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+          />
         </template>
 
         <template v-else-if="section === 'experts'">
@@ -450,8 +504,12 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'rules-memory'">
-          <SettingsRulesMemoryPanel :connected="daemonConnected"
-            @notice="onPanelNotice" @error="onPanelError" @open-rules-memory="emit('openRulesMemory')" />
+          <SettingsRulesMemoryPanel
+            :connected="daemonConnected"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+            @open-rules-memory="emit('openRulesMemory')"
+          />
         </template>
 
         <template v-else-if="section === 'evolution'">
@@ -459,15 +517,21 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'diagnostics'">
-          <SettingsDiagnosticsPanel :connected="daemonConnected" :endpoint="daemonEndpoint"
-            @notice="onPanelNotice" @error="onPanelError" />
+          <SettingsDiagnosticsPanel
+            :connected="daemonConnected"
+            :endpoint="daemonEndpoint"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+          />
         </template>
 
         <template v-else-if="section === 'inference'">
           <div class="settings-section-heading">
             <div>
               <h3>推理加速</h3>
-              <p>本地加载参数、驻留与显存治理，以及单回合预算与上下文压缩保留比例；加载参数的写入口统一在「模型与提供商」</p>
+              <p>
+                本地加载参数、驻留与显存治理，以及单回合预算与上下文压缩保留比例；加载参数的写入口统一在「模型与提供商」
+              </p>
             </div>
           </div>
           <SettingsInferencePanel :connected="daemonConnected" />
@@ -485,10 +549,20 @@ onBeforeUnmount(() => {
             <div class="settings-row">
               <div><strong>根模型</strong><small>智能体日常对话与任务执行使用的活动模型</small></div>
               <div class="row-actions model-actions">
-                <SelectMenu v-model="selectedModel" class="settings-select model-select" :options="modelOptions"
-                  label="根模型" :menu-min-width="330" />
-                <button class="secondary-button primary-action" :disabled="!selectedModel || catalogAction === 'model.switch'"
-                  @click="switchModel">使用</button>
+                <SelectMenu
+                  v-model="selectedModel"
+                  class="settings-select model-select"
+                  :options="modelOptions"
+                  label="根模型"
+                  :menu-min-width="330"
+                />
+                <button
+                  class="secondary-button primary-action"
+                  :disabled="!selectedModel || catalogAction === 'model.switch'"
+                  @click="switchModel"
+                >
+                  使用
+                </button>
               </div>
             </div>
           </section>
@@ -497,21 +571,35 @@ onBeforeUnmount(() => {
             <label class="provider-enabled-row">
               <span>
                 <strong>网页搜索</strong>
-                <small>允许智能体使用网页搜索 (web_search) 与网页抓取 (web_fetch)
-                  等网络工具；关闭后所有任务强制处于离线模式，禁止外部网络请求。</small>
+                <small
+                  >允许智能体使用网页搜索 (web_search) 与网页抓取 (web_fetch)
+                  等网络工具；关闭后所有任务强制处于离线模式，禁止外部网络请求。</small
+                >
               </span>
-              <input v-model="networkEnabled" class="sr-only" type="checkbox"
-                :disabled="action === 'agent.config.set:network'" @change="toggleAgentNetwork" />
+              <input
+                v-model="networkEnabled"
+                class="sr-only"
+                type="checkbox"
+                :disabled="action === 'agent.config.set:network'"
+                @change="toggleAgentNetwork"
+              />
               <span class="toggle-switch" aria-hidden="true"><span /></span>
             </label>
             <label class="provider-enabled-row">
               <span>
                 <strong>探索者智能体</strong>
-                <small>允许智能体通过 delegate_task 把独立子任务委派给子智能体并行探索；
-                  关闭后 delegate_task 将从工具列表隐藏，所有子任务由主智能体自行完成。</small>
+                <small
+                  >允许智能体通过 delegate_task 把独立子任务委派给子智能体并行探索； 关闭后 delegate_task
+                  将从工具列表隐藏，所有子任务由主智能体自行完成。</small
+                >
               </span>
-              <input v-model="agentConfig.delegationEnabled" class="sr-only" type="checkbox"
-                :disabled="action === 'agent.config.set:delegation'" @change="toggleDelegation" />
+              <input
+                v-model="agentConfig.delegationEnabled"
+                class="sr-only"
+                type="checkbox"
+                :disabled="action === 'agent.config.set:delegation'"
+                @change="toggleDelegation"
+              />
               <span class="toggle-switch" aria-hidden="true"><span /></span>
             </label>
           </section>
@@ -522,8 +610,13 @@ onBeforeUnmount(() => {
                 <strong>自动验证与修复</strong>
                 <small>项目任务修改文件后自动运行构建/测试验证命令，失败时把错误反馈给智能体修复。</small>
               </span>
-              <input v-model="agentConfig.autoVerify" class="sr-only" type="checkbox"
-                :disabled="action === 'agent.config.set:autoVerify'" @change="toggleAgentAutoVerify" />
+              <input
+                v-model="agentConfig.autoVerify"
+                class="sr-only"
+                type="checkbox"
+                :disabled="action === 'agent.config.set:autoVerify'"
+                @change="toggleAgentAutoVerify"
+              />
               <span class="toggle-switch" aria-hidden="true"><span /></span>
             </label>
           </section>
@@ -542,8 +635,12 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'teams'">
-          <SettingsAgentTeamsPanel :connected="daemonConnected" :workspace-path="workspacePath"
-            @notice="onPanelNotice" @error="onPanelError" />
+          <SettingsAgentTeamsPanel
+            :connected="daemonConnected"
+            :workspace-path="workspacePath"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+          />
         </template>
 
         <template v-else-if="section === 'monitor'">
@@ -555,23 +652,36 @@ onBeforeUnmount(() => {
         </template>
 
         <template v-else-if="section === 'coding'">
-          <SettingsCodingPanel :connected="daemonConnected" :workspace-path="workspacePath"
-            @notice="onPanelNotice" @error="onPanelError" />
+          <SettingsCodingPanel
+            :connected="daemonConnected"
+            :workspace-path="workspacePath"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+          />
         </template>
 
         <template v-else-if="section === 'advanced'">
-          <SettingsAdvancedPanel :daemon-connected="daemonConnected" :network-enabled="networkEnabled"
-            @notice="onPanelNotice" @error="onPanelError" @navigate-agent="section = 'agent'"
-            @runtime-changed="emit('runtimeChanged')" @close="emit('close')" />
+          <SettingsAdvancedPanel
+            :daemon-connected="daemonConnected"
+            :network-enabled="networkEnabled"
+            @notice="onPanelNotice"
+            @error="onPanelError"
+            @navigate-agent="section = 'agent'"
+            @runtime-changed="emit('runtimeChanged')"
+            @close="emit('close')"
+          />
         </template>
-
       </div>
     </main>
   </section>
   <Teleport to="body">
     <Transition name="global-toast">
-      <div v-if="open && (error || notice)" class="global-toast-layer" role="status"
-        :aria-live="error ? 'assertive' : 'polite'">
+      <div
+        v-if="open && (error || notice)"
+        class="global-toast-layer"
+        role="status"
+        :aria-live="error ? 'assertive' : 'polite'"
+      >
         <div class="global-toast" :class="{ error: error, success: !error && notice }">
           <X v-if="error" :size="15" />
           <Check v-else :size="15" />

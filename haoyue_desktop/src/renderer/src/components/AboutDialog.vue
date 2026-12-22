@@ -17,8 +17,14 @@ const emit = defineEmits<{
 }>()
 
 const aboutEl = ref<HTMLElement | null>(null)
-useEscapeClose(() => props.open, () => emit('close'))
-useFocusTrap(() => props.open, () => aboutEl.value)
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
+useFocusTrap(
+  () => props.open,
+  () => aboutEl.value
+)
 
 const platformNames: Record<string, string> = {
   win32: 'Windows',
@@ -211,12 +217,15 @@ const percent = computed(() => {
 
 <template>
   <Transition name="modal-fade">
-    <div
-      v-if="open"
-      class="modal-backdrop about-backdrop"
-      @mousedown.self="emit('close')"
-    >
-      <section ref="aboutEl" class="about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title" tabindex="-1">
+    <div v-if="open" class="modal-backdrop about-backdrop" @mousedown.self="emit('close')">
+      <section
+        ref="aboutEl"
+        class="about-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="about-title"
+        tabindex="-1"
+      >
         <header class="about-header">
           <div class="brand-lockup about-lockup">
             <img :src="logoUrl" alt="" />
@@ -253,7 +262,9 @@ const percent = computed(() => {
                 :class="{ active: (status?.channel ?? 'stable') === 'stable' }"
                 :disabled="disabled || busy"
                 @click="changeChannel('stable')"
-              >稳定版</button>
+              >
+                稳定版
+              </button>
               <button
                 type="button"
                 class="about-channel-option"
@@ -261,7 +272,9 @@ const percent = computed(() => {
                 :disabled="disabled || busy"
                 title="接收预发布版本（需发布端同时提供 beta 通道清单）"
                 @click="changeChannel('beta')"
-              >测试版</button>
+              >
+                测试版
+              </button>
             </dd>
           </div>
           <div class="about-row">
@@ -278,9 +291,7 @@ const percent = computed(() => {
           </div>
         </dl>
 
-        <p class="about-description">
-          基于 .NET 构建的现代化、高性能 AI Agent，为 AI 驱动的编码助手提供完整平台。
-        </p>
+        <p class="about-description">基于 .NET 构建的现代化、高性能 AI Agent，为 AI 驱动的编码助手提供完整平台。</p>
 
         <div class="about-update-panel" aria-live="polite">
           <p v-if="disabled" class="about-update-status">
@@ -305,14 +316,25 @@ const percent = computed(() => {
               </div>
             </template>
             <template v-else>
-            <p class="about-update-status about-update-available">
-              发现新版本 v{{ status?.latestVersion }}，正在后台下载
-              <span v-if="percent > 0">（{{ percent }}%<template v-if="formatBytes(status?.transferred)"> · {{ formatBytes(status?.transferred) }} / {{ formatBytes(status?.total) }}</template>）</span>
-            </p>
-            <div v-if="percent > 0" class="about-update-progress" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100">
-              <span :style="{ width: `${percent}%` }" />
-            </div>
-            <button type="button" class="about-update-link" @click="skipCurrentVersion">跳过此版本</button>
+              <p class="about-update-status about-update-available">
+                发现新版本 v{{ status?.latestVersion }}，正在后台下载
+                <span v-if="percent > 0"
+                  >（{{ percent }}%<template v-if="formatBytes(status?.transferred)">
+                    · {{ formatBytes(status?.transferred) }} / {{ formatBytes(status?.total) }}</template
+                  >）</span
+                >
+              </p>
+              <div
+                v-if="percent > 0"
+                class="about-update-progress"
+                role="progressbar"
+                :aria-valuenow="percent"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <span :style="{ width: `${percent}%` }" />
+              </div>
+              <button type="button" class="about-update-link" @click="skipCurrentVersion">跳过此版本</button>
             </template>
           </template>
           <template v-else-if="phase === 'downloaded'">
@@ -336,12 +358,13 @@ const percent = computed(() => {
             </p>
           </template>
           <p v-else-if="status?.message" class="about-update-status">{{ status.message }}</p>
-          <p v-else class="about-update-status">
-            点击「检查更新」获取最新版本，更新会在后台静默下载。
-          </p>
+          <p v-else class="about-update-status">点击「检查更新」获取最新版本，更新会在后台静默下载。</p>
           <p v-if="actionError" class="about-update-status about-update-error">{{ actionError }}</p>
           <p v-if="lastCheckedLabel" class="about-update-status about-update-meta">
-            上次检查：{{ lastCheckedLabel }}<template v-if="status?.skippedVersion"> · 已跳过版本 v{{ status.skippedVersion }}（手动检查可恢复）</template>
+            上次检查：{{ lastCheckedLabel
+            }}<template v-if="status?.skippedVersion">
+              · 已跳过版本 v{{ status.skippedVersion }}（手动检查可恢复）</template
+            >
           </p>
 
           <details v-if="status?.releaseNotes" class="about-release-notes" open>
@@ -353,24 +376,19 @@ const percent = computed(() => {
         <div v-if="hasAccelApi" class="about-accel-panel" aria-live="polite">
           <div class="about-accel-head">
             <span class="about-accel-title">本地模型 GPU 加速（CUDA 12）</span>
-            <span
-              v-if="accelStatus"
-              class="about-accel-badge"
-              :class="{ installed: accelStatus.installed }"
-            >{{ accelStatus.installed ? '已安装' : accelPhase === 'unsupported' ? '不可用' : '未安装' }}</span>
+            <span v-if="accelStatus" class="about-accel-badge" :class="{ installed: accelStatus.installed }">{{
+              accelStatus.installed ? '已安装' : accelPhase === 'unsupported' ? '不可用' : '未安装'
+            }}</span>
           </div>
-          <p
-            v-if="accelStatus?.phase === 'unsupported'"
-            class="about-update-status"
-          >{{ accelStatus.message || '当前环境不支持安装 CUDA 加速扩展。' }}</p>
+          <p v-if="accelStatus?.phase === 'unsupported'" class="about-update-status">
+            {{ accelStatus.message || '当前环境不支持安装 CUDA 加速扩展。' }}
+          </p>
           <template v-else-if="accelStatus?.installed">
-            <p class="about-update-status about-update-available">{{ accelStatus.message || 'CUDA 12 加速扩展已安装，本地模型将使用 NVIDIA GPU 加速。' }}</p>
+            <p class="about-update-status about-update-available">
+              {{ accelStatus.message || 'CUDA 12 加速扩展已安装，本地模型将使用 NVIDIA GPU 加速。' }}
+            </p>
             <div class="about-update-actions">
-              <button
-                type="button"
-                class="about-update-primary"
-                @click="removeAccel"
-              >
+              <button type="button" class="about-update-primary" @click="removeAccel">
                 <RotateCcw :size="13" /> 移除加速扩展（恢复 CPU）
               </button>
             </div>
@@ -378,7 +396,11 @@ const percent = computed(() => {
           <template v-else-if="accelPhase === 'downloading'">
             <p class="about-update-status about-update-available">
               {{ accelStatus?.message || '正在下载 CUDA 12 加速扩展…' }}
-              <span v-if="accelPercent > 0">（{{ accelPercent }}%<template v-if="formatBytes(accelStatus?.transferred)"> · {{ formatBytes(accelStatus?.transferred) }} / {{ formatBytes(accelStatus?.total) }}</template>）</span>
+              <span v-if="accelPercent > 0"
+                >（{{ accelPercent }}%<template v-if="formatBytes(accelStatus?.transferred)">
+                  · {{ formatBytes(accelStatus?.transferred) }} / {{ formatBytes(accelStatus?.total) }}</template
+                >）</span
+              >
             </p>
             <div
               v-if="accelPercent > 0"
@@ -392,37 +414,24 @@ const percent = computed(() => {
             </div>
           </template>
           <template v-else>
-            <p
-              class="about-update-status"
-              :class="{ 'about-update-error': accelPhase === 'error' }"
-            >{{
-              accelPhase === 'error' && accelStatus?.message
-                ? accelStatus.message
-                : '精简安装包默认仅含 CPU 推理后端；NVIDIA 显卡可按需下载 CUDA 12 加速扩展，重启应用后生效。'
-            }}</p>
+            <p class="about-update-status" :class="{ 'about-update-error': accelPhase === 'error' }">
+              {{
+                accelPhase === 'error' && accelStatus?.message
+                  ? accelStatus.message
+                  : '精简安装包默认仅含 CPU 推理后端；NVIDIA 显卡可按需下载 CUDA 12 加速扩展，重启应用后生效。'
+              }}
+            </p>
             <div class="about-update-actions">
-              <button
-                type="button"
-                class="about-update-primary"
-                @click="installAccel"
-              >
+              <button type="button" class="about-update-primary" @click="installAccel">
                 <Download :size="13" /> {{ accelPhase === 'error' ? '重试安装' : '下载并安装加速扩展' }}
               </button>
-              <button
-                type="button"
-                class="about-update-link"
-                @click="importAccel"
-              >
-                导入本地扩展包（离线）
-              </button>
+              <button type="button" class="about-update-link" @click="importAccel">导入本地扩展包（离线）</button>
             </div>
           </template>
         </div>
 
         <nav class="about-links" aria-label="Haoyue 相关链接">
-          <a href="https://haoyue.hoilai.com" target="_blank" rel="noreferrer">
-            官网 <ExternalLink :size="13" />
-          </a>
+          <a href="https://haoyue.hoilai.com" target="_blank" rel="noreferrer"> 官网 <ExternalLink :size="13" /> </a>
           <a href="https://haoyue.hoilai.com/doc/" target="_blank" rel="noreferrer">
             文档 <ExternalLink :size="13" />
           </a>

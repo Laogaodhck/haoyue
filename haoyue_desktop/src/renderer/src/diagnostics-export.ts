@@ -75,7 +75,13 @@ export async function exportDiagnosticsToFile(options: DiagnosticsExportOptions)
   const [rawChecks, rawUsage, tail, crashDumps] = await Promise.all([
     safe(requestJson<BundleCheck[]>('doctor.run'), [] as BundleCheck[]),
     safe(requestJson<RawUsageRow[]>('usage.get', { days: usageDays }), [] as RawUsageRow[]),
-    safe(window.haoyue.readDaemonLogTail(options.logLines ?? 400), { text: '', path: '', totalBytes: 0, skippedBytes: 0, error: '' }),
+    safe(window.haoyue.readDaemonLogTail(options.logLines ?? 400), {
+      text: '',
+      path: '',
+      totalBytes: 0,
+      skippedBytes: 0,
+      error: ''
+    }),
     safe(window.haoyue.app.getCrashDumps(), { dir: '', files: [] })
   ])
   const usage: BundleModelUsage[] = (Array.isArray(rawUsage) ? rawUsage : []).map((row) => ({

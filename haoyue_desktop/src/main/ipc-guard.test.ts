@@ -44,14 +44,7 @@ describe('requireAbsolutePath', () => {
     expect(requireAbsolutePath(absolute)).toBe(absolute)
   })
 
-  it.each([
-    [''],
-    ['relative/dir'],
-    ['../escape'],
-    ['C:'],
-    [42],
-    [null],
-  ])('rejects %p', (value) => {
+  it.each([[''], ['relative/dir'], ['../escape'], ['C:'], [42], [null]])('rejects %p', (value) => {
     expect(() => requireAbsolutePath(value)).toThrow('无效的路径参数')
   })
 })

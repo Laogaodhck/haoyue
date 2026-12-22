@@ -54,7 +54,7 @@ export function useScheduledTasks(options: ScheduledTasksOptions) {
   ])
 
   const selectedPreset = computed({
-    get: () => CRON_PRESETS.some((preset) => preset.value === draft.cron) ? draft.cron : '__custom__',
+    get: () => (CRON_PRESETS.some((preset) => preset.value === draft.cron) ? draft.cron : '__custom__'),
     set: (value: string) => {
       customCron.value = value === '__custom__'
       if (value !== '__custom__') draft.cron = value
@@ -241,11 +241,16 @@ export function formatTaskTime(value?: string): string {
 
 export function taskStatusLabel(task: ScheduledTaskInfo): string {
   switch (task.lastStatus) {
-    case 'success': return '上次成功'
-    case 'error': return '上次失败'
-    case 'cancelled': return '已取消'
-    case 'skipped': return '已跳过'
-    default: return '尚未运行'
+    case 'success':
+      return '上次成功'
+    case 'error':
+      return '上次失败'
+    case 'cancelled':
+      return '已取消'
+    case 'skipped':
+      return '已跳过'
+    default:
+      return '尚未运行'
   }
 }
 
@@ -258,5 +263,3 @@ export function outputPreview(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > 160 ? `${flat.slice(0, 160)}…` : flat
 }
-
-

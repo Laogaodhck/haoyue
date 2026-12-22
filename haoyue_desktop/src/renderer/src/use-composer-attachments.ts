@@ -48,18 +48,15 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
     for (const candidate of candidates) {
       // 联动互斥：如果在 files 里存在，立即移除，绝不重复展示
       if (candidate.path) {
-        files.value = files.value.filter(
-          (file) => file.path.toLowerCase() !== candidate.path!.toLowerCase()
-        )
+        files.value = files.value.filter((file) => file.path.toLowerCase() !== candidate.path!.toLowerCase())
       } else {
-        files.value = files.value.filter(
-          (file) => file.name.toLowerCase() !== candidate.name.toLowerCase()
-        )
+        files.value = files.value.filter((file) => file.name.toLowerCase() !== candidate.name.toLowerCase())
       }
 
-      const isDup = images.value.some((img) =>
-        (candidate.path && img.path && img.path.toLowerCase() === candidate.path.toLowerCase()) ||
-        img.name === candidate.name
+      const isDup = images.value.some(
+        (img) =>
+          (candidate.path && img.path && img.path.toLowerCase() === candidate.path.toLowerCase()) ||
+          img.name === candidate.name
       )
       if (isDup) continue
 
@@ -91,7 +88,11 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
     const name = path.split(/[/\\]/).pop() || 'file'
 
     // 联动互斥：如果已在图片预览列表中，绝不重复作为文件展示
-    if (images.value.some((img) => img.path?.toLowerCase() === path.toLowerCase() || img.name.toLowerCase() === name.toLowerCase())) {
+    if (
+      images.value.some(
+        (img) => img.path?.toLowerCase() === path.toLowerCase() || img.name.toLowerCase() === name.toLowerCase()
+      )
+    ) {
       return false
     }
 
@@ -154,13 +155,15 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
         if (isImg && options.supportsImages()) {
           const fileData = await window.haoyue.readFileBase64?.(path)
           if (fileData) {
-            addImages([{
-              name,
-              mediaType: fileData.mediaType,
-              data: fileData.data,
-              sizeBytes: fileData.sizeBytes,
-              path
-            }])
+            addImages([
+              {
+                name,
+                mediaType: fileData.mediaType,
+                data: fileData.data,
+                sizeBytes: fileData.sizeBytes,
+                path
+              }
+            ])
             continue
           }
         }
@@ -185,16 +188,18 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
 
     if (imageItemFiles.length > 0 && options.supportsImages()) {
       try {
-        const candidates = await Promise.all(imageItemFiles.map(async (file, index) => {
-          const nativePath = nativePathOf(file)
-          return {
-            name: file.name && file.name !== 'image.png' ? file.name : clipboardImageName(file.type, index),
-            mediaType: file.type,
-            data: await readClipboardFile(file),
-            sizeBytes: file.size,
-            path: nativePath || undefined
-          }
-        }))
+        const candidates = await Promise.all(
+          imageItemFiles.map(async (file, index) => {
+            const nativePath = nativePathOf(file)
+            return {
+              name: file.name && file.name !== 'image.png' ? file.name : clipboardImageName(file.type, index),
+              mediaType: file.type,
+              data: await readClipboardFile(file),
+              sizeBytes: file.size,
+              path: nativePath || undefined
+            }
+          })
+        )
         options.notice.value = addImages(candidates)
         handledImage = true
       } catch (error) {
@@ -215,13 +220,15 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
       if (isImg && options.supportsImages()) {
         try {
           const data = await readClipboardFile(file)
-          addImages([{
-            name: file.name,
-            mediaType: file.type || 'image/png',
-            data,
-            sizeBytes: file.size,
-            path: nativePath
-          }])
+          addImages([
+            {
+              name: file.name,
+              mediaType: file.type || 'image/png',
+              data,
+              sizeBytes: file.size,
+              path: nativePath
+            }
+          ])
           handledImage = true
         } catch {
           if (addFileByPath(nativePath, file.size)) handledFile = true
@@ -270,14 +277,20 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
         // 图片格式且当前模型支持视觉：只作为图片卡片添加
         try {
           const data = await readClipboardFile(file)
-          const mediaType = file.type || (file.name.toLowerCase().endsWith('.jpg') || file.name.toLowerCase().endsWith('.jpeg') ? 'image/jpeg' : 'image/png')
-          const warning = addImages([{
-            name: file.name,
-            mediaType,
-            data,
-            sizeBytes: file.size,
-            path: nativePath || undefined
-          }])
+          const mediaType =
+            file.type ||
+            (file.name.toLowerCase().endsWith('.jpg') || file.name.toLowerCase().endsWith('.jpeg')
+              ? 'image/jpeg'
+              : 'image/png')
+          const warning = addImages([
+            {
+              name: file.name,
+              mediaType,
+              data,
+              sizeBytes: file.size,
+              path: nativePath || undefined
+            }
+          ])
           if (warning) options.notice.value = warning
           else addedImageCount++
         } catch {
@@ -294,7 +307,9 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
     if (addedFileCount > 0) notices.push(`已附加 ${addedFileCount} 个文件`)
     if (notices.length > 0) {
       dropNotice.value = notices.join('，')
-      window.setTimeout(() => { dropNotice.value = '' }, 3000)
+      window.setTimeout(() => {
+        dropNotice.value = ''
+      }, 3000)
     }
   }
 
@@ -313,13 +328,15 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
       if (isImageFile(name) && options.supportsImages()) {
         const fileData = await window.haoyue?.readFileBase64?.(path)
         if (fileData) {
-          const warning = addImages([{
-            name,
-            mediaType: fileData.mediaType,
-            data: fileData.data,
-            sizeBytes: fileData.sizeBytes,
-            path
-          }])
+          const warning = addImages([
+            {
+              name,
+              mediaType: fileData.mediaType,
+              data: fileData.data,
+              sizeBytes: fileData.sizeBytes,
+              path
+            }
+          ])
           if (warning) warnings.push(warning)
           else addedImageCount++
           continue
@@ -334,18 +351,24 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
     if (addedFileCount > 0) notices.push(`已附加 ${addedFileCount} 个文件`)
     if (notices.length > 0) {
       dropNotice.value = notices.join('，')
-      window.setTimeout(() => { dropNotice.value = '' }, 3000)
+      window.setTimeout(() => {
+        dropNotice.value = ''
+      }, 3000)
     }
   }
 
   // Tauri 壳没有 Electron 的 getPathForFile，改为订阅主进程原生拖放事件（仅 Tauri 桥接提供该扩展）。
-  const onDropFiles = (window as unknown as {
-    haoyue?: { onDropFiles?: (listener: (paths: string[]) => void) => Promise<() => void> }
-  }).haoyue?.onDropFiles
+  const onDropFiles = (
+    window as unknown as {
+      haoyue?: { onDropFiles?: (listener: (paths: string[]) => void) => Promise<() => void> }
+    }
+  ).haoyue?.onDropFiles
   if (typeof onDropFiles === 'function') {
     let disposed = false
     let disposeDrop: (() => void) | null = null
-    void onDropFiles((paths) => { void addDroppedPaths(paths) })
+    void onDropFiles((paths) => {
+      void addDroppedPaths(paths)
+    })
       .then((dispose) => {
         if (disposed) dispose()
         else disposeDrop = dispose
@@ -392,13 +415,15 @@ export function useComposerAttachments(options: ComposerAttachmentOptions) {
       if (isImageFile(file.name)) {
         const fileData = await window.haoyue?.readFileBase64?.(file.path)
         if (fileData) {
-          addImages([{
-            name: file.name,
-            mediaType: fileData.mediaType,
-            data: fileData.data,
-            sizeBytes: fileData.sizeBytes,
-            path: file.path
-          }])
+          addImages([
+            {
+              name: file.name,
+              mediaType: fileData.mediaType,
+              data: fileData.data,
+              sizeBytes: fileData.sizeBytes,
+              path: file.path
+            }
+          ])
           continue
         }
       }

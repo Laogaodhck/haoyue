@@ -11,7 +11,9 @@ export interface GlobalShortcutDeps {
 }
 
 /** 全局键盘流：Ctrl+K 任务搜索、Ctrl+F 会话内搜索、Ctrl+. / Esc 停止回合、Esc 拒绝审批。 */
-export function useGlobalShortcuts(deps: GlobalShortcutDeps): { handleGlobalShortcuts: (event: KeyboardEvent) => void } {
+export function useGlobalShortcuts(deps: GlobalShortcutDeps): {
+  handleGlobalShortcuts: (event: KeyboardEvent) => void
+} {
   function handleGlobalShortcuts(event: KeyboardEvent): void {
     if (event.key === 'Escape' && deps.hasPendingApproval()) {
       event.preventDefault()

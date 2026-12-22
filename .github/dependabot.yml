@@ -3,6 +3,8 @@ version: 2
 # - npm：桌面端 pnpm 依赖（含 pnpm.overrides 的手动钉版，升级后需同步锁文件）
 # - nuget：中央包管理 Directory.Packages.props 管理的 .NET 依赖
 # - github-actions：工作流 action 版本
+# - cargo：Rust/Tauri 壳依赖（haoyue_desktop/src-tauri/Cargo.toml）
+# - pip：Python 工具与连接器测试依赖（requirements-dev.txt）
 # 供应链安全公告的被动巡检见 .github/workflows/security-audit.yml
 updates:
   - package-ecosystem: "npm"
@@ -34,6 +36,44 @@ updates:
     open-pull-requests-limit: 5
     groups:
       nuget-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  - package-ecosystem: "cargo"
+    directory: "/haoyue_desktop/src-tauri"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    groups:
+      rust-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-patch:
         patterns:
           - "*"
         update-types:

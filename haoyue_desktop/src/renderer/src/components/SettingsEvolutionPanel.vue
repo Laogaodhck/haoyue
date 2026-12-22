@@ -131,13 +131,14 @@ async function setEvolutionConfig(payload: {
     evolutionThresholdEnabled.value = config.thresholdEnabled ?? false
     evolutionThresholdSignals.value = clampThresholdSignals(config.thresholdSignals ?? 5)
     const parts: string[] = []
-    if (evolutionAutoReflect.value)
-      parts.push(`每 ${formatInterval(evolutionIntervalMinutes.value)} 复盘一次`)
-    if (evolutionThresholdEnabled.value)
-      parts.push(`缺陷累计 ${evolutionThresholdSignals.value} 条即提前复盘`)
-    emit('notice', parts.length > 0
-      ? `自动反思已开启：${parts.join('，或')}；技能草稿始终等待人工审阅`
-      : '自动反思已关闭：仅手动触发反思回合')
+    if (evolutionAutoReflect.value) parts.push(`每 ${formatInterval(evolutionIntervalMinutes.value)} 复盘一次`)
+    if (evolutionThresholdEnabled.value) parts.push(`缺陷累计 ${evolutionThresholdSignals.value} 条即提前复盘`)
+    emit(
+      'notice',
+      parts.length > 0
+        ? `自动反思已开启：${parts.join('，或')}；技能草稿始终等待人工审阅`
+        : '自动反思已关闭：仅手动触发反思回合'
+    )
   } catch (reason) {
     evolutionAutoReflect.value = previous.autoReflect
     evolutionIntervalMinutes.value = previous.intervalMinutes
@@ -203,12 +204,14 @@ async function decideEvolutionCandidate(
       ...(promptOverride !== undefined ? { prompt: promptOverride } : {})
     })
     evolutionCandidates.value = await requestJson<EvolutionCandidate[]>('evolution.pending-list')
-    emit('notice',
+    emit(
+      'notice',
       decision === 'adopt'
         ? `已采纳「${candidate.skillName}」：技能进入正式目录，下一次扫描即生效`
         : decision === 'defer'
           ? `已暂缓「${candidate.skillName}」：草稿保留在待审清单，随时可以继续审阅`
-          : `已丢弃「${candidate.skillName}」`)
+          : `已丢弃「${candidate.skillName}」`
+    )
     collapseDraftWorkbench()
   } catch (reason) {
     fail(reason)
@@ -262,13 +265,16 @@ async function refreshAfterReflect(details: Record<string, unknown>): Promise<vo
   }
   const num = (key: string): number | undefined =>
     typeof details[key] === 'number' ? (details[key] as number) : undefined
-  emit('notice', reflectionOutcomeText({
-    processed: num('processed'),
-    candidates: num('candidates'),
-    noAction: num('noAction'),
-    skipped: num('skipped'),
-    error: typeof details.error === 'string' ? details.error : undefined
-  }))
+  emit(
+    'notice',
+    reflectionOutcomeText({
+      processed: num('processed'),
+      candidates: num('candidates'),
+      noAction: num('noAction'),
+      skipped: num('skipped'),
+      error: typeof details.error === 'string' ? details.error : undefined
+    })
+  )
 }
 
 onMounted(loadEvolution)
@@ -300,8 +306,10 @@ defineExpose({ refreshAfterReflect })
         <small>缺陷信号折算成健康分（0-100）：负反馈与工具反复失败扣分最重，分数越低越值得安排一次反思</small>
       </div>
       <div v-if="evolutionHealth" class="health-summary">
-        <span class="health-score"
-          :class="evolutionHealth.score >= 90 ? 'good' : evolutionHealth.score >= 60 ? 'fair' : 'poor'">
+        <span
+          class="health-score"
+          :class="evolutionHealth.score >= 90 ? 'good' : evolutionHealth.score >= 60 ? 'fair' : 'poor'"
+        >
           {{ evolutionHealth.score }}
         </span>
         <span class="health-grade">{{ evolutionHealth.grade }}</span>
@@ -309,8 +317,11 @@ defineExpose({ refreshAfterReflect })
     </div>
     <div v-if="evolutionTrend.length > 0" class="trend-bars">
       <div v-for="point in evolutionTrend" :key="point.date" class="trend-bar-item" :title="trendTitle(point)">
-        <div class="trend-bar" :class="{ empty: trendTotal(point) === 0 }"
-          :style="{ height: `${Math.max(4, Math.round((trendTotal(point) / trendMax(evolutionTrend)) * 56))}px` }" />
+        <div
+          class="trend-bar"
+          :class="{ empty: trendTotal(point) === 0 }"
+          :style="{ height: `${Math.max(4, Math.round((trendTotal(point) / trendMax(evolutionTrend)) * 56))}px` }"
+        />
         <span class="trend-bar-label">{{ point.date.slice(5) }}</span>
       </div>
     </div>
@@ -325,11 +336,17 @@ defineExpose({ refreshAfterReflect })
     <label class="provider-enabled-row">
       <span>
         <strong>定时反思</strong>
-        <small>按固定间隔在后台运行反思回合：复盘最近的失败信号并起草技能。技能草稿始终等待人工采纳，不会自动生效。</small>
+        <small
+          >按固定间隔在后台运行反思回合：复盘最近的失败信号并起草技能。技能草稿始终等待人工采纳，不会自动生效。</small
+        >
       </span>
-      <input v-model="evolutionAutoReflect" class="sr-only" type="checkbox"
+      <input
+        v-model="evolutionAutoReflect"
+        class="sr-only"
+        type="checkbox"
         :disabled="action === 'evolution.config'"
-        @change="setEvolutionConfig({ autoReflect: evolutionAutoReflect })" />
+        @change="setEvolutionConfig({ autoReflect: evolutionAutoReflect })"
+      />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
     </label>
     <div class="settings-row">
@@ -337,18 +354,30 @@ defineExpose({ refreshAfterReflect })
         <strong>反思间隔</strong>
         <small>定时反思的触发周期，当前每 {{ formatInterval(evolutionIntervalMinutes) }} 复盘一次</small>
       </div>
-      <SelectMenu :model-value="String(evolutionIntervalMinutes)" class="settings-select select-compact"
-        :options="intervalOptions" label="反思间隔" :disabled="action === 'evolution.config'"
-        @update:model-value="changeInterval" />
+      <SelectMenu
+        :model-value="String(evolutionIntervalMinutes)"
+        class="settings-select select-compact"
+        :options="intervalOptions"
+        label="反思间隔"
+        :disabled="action === 'evolution.config'"
+        @update:model-value="changeInterval"
+      />
     </div>
     <label class="provider-enabled-row">
       <span>
         <strong>阈值反思</strong>
-        <small>与定时反思并存：待处理的缺陷信号达到阈值即提前触发反思回合（两次自动反思至少间隔 30 分钟），适合故障频发时加快进化节奏。</small>
+        <small
+          >与定时反思并存：待处理的缺陷信号达到阈值即提前触发反思回合（两次自动反思至少间隔 30
+          分钟），适合故障频发时加快进化节奏。</small
+        >
       </span>
-      <input v-model="evolutionThresholdEnabled" class="sr-only" type="checkbox"
+      <input
+        v-model="evolutionThresholdEnabled"
+        class="sr-only"
+        type="checkbox"
         :disabled="action === 'evolution.config'"
-        @change="setEvolutionConfig({ thresholdEnabled: evolutionThresholdEnabled })" />
+        @change="setEvolutionConfig({ thresholdEnabled: evolutionThresholdEnabled })"
+      />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
     </label>
     <div v-if="evolutionThresholdEnabled" class="settings-row">
@@ -356,9 +385,15 @@ defineExpose({ refreshAfterReflect })
         <strong>触发阈值</strong>
         <small>待处理的缺陷信号达到 {{ evolutionThresholdSignals }} 条即自动反思</small>
       </div>
-      <input class="text-input threshold-input" type="number" min="1" max="50"
-        :value="evolutionThresholdSignals" :disabled="action === 'evolution.config'"
-        @change="setEvolutionConfig({ thresholdSignals: Number(($event.target as HTMLInputElement).value) })" />
+      <input
+        class="text-input threshold-input"
+        type="number"
+        min="1"
+        max="50"
+        :value="evolutionThresholdSignals"
+        :disabled="action === 'evolution.config'"
+        @change="setEvolutionConfig({ thresholdSignals: Number(($event.target as HTMLInputElement).value) })"
+      />
     </div>
   </section>
 
@@ -378,7 +413,9 @@ defineExpose({ refreshAfterReflect })
           <span class="inline-badge" :class="severityClass(report.severity)">{{ severityLabel(report.severity) }}</span>
           <span v-if="report.occurrences > 1" class="inline-badge">{{ report.occurrences }} 次</span>
         </div>
-        <small :title="report.errorSummary ?? ''">{{ report.errorSummary || report.toolName || report.fingerprint }}</small>
+        <small :title="report.errorSummary ?? ''">{{
+          report.errorSummary || report.toolName || report.fingerprint
+        }}</small>
       </div>
       <span class="version-text" :title="report.lastSeen">{{ relativeTime(report.lastSeen) }}</span>
     </div>
@@ -403,42 +440,72 @@ defineExpose({ refreshAfterReflect })
           <small :title="candidate.summary ?? ''">{{ candidate.summary || '反思产出候选技能' }}</small>
         </div>
         <div class="row-controls">
-          <button class="secondary-button" :disabled="action.startsWith('evolution.decide')"
-            @click="expandedCandidateFingerprint === candidate.fingerprint
-              ? collapseDraftWorkbench()
-              : expandDraftWorkbench(candidate)">
+          <button
+            class="secondary-button"
+            :disabled="action.startsWith('evolution.decide')"
+            @click="
+              expandedCandidateFingerprint === candidate.fingerprint
+                ? collapseDraftWorkbench()
+                : expandDraftWorkbench(candidate)
+            "
+          >
             {{ expandedCandidateFingerprint === candidate.fingerprint ? '收起' : '查看草稿' }}
           </button>
-          <button v-if="candidate.status !== 'deferred'" class="icon-button compact" title="暂缓：保留草稿稍后审阅"
+          <button
+            v-if="candidate.status !== 'deferred'"
+            class="icon-button compact"
+            title="暂缓：保留草稿稍后审阅"
             :disabled="action.startsWith('evolution.decide')"
-            @click="decideEvolutionCandidate(candidate, 'defer')">
+            @click="decideEvolutionCandidate(candidate, 'defer')"
+          >
             <Clock :size="15" />
           </button>
-          <button class="icon-button compact" title="丢弃该草稿"
+          <button
+            class="icon-button compact"
+            title="丢弃该草稿"
             :disabled="action.startsWith('evolution.decide')"
-            @click="decideEvolutionCandidate(candidate, 'reject')">
+            @click="decideEvolutionCandidate(candidate, 'reject')"
+          >
             <X :size="15" />
           </button>
         </div>
       </div>
       <div v-if="expandedCandidateFingerprint === candidate.fingerprint" class="draft-workbench">
         <div v-if="(candidate.files?.length ?? 0) > 0" class="draft-file-tabs" role="tablist">
-          <button v-for="file in candidate.files" :key="file.name" role="tab"
+          <button
+            v-for="file in candidate.files"
+            :key="file.name"
+            role="tab"
             :class="{ active: activeDraftFile(candidate)?.name === file.name }"
-            @click="selectDraftFile(candidate, file.name)">{{ file.name }}</button>
+            @click="selectDraftFile(candidate, file.name)"
+          >
+            {{ file.name }}
+          </button>
         </div>
-        <pre v-if="activeDraftFile(candidate)" class="draft-file-preview">{{ activeDraftFile(candidate)?.content }}</pre>
+        <pre v-if="activeDraftFile(candidate)" class="draft-file-preview">{{
+          activeDraftFile(candidate)?.content
+        }}</pre>
         <div class="draft-prompt-editor">
           <label class="field-label" for="draft-prompt-rewrite">提示词改写（可选）</label>
-          <textarea id="draft-prompt-rewrite" v-model="promptDraft" class="text-input" rows="5"
-            :placeholder="candidate.files?.some((file) => file.name === 'prompt.txt')
-              ? '修改后点「保存并采纳」，改写内容会替换草稿的 prompt.txt'
-              : '该草稿没有 prompt.txt 文件'"
-            @input="promptDirty = true" />
+          <textarea
+            id="draft-prompt-rewrite"
+            v-model="promptDraft"
+            class="text-input"
+            rows="5"
+            :placeholder="
+              candidate.files?.some((file) => file.name === 'prompt.txt')
+                ? '修改后点「保存并采纳」，改写内容会替换草稿的 prompt.txt'
+                : '该草稿没有 prompt.txt 文件'
+            "
+            @input="promptDirty = true"
+          />
         </div>
         <div class="draft-workbench-actions">
-          <button class="primary-button" :disabled="action.startsWith('evolution.decide')"
-            @click="decideEvolutionCandidate(candidate, 'adopt', promptOverrideFor())">
+          <button
+            class="primary-button"
+            :disabled="action.startsWith('evolution.decide')"
+            @click="decideEvolutionCandidate(candidate, 'adopt', promptOverrideFor())"
+          >
             <Check :size="14" /> {{ promptDirty ? '保存并采纳' : '采纳' }}
           </button>
         </div>

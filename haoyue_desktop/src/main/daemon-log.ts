@@ -1,4 +1,15 @@
-import { closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readSync, renameSync, statSync, type WriteStream } from 'node:fs'
+import {
+  closeSync,
+  createWriteStream,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  statSync,
+  type WriteStream
+} from 'node:fs'
 import { join } from 'node:path'
 
 const maxLogBytes = 8 * 1024 * 1024
@@ -27,8 +38,7 @@ export function openDaemonLogSink(logDir: string): DaemonLogSink {
   try {
     mkdirSync(logDir, { recursive: true })
     const path = join(logDir, 'daemon.log')
-    if (existsSync(path) && statSync(path).size > maxLogBytes)
-      renameSync(path, join(logDir, 'daemon.prev.log'))
+    if (existsSync(path) && statSync(path).size > maxLogBytes) renameSync(path, join(logDir, 'daemon.prev.log'))
     stream = createWriteStream(path, { flags: 'a' })
   } catch {
     return silentSink

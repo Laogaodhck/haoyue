@@ -124,7 +124,13 @@ onBeforeUnmount(() => {
   unsubscribe = null
 })
 
-watch(() => props.open, (open) => { if (open) void load() }, { immediate: true })
+watch(
+  () => props.open,
+  (open) => {
+    if (open) void load()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -149,12 +155,20 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
     <p v-else-if="note" class="background-tasks-note is-ok">{{ note }}</p>
 
     <div v-if="composerOpen" class="background-tasks-composer">
-      <textarea v-model="draft" rows="3" placeholder="描述要让智能体在后台完成的事，例如：把 docs/ 下所有过期的接口说明更新到最新实现" />
+      <textarea
+        v-model="draft"
+        rows="3"
+        placeholder="描述要让智能体在后台完成的事，例如：把 docs/ 下所有过期的接口说明更新到最新实现"
+      />
       <div class="background-tasks-composer-actions">
         <small>{{ workspacePath ? `工作区：${workspacePath}` : '未绑定项目：使用全局工作区' }}</small>
         <button type="button" class="secondary-button" @click="composerOpen = false">取消</button>
-        <button type="button" class="secondary-button primary-action"
-          :disabled="!draft.trim() || busy === 'start'" @click="dispatch">
+        <button
+          type="button"
+          class="secondary-button primary-action"
+          :disabled="!draft.trim() || busy === 'start'"
+          @click="dispatch"
+        >
           <LoaderCircle v-if="busy === 'start'" class="spin" :size="14" />
           <Play v-else :size="14" /> 派发
         </button>
@@ -166,25 +180,44 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
     </p>
 
     <ul v-else class="background-tasks-list">
-      <li v-for="task in tasks" :key="task.id" class="background-task-row"
-        :class="{ 'is-running': task.status === 'running' }">
+      <li
+        v-for="task in tasks"
+        :key="task.id"
+        class="background-task-row"
+        :class="{ 'is-running': task.status === 'running' }"
+      >
         <button type="button" class="background-task-main" @click="toggle(task)">
           <span class="background-task-status" :class="`is-${task.status}`">{{ statusLabel[task.status] }}</span>
           <span class="background-task-prompt">{{ task.prompt }}</span>
           <span class="background-task-time">{{ shortTime(task.createdAt) }}</span>
         </button>
         <div class="background-task-controls">
-          <button v-if="task.status === 'running'" type="button" class="icon-button compact danger-icon"
-            title="取消该后台任务" :disabled="busy === `cancel:${task.id}`" @click="cancel(task)">
+          <button
+            v-if="task.status === 'running'"
+            type="button"
+            class="icon-button compact danger-icon"
+            title="取消该后台任务"
+            :disabled="busy === `cancel:${task.id}`"
+            @click="cancel(task)"
+          >
             <LoaderCircle v-if="busy === `cancel:${task.id}`" class="spin" :size="14" />
             <Ban v-else :size="14" />
           </button>
-          <button v-if="task.sessionId" type="button" class="icon-button compact" title="打开对应会话"
-            @click="emit('openSession', task.sessionId!)">
+          <button
+            v-if="task.sessionId"
+            type="button"
+            class="icon-button compact"
+            title="打开对应会话"
+            @click="emit('openSession', task.sessionId!)"
+          >
             <ExternalLink :size="14" />
           </button>
-          <button type="button" class="icon-button compact" :title="expanded === task.id ? '收起' : '展开详情'"
-            @click="toggle(task)">
+          <button
+            type="button"
+            class="icon-button compact"
+            :title="expanded === task.id ? '收起' : '展开详情'"
+            @click="toggle(task)"
+          >
             <X v-if="expanded === task.id" :size="14" />
             <span v-else class="background-task-more">···</span>
           </button>
@@ -256,8 +289,12 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
   font-size: 12px;
 }
 
-.background-tasks-note.is-ok { color: var(--accent); }
-.background-tasks-note.is-error { color: var(--danger); }
+.background-tasks-note.is-ok {
+  color: var(--accent);
+}
+.background-tasks-note.is-error {
+  color: var(--danger);
+}
 
 .background-tasks-composer {
   display: flex;
@@ -346,10 +383,22 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
   border-radius: 999px;
 }
 
-.background-task-status.is-running { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
-.background-task-status.is-completed { color: var(--success); background: color-mix(in srgb, var(--success) 12%, transparent); }
-.background-task-status.is-failed { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
-.background-task-status.is-cancelled { color: var(--text-muted); background: var(--surface-hover); }
+.background-task-status.is-running {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.background-task-status.is-completed {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+.background-task-status.is-failed {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.background-task-status.is-cancelled {
+  color: var(--text-muted);
+  background: var(--surface-hover);
+}
 
 .background-task-prompt {
   flex: 1;
@@ -394,7 +443,10 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
   font-size: 11px;
 }
 
-.background-task-detail-row span { flex: 0 0 44px; color: var(--text-muted); }
+.background-task-detail-row span {
+  flex: 0 0 44px;
+  color: var(--text-muted);
+}
 
 .background-task-detail-row code {
   min-width: 0;
@@ -404,7 +456,11 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
   white-space: nowrap;
 }
 
-.background-task-detail-error { margin: 0; color: var(--danger); font-size: 11px; }
+.background-task-detail-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 11px;
+}
 
 .background-task-output {
   max-height: 220px;
@@ -420,7 +476,11 @@ watch(() => props.open, (open) => { if (open) void load() }, { immediate: true }
   border-radius: 8px;
 }
 
-.background-task-detail-empty { margin: 0; color: var(--text-muted); font-size: 11px; }
+.background-task-detail-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
 
 .background-tasks-footer {
   margin: 0;

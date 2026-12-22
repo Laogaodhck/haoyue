@@ -44,7 +44,9 @@ export function useComposerRecording(options: ComposerRecordingOptions) {
     } catch (error) {
       options.notice.value = isSpeechUnavailableError(error)
         ? '尚未配置语音服务（speech.apiKey）。请到「设置 → 语音服务」填写火山方舟语音 Key。'
-        : (error instanceof Error ? error.message : '语音转写失败')
+        : error instanceof Error
+          ? error.message
+          : '语音转写失败'
     } finally {
       recordingBusy.value = false
     }

@@ -215,17 +215,17 @@ async function main() {
     await session.evaluate(`document.querySelector('.window-controls button[aria-label="最大化"]').click()`)
     await waitFor('最大化生效', async () =>
       (await session.evaluate(`document.querySelector('.window-controls button[aria-label="向下还原"]') !== null`)) &&
-      (await session.evaluate(`window.__TAURI__.core.invoke('window_maximized')`)) === true
+      (await session.evaluate(`window.__TAURI_INTERNALS__.invoke('window_maximized')`)) === true
     )
     await session.evaluate(`document.querySelector('.window-controls button[aria-label="向下还原"]').click()`)
     await waitFor('还原生效', async () =>
       (await session.evaluate(`document.querySelector('.window-controls button[aria-label="最大化"]') !== null`)) &&
-      (await session.evaluate(`window.__TAURI__.core.invoke('window_maximized')`)) === false
+      (await session.evaluate(`window.__TAURI_INTERNALS__.invoke('window_maximized')`)) === false
     )
     record('自绘最大化 / 向下还原按钮切换与主进程窗口状态一致')
 
     // 3. 托盘与全局快捷键注册探针
-    const probe = await session.evaluate(`window.__TAURI__.core.invoke('e2e_runtime_probe')`)
+    const probe = await session.evaluate(`window.__TAURI_INTERNALS__.invoke('e2e_runtime_probe')`)
     assert(probe?.trayReady === true, `托盘未创建：${JSON.stringify(probe)}`)
     assert(Number(probe?.shortcutCount) >= 1, `全局快捷键绑定未初始化：${JSON.stringify(probe)}`)
     record('托盘已创建 + 全局快捷键绑定已初始化', `shortcutCount=${probe.shortcutCount}`)
@@ -301,7 +301,7 @@ async function main() {
     record('帮助菜单 / 关于弹窗：版本、更新通道与 CUDA 12 扩展面板渲染正确', `状态=${about.badge}，${about.version}`)
 
     // 6. 审批交互弹窗：通过 E2E 探针命令触发真实 approval 窗口并核对页面
-    const shown = await session.evaluate(`window.__TAURI__.core.invoke('e2e_show_approval')`)
+    const shown = await session.evaluate(`window.__TAURI_INTERNALS__.invoke('e2e_show_approval')`)
     assert(shown === true, `审批弹窗未弹出：${JSON.stringify(shown)}；应用输出：${stderr.slice(-1000)}`)
     const approvalTarget = await waitFor('审批弹窗 CDP 目标', async () => {
       const targets = await listTargets(port)
@@ -329,7 +329,7 @@ async function main() {
     // 点击「在应用中查看」：收起弹窗并回到主窗口（不会向 Runtime 发送审批决定）
     await approvalSession.evaluate(`document.querySelector('#open-main').click()`)
     await waitFor('审批弹窗收起（待审批内容清空）', async () =>
-      await session.evaluate(`window.__TAURI__.core.invoke('approval_current').then((value) => value === null)`)
+      await session.evaluate(`window.__TAURI_INTERNALS__.invoke('approval_current').then((value) => value === null)`)
     )
     record('审批弹窗：内容渲染与按钮完整，点击「在应用中查看」可收起并回到主窗口')
   } finally {

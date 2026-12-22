@@ -16,12 +16,15 @@ import MarkdownIt from 'markdown-it'
 import { computed, nextTick, ref, watch } from 'vue'
 import { renderStreamingContent, restoreFences } from '../streaming-markdown'
 
-const props = withDefaults(defineProps<{
-  content: string
-  /** True while this bubble is actively streaming: skips the expensive katex pass so
-   * the reply renders as plain $…$ text until the turn finishes, then renders once. */
-  streaming?: boolean
-}>(), { streaming: false })
+const props = withDefaults(
+  defineProps<{
+    content: string
+    /** True while this bubble is actively streaming: skips the expensive katex pass so
+     * the reply renders as plain $…$ text until the turn finishes, then renders once. */
+    streaming?: boolean
+  }>(),
+  { streaming: false }
+)
 
 hljs.registerLanguage('bash', bash)
 hljs.registerLanguage('csharp', csharp)
@@ -66,9 +69,10 @@ md.renderer.rules.fence = (tokens, index, _options, env) => {
   // flush window, and highlighting every fence each time is a main-thread sink for
   // long replies. The final pass (streaming=false) renders the colors once.
   const streaming = Boolean((env as { streaming?: boolean } | undefined)?.streaming)
-  const highlighted = !streaming && language && hljs.getLanguage(language)
-    ? hljs.highlight(token.content, { language, ignoreIllegals: true }).value
-    : md.utils.escapeHtml(token.content)
+  const highlighted =
+    !streaming && language && hljs.getLanguage(language)
+      ? hljs.highlight(token.content, { language, ignoreIllegals: true }).value
+      : md.utils.escapeHtml(token.content)
   const encoded = encodeURIComponent(token.content)
   const label = language || 'text'
   return `<div class="code-block"><div class="code-header"><span>${md.utils.escapeHtml(label)}</span><button class="copy-code" data-code="${encoded}">复制</button></div><pre><code class="hljs language-${md.utils.escapeHtml(language)}">${highlighted}</code></pre></div>`
@@ -139,8 +143,7 @@ function cacheBlock(source: string, html: string): void {
   }
 }
 
-const fallbackBlock = (source: string): string =>
-  `<pre class="unclosed-fence">${md.utils.escapeHtml(source)}</pre>`
+const fallbackBlock = (source: string): string => `<pre class="unclosed-fence">${md.utils.escapeHtml(source)}</pre>`
 
 const rendered = computed(() => {
   // 定稿：全量渲染（与改造前完全一致，含公式/高亮/mermaid 布局）。
@@ -150,7 +153,7 @@ const rendered = computed(() => {
     renderBlock: (source, finalized) => renderUnit(source, !finalized),
     cache: blockCache,
     renderFallback: fallbackBlock,
-    cacheBlock,
+    cacheBlock
   }).html
 })
 
@@ -194,7 +197,13 @@ async function renderMermaid(): Promise<void> {
   }
 }
 
-watch(rendered, () => { void nextTick(() => void renderMermaid()) }, { immediate: true })
+watch(
+  rendered,
+  () => {
+    void nextTick(() => void renderMermaid())
+  },
+  { immediate: true }
+)
 
 async function handleClick(event: MouseEvent): Promise<void> {
   const target = (event.target as HTMLElement).closest<HTMLButtonElement>('.copy-code')
@@ -202,7 +211,9 @@ async function handleClick(event: MouseEvent): Promise<void> {
   await navigator.clipboard.writeText(decodeURIComponent(target.dataset.code))
   const previous = target.textContent
   target.textContent = '已复制'
-  window.setTimeout(() => { target.textContent = previous }, 1500) // H20: unified feedback duration
+  window.setTimeout(() => {
+    target.textContent = previous
+  }, 1500) // H20: unified feedback duration
 }
 </script>
 

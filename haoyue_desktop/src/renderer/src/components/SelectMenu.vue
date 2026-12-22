@@ -11,20 +11,23 @@ interface SelectOption {
   disabled?: boolean
 }
 
-const props = withDefaults(defineProps<{
-  modelValue: string
-  options: SelectOption[]
-  label: string
-  disabled?: boolean
-  placeholder?: string
-  menuMinWidth?: number
-  searchable?: boolean
-}>(), {
-  disabled: false,
-  placeholder: '请选择',
-  menuMinWidth: 180,
-  searchable: false
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    options: SelectOption[]
+    label: string
+    disabled?: boolean
+    placeholder?: string
+    menuMinWidth?: number
+    searchable?: boolean
+  }>(),
+  {
+    disabled: false,
+    placeholder: '请选择',
+    menuMinWidth: 180,
+    searchable: false
+  }
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -50,13 +53,16 @@ const selectedOption = computed(() => props.options[selectedIndex.value])
 const visibleOptions = computed(() => {
   const needle = query.value.trim().toLocaleLowerCase()
   if (!props.searchable || !needle) return props.options
-  return props.options.filter((option) =>
-    option.label.toLocaleLowerCase().includes(needle)
-    || option.value.toLocaleLowerCase().includes(needle)
-    || (option.description?.toLocaleLowerCase().includes(needle) ?? false))
+  return props.options.filter(
+    (option) =>
+      option.label.toLocaleLowerCase().includes(needle) ||
+      option.value.toLocaleLowerCase().includes(needle) ||
+      (option.description?.toLocaleLowerCase().includes(needle) ?? false)
+  )
 })
 const selectedVisibleIndex = computed(() =>
-  visibleOptions.value.findIndex((option) => option.value === props.modelValue))
+  visibleOptions.value.findIndex((option) => option.value === props.modelValue)
+)
 
 function firstEnabledIndex(): number {
   return visibleOptions.value.findIndex((option) => !option.disabled)
@@ -97,7 +103,12 @@ function positionMenu(): void {
   const left = Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge))
 
   menuStyle.value = placeAbove
-    ? { left: `${left}px`, bottom: `${window.innerHeight - rect.top + gap}px`, width: `${width}px`, maxHeight: `${maxHeight}px` }
+    ? {
+        left: `${left}px`,
+        bottom: `${window.innerHeight - rect.top + gap}px`,
+        width: `${width}px`,
+        maxHeight: `${maxHeight}px`
+      }
     : { left: `${left}px`, top: `${rect.bottom + gap}px`, width: `${width}px`, maxHeight: `${maxHeight}px` }
 }
 
@@ -111,9 +122,10 @@ function show(): void {
   if (props.disabled || props.options.length === 0) return
   open.value = true
   query.value = ''
-  highlighted.value = selectedVisibleIndex.value >= 0 && !visibleOptions.value[selectedVisibleIndex.value]?.disabled
-    ? selectedVisibleIndex.value
-    : firstEnabledIndex()
+  highlighted.value =
+    selectedVisibleIndex.value >= 0 && !visibleOptions.value[selectedVisibleIndex.value]?.disabled
+      ? selectedVisibleIndex.value
+      : firstEnabledIndex()
   void nextTick(() => {
     positionMenu()
     scrollHighlightedIntoView()
@@ -222,8 +234,12 @@ function handleKeydown(event: KeyboardEvent): void {
   if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1) {
     typeahead += event.key.toLocaleLowerCase()
     if (typeaheadTimer) clearTimeout(typeaheadTimer)
-    typeaheadTimer = setTimeout(() => { typeahead = '' }, 650)
-    const match = visibleOptions.value.findIndex((option) => !option.disabled && option.label.toLocaleLowerCase().startsWith(typeahead))
+    typeaheadTimer = setTimeout(() => {
+      typeahead = ''
+    }, 650)
+    const match = visibleOptions.value.findIndex(
+      (option) => !option.disabled && option.label.toLocaleLowerCase().startsWith(typeahead)
+    )
     if (match >= 0) {
       if (!open.value) show()
       highlighted.value = match
@@ -254,7 +270,12 @@ watch(open, (value) => {
   if (value) addFloatingListeners()
   else removeFloatingListeners()
 })
-watch(() => props.disabled, (value) => { if (value) hide() })
+watch(
+  () => props.disabled,
+  (value) => {
+    if (value) hide()
+  }
+)
 onBeforeUnmount(() => {
   removeFloatingListeners()
   if (typeaheadTimer) clearTimeout(typeaheadTimer)
@@ -263,9 +284,19 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="custom-select" :class="{ open, disabled }">
-    <button ref="trigger" class="custom-select-trigger" type="button" :disabled="disabled" :aria-label="label"
-      aria-haspopup="listbox" :aria-expanded="open" :aria-controls="listboxId"
-      :title="selectedOption?.triggerLabel ? selectedOption.label : undefined" @click="toggle" @keydown="handleKeydown">
+    <button
+      ref="trigger"
+      class="custom-select-trigger"
+      type="button"
+      :disabled="disabled"
+      :aria-label="label"
+      aria-haspopup="listbox"
+      :aria-expanded="open"
+      :aria-controls="listboxId"
+      :title="selectedOption?.triggerLabel ? selectedOption.label : undefined"
+      @click="toggle"
+      @keydown="handleKeydown"
+    >
       <span class="custom-select-value" :class="{ placeholder: !selectedOption }">
         {{ selectedOption?.triggerLabel || selectedOption?.label || modelValue || placeholder }}
       </span>
@@ -274,21 +305,43 @@ onBeforeUnmount(() => {
 
     <Teleport to="body">
       <Transition name="select-popover">
-        <div v-if="open" :id="listboxId" ref="menu" class="custom-select-menu" role="listbox" :aria-label="label"
-          :style="menuStyle" @keydown="handleKeydown">
+        <div
+          v-if="open"
+          :id="listboxId"
+          ref="menu"
+          class="custom-select-menu"
+          role="listbox"
+          :aria-label="label"
+          :style="menuStyle"
+          @keydown="handleKeydown"
+        >
           <div v-if="searchable" class="custom-select-search">
             <Search :size="14" />
-            <input ref="searchInput" v-model="query" type="text" :placeholder="`搜索${label}`" aria-label="搜索选项"
-              spellcheck="false">
+            <input
+              ref="searchInput"
+              v-model="query"
+              type="text"
+              :placeholder="`搜索${label}`"
+              aria-label="搜索选项"
+              spellcheck="false"
+            />
             <button v-if="query" type="button" class="custom-select-search-clear" title="清空" @click="query = ''">
               <X :size="13" />
             </button>
           </div>
-          <button v-for="(option, index) in visibleOptions" :key="option.value" type="button"
+          <button
+            v-for="(option, index) in visibleOptions"
+            :key="option.value"
+            type="button"
             class="custom-select-option"
             :class="{ selected: option.value === modelValue, highlighted: index === highlighted }"
-            :disabled="option.disabled" role="option" :aria-selected="option.value === modelValue" :data-index="index"
-            @mouseenter="!option.disabled && (highlighted = index)" @click="select(option)">
+            :disabled="option.disabled"
+            role="option"
+            :aria-selected="option.value === modelValue"
+            :data-index="index"
+            @mouseenter="!option.disabled && (highlighted = index)"
+            @click="select(option)"
+          >
             <span class="custom-select-option-copy">
               <strong>{{ option.label }}</strong>
               <small v-if="option.description">{{ option.description }}</small>
@@ -357,7 +410,7 @@ onBeforeUnmount(() => {
 }
 
 .custom-select.disabled {
-  opacity: .58;
+  opacity: 0.58;
 }
 
 .custom-select-menu {
@@ -371,7 +424,9 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
   border: 1px solid var(--border);
   border-radius: 9px;
-  box-shadow: 0 14px 36px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 10%);
+  box-shadow:
+    0 14px 36px rgb(0 0 0 / 18%),
+    0 2px 8px rgb(0 0 0 / 10%);
   backdrop-filter: blur(20px) saturate(130%);
 }
 
@@ -401,7 +456,7 @@ onBeforeUnmount(() => {
 
 .custom-select-option:disabled {
   cursor: not-allowed;
-  opacity: .42;
+  opacity: 0.42;
 }
 
 .custom-select-option-copy {
@@ -427,7 +482,7 @@ onBeforeUnmount(() => {
   font-weight: 400;
 }
 
-.custom-select-option>svg {
+.custom-select-option > svg {
   flex: 0 0 auto;
   color: var(--accent);
 }
@@ -488,13 +543,15 @@ onBeforeUnmount(() => {
 
 .select-popover-enter-active,
 .select-popover-leave-active {
-  transition: opacity 120ms ease, transform 150ms cubic-bezier(.2, .8, .2, 1);
+  transition:
+    opacity 120ms ease,
+    transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
   transform-origin: center top;
 }
 
 .select-popover-enter-from,
 .select-popover-leave-to {
   opacity: 0;
-  transform: translateY(-4px) scale(.985);
+  transform: translateY(-4px) scale(0.985);
 }
 </style>

@@ -36,7 +36,7 @@ let lastUrl = ''
 /** Tauri 壳（tauri-bridge.ts 在启动时写入 data-runtime）改用原生子 WebView。 */
 const isTauri = document.documentElement.dataset.runtime === 'tauri'
 /** 原生子 WebView 控制器；仅老版本 Tauri 壳可能缺失。 */
-const nativeBrowser: NativeBrowserApi | null = isTauri ? window.haoyue.web.browser ?? null : null
+const nativeBrowser: NativeBrowserApi | null = isTauri ? (window.haoyue.web.browser ?? null) : null
 
 const view = ref<WebviewElement | null>(null)
 /** Tauri：测量边界的占位元素（原生子 WebView 会覆盖在其上）。 */
@@ -195,9 +195,7 @@ function reportNativeBounds(): void {
   const element = stage.value
   if (!api || !element) return
   const bounds = toPhysicalBounds(element.getBoundingClientRect(), window.devicePixelRatio || 1, props.open)
-  void api
-    .setBounds(bounds.x, bounds.y, bounds.width, bounds.height)
-    .catch(() => undefined)
+  void api.setBounds(bounds.x, bounds.y, bounds.width, bounds.height).catch(() => undefined)
 }
 
 /** 合并同一帧内的多次布局变化（resize / 错误提示出现 / 页签切换）。 */
@@ -290,18 +288,33 @@ watch(
       <button class="icon-button" title="前进" aria-label="前进" :disabled="!canForward" @click="goForward">
         <ArrowRight :size="16" />
       </button>
-      <button class="icon-button" :title="loading ? '停止加载' : '重新加载'"
-        :aria-label="loading ? '停止加载' : '重新加载'" @click="reload">
+      <button
+        class="icon-button"
+        :title="loading ? '停止加载' : '重新加载'"
+        :aria-label="loading ? '停止加载' : '重新加载'"
+        @click="reload"
+      >
         <X v-if="loading" :size="16" />
         <RotateCw v-else :size="16" />
       </button>
       <form class="browser-address-form" @submit.prevent="navigate(address)">
         <Globe2 :size="14" class="browser-address-icon" aria-hidden="true" />
-        <input v-model="address" class="browser-address" type="text" spellcheck="false"
-          placeholder="输入网址，如 localhost:5173 或 https://example.com" aria-label="网址" />
+        <input
+          v-model="address"
+          class="browser-address"
+          type="text"
+          spellcheck="false"
+          placeholder="输入网址，如 localhost:5173 或 https://example.com"
+          aria-label="网址"
+        />
       </form>
-      <button class="icon-button" title="在系统浏览器中打开" aria-label="在系统浏览器中打开"
-        :disabled="!currentUrl" @click="openExternal">
+      <button
+        class="icon-button"
+        title="在系统浏览器中打开"
+        aria-label="在系统浏览器中打开"
+        :disabled="!currentUrl"
+        @click="openExternal"
+      >
         <ExternalLink :size="16" />
       </button>
     </div>

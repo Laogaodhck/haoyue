@@ -16,14 +16,22 @@ const emit = defineEmits<{
 }>()
 
 // 重建进行中不响应 Esc：与遮罩点击同样被禁用，避免半程退出留下半个配置文件。
-useEscapeClose(() => props.open && !props.rebuilding, () => emit('close'))
+useEscapeClose(
+  () => props.open && !props.rebuilding,
+  () => emit('close')
+)
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
       <div v-if="open" class="modal-backdrop config-anomaly-backdrop" @mousedown.self="!rebuilding && emit('close')">
-        <section class="config-anomaly-dialog" role="alertdialog" aria-modal="true" aria-labelledby="config-anomaly-title">
+        <section
+          class="config-anomaly-dialog"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="config-anomaly-title"
+        >
           <header class="config-anomaly-header">
             <div class="config-anomaly-icon">
               <AlertTriangle :size="24" />
@@ -32,20 +40,17 @@ useEscapeClose(() => props.open && !props.rebuilding, () => emit('close'))
               <h2 id="config-anomaly-title">检测到配置文件异常</h2>
               <p>Haoyue 无法正常读取主配置文件，现已自动切换至安全默认状态。</p>
             </div>
-            <button
-              v-if="!rebuilding"
-              class="icon-button"
-              type="button"
-              title="稍后处理"
-              @click="emit('close')"
-            >
+            <button v-if="!rebuilding" class="icon-button" type="button" title="稍后处理" @click="emit('close')">
               <X :size="18" />
             </button>
           </header>
 
           <div class="config-anomaly-body">
             <div class="anomaly-notice-box">
-              <p>为防止您的 API 密钥与自定义配置丢失，系统已对异常文件进行安全备份。建议立即重新初始化数据库与配置文件以恢复全部功能。</p>
+              <p>
+                为防止您的 API
+                密钥与自定义配置丢失，系统已对异常文件进行安全备份。建议立即重新初始化数据库与配置文件以恢复全部功能。
+              </p>
             </div>
 
             <div v-if="detail" class="anomaly-error-detail">
@@ -68,12 +73,7 @@ useEscapeClose(() => props.open && !props.rebuilding, () => emit('close'))
           </div>
 
           <footer class="config-anomaly-footer">
-            <button
-              class="secondary-button"
-              type="button"
-              :disabled="rebuilding"
-              @click="emit('close')"
-            >
+            <button class="secondary-button" type="button" :disabled="rebuilding" @click="emit('close')">
               稍后手动检查
             </button>
             <button

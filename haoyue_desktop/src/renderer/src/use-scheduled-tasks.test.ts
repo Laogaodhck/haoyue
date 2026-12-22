@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectItem, ScheduledTaskInfo } from './types'
-import { CRON_PRESETS, formatTaskTime, outputPreview, taskStatusClass, taskStatusLabel, useScheduledTasks } from './use-scheduled-tasks'
+import {
+  CRON_PRESETS,
+  formatTaskTime,
+  outputPreview,
+  taskStatusClass,
+  taskStatusLabel,
+  useScheduledTasks
+} from './use-scheduled-tasks'
 
 vi.mock('./confirmation', () => ({ confirmAction: vi.fn(async () => true) }))
 
-const projects: ProjectItem[] = [
-  { id: 'p1', name: '浩玥', path: 'E:/GitHub/haoyue' } as ProjectItem
-]
+const projects: ProjectItem[] = [{ id: 'p1', name: '浩玥', path: 'E:/GitHub/haoyue' } as ProjectItem]
 
 function task(overrides: Partial<ScheduledTaskInfo> = {}): ScheduledTaskInfo {
   return {

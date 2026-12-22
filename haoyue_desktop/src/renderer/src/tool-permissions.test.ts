@@ -18,7 +18,8 @@ describe('validateToolPattern', () => {
       '*',
       'mcp__server__tool',
       'mcp__github__*'
-    ]) expect(validateToolPattern(pattern)).toBeNull()
+    ])
+      expect(validateToolPattern(pattern)).toBeNull()
   })
 
   it('rejects empty, whitespace, illegal characters and empty slash segments', () => {
@@ -34,8 +35,9 @@ describe('validateToolPattern', () => {
 
   it('rejects double-star globs and oversized entries', () => {
     expect(validateToolPattern('github/**')).toBe('只支持单个 `*`，不允许 `**`')
-    expect(validateToolPattern('a'.repeat(TOOL_PATTERN_MAX_LENGTH + 1)))
-      .toBe(`模式长度不能超过 ${TOOL_PATTERN_MAX_LENGTH} 个字符`)
+    expect(validateToolPattern('a'.repeat(TOOL_PATTERN_MAX_LENGTH + 1))).toBe(
+      `模式长度不能超过 ${TOOL_PATTERN_MAX_LENGTH} 个字符`
+    )
   })
 })
 
@@ -59,8 +61,12 @@ describe('parseToolPatterns', () => {
 describe('readToolPermissions', () => {
   it('treats a missing or empty list as unrestricted', () => {
     const empty = {
-      patterns: [], disabledPatterns: [], invalidPatterns: [], invalidDisabledPatterns: [],
-      fallback: false, problem: ''
+      patterns: [],
+      disabledPatterns: [],
+      invalidPatterns: [],
+      invalidDisabledPatterns: [],
+      fallback: false,
+      problem: ''
     }
     expect(readToolPermissions({})).toEqual(empty)
     expect(readToolPermissions({ allowedTools: [], disabledTools: [] })).toEqual(empty)
@@ -68,11 +74,13 @@ describe('readToolPermissions', () => {
   })
 
   it('reads both lists and the fallback switch', () => {
-    expect(readToolPermissions({
-      allowedTools: ['github/*'],
-      disabledTools: ['bash', 'mcp__dangerous__*'],
-      allowToolFallbackToGlobal: true
-    })).toEqual({
+    expect(
+      readToolPermissions({
+        allowedTools: ['github/*'],
+        disabledTools: ['bash', 'mcp__dangerous__*'],
+        allowToolFallbackToGlobal: true
+      })
+    ).toEqual({
       patterns: ['github/*'],
       disabledPatterns: ['bash', 'mcp__dangerous__*'],
       invalidPatterns: [],
@@ -83,12 +91,13 @@ describe('readToolPermissions', () => {
   })
 
   it('surfaces malformed on-disk field shapes instead of silently swallowing them', () => {
-    expect(readToolPermissions({ allowedTools: 'github/*' }).problem)
-      .toBe('allowedTools 不是字符串数组，请先修正配置。')
-    expect(readToolPermissions({ disabledTools: 'bash' }).problem)
-      .toBe('disabledTools 不是字符串数组，请先修正配置。')
-    expect(readToolPermissions({ allowToolFallbackToGlobal: 'yes' }).problem)
-      .toBe('allowToolFallbackToGlobal 不是布尔值，请先修正配置。')
+    expect(readToolPermissions({ allowedTools: 'github/*' }).problem).toBe(
+      'allowedTools 不是字符串数组，请先修正配置。'
+    )
+    expect(readToolPermissions({ disabledTools: 'bash' }).problem).toBe('disabledTools 不是字符串数组，请先修正配置。')
+    expect(readToolPermissions({ allowToolFallbackToGlobal: 'yes' }).problem).toBe(
+      'allowToolFallbackToGlobal 不是布尔值，请先修正配置。'
+    )
   })
 
   it('keeps illegal on-disk entries in a separate bucket without blocking valid ones', () => {
@@ -109,12 +118,14 @@ describe('readToolPermissions', () => {
 
 describe('describeToolPermissionSave', () => {
   it('says the next turn takes effect when the write was applied to memory', () => {
-    expect(describeToolPermissionSave({
-      allowedCount: 2,
-      disabledCount: 1,
-      reason: 'applied',
-      path: 'C:/ws/.haoyue/config.json'
-    })).toBe('已保存 2 条白名单模式，已保存 1 条硬禁用模式；项目配置已同步到内存，下一回合生效。')
+    expect(
+      describeToolPermissionSave({
+        allowedCount: 2,
+        disabledCount: 1,
+        reason: 'applied',
+        path: 'C:/ws/.haoyue/config.json'
+      })
+    ).toBe('已保存 2 条白名单模式，已保存 1 条硬禁用模式；项目配置已同步到内存，下一回合生效。')
   })
 
   it('distinguishes a different workspace from an untrusted current workspace', () => {
@@ -124,13 +135,13 @@ describe('describeToolPermissionSave', () => {
       path: 'C:/ws/.haoyue/config.json'
     }
     expect(describeToolPermissionSave({ ...base, reason: 'other-workspace' })).toBe(
-      '已清空白名单（= 不限制工具），已清空硬禁用清单；'
-      + '已写入配置文件（C:/ws/.haoyue/config.json），但当前引擎驻留的是另一个工作区，切换到该工作区后生效。'
+      '已清空白名单（= 不限制工具），已清空硬禁用清单；' +
+        '已写入配置文件（C:/ws/.haoyue/config.json），但当前引擎驻留的是另一个工作区，切换到该工作区后生效。'
     )
     expect(describeToolPermissionSave({ ...base, reason: 'untrusted' })).toBe(
-      '已清空白名单（= 不限制工具），已清空硬禁用清单；'
-      + '已写入配置文件（C:/ws/.haoyue/config.json），但当前工作区尚未受信任（内存中没有加载配置），'
-      + '信任或重新打开该工作区后生效。'
+      '已清空白名单（= 不限制工具），已清空硬禁用清单；' +
+        '已写入配置文件（C:/ws/.haoyue/config.json），但当前工作区尚未受信任（内存中没有加载配置），' +
+        '信任或重新打开该工作区后生效。'
     )
   })
 })

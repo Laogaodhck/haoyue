@@ -350,7 +350,13 @@ export interface ThreadItem {
   /** Current work phase shown in the header (thinking/tool/verify…). */
   phase?: string
   /** Custom high-level plan steps emitted explicitly by update_plan. */
-  customPlan?: Array<{ id: string; step: number; title: string; detail?: string; state: 'running' | 'done' | 'error' | 'pending' }>
+  customPlan?: Array<{
+    id: string
+    step: number
+    title: string
+    detail?: string
+    state: 'running' | 'done' | 'error' | 'pending'
+  }>
   /** Assistant placeholder receiving streamed output for the active turn. */
   assistantId?: string
   /** Per-task reasoning depth, independent from other concurrent tasks. */
@@ -404,5 +410,3 @@ export interface EvolutionCandidate {
   summary?: string
   createdAt?: string
 }
-
-

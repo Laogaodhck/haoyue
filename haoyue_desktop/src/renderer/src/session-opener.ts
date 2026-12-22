@@ -20,9 +20,7 @@ export async function openSessionHit(hit: SessionSearchHit, deps: SessionOpenerD
     await deps.select(existing.id)
     return
   }
-  const project = hit.workspace
-    ? deps.projects.find((item) => item.path === hit.workspace)
-    : undefined
+  const project = hit.workspace ? deps.projects.find((item) => item.path === hit.workspace) : undefined
   if (hit.workspace && !project) {
     deps.notify('无法打开会话', `会话所属项目尚未添加：${hit.workspace}`)
     return

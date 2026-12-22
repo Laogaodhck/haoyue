@@ -62,7 +62,16 @@ export function nextMemberId(): string {
 }
 
 export function blankMember(): DraftMember {
-  return { id: nextMemberId(), name: '', role: '', responsibility: '', model: '', expertId: '', tools: [], enabled: true }
+  return {
+    id: nextMemberId(),
+    name: '',
+    role: '',
+    responsibility: '',
+    model: '',
+    expertId: '',
+    tools: [],
+    enabled: true
+  }
 }
 
 export function blankDraft(): TeamDraft {
@@ -116,8 +125,10 @@ export function validateDraft(draft: TeamDraft): string | null {
   if (members.length === 0) return '至少需要一个成员'
   const enabledMembers = members.filter((member) => member.enabled)
   if (enabledMembers.length === 0) return '至少需要一个启用成员'
-  if ((draft.mode === 'supervisor' || draft.mode === 'review')
-    && !enabledMembers.some((member) => member.id === draft.coordinatorId)) {
+  if (
+    (draft.mode === 'supervisor' || draft.mode === 'review') &&
+    !enabledMembers.some((member) => member.id === draft.coordinatorId)
+  ) {
     return `${draft.mode === 'supervisor' ? '主管调度' : '评审制'}需要指定一位启用成员作为协调者`
   }
   if (draft.mode === 'review' && enabledMembers.length < 2) {
@@ -159,7 +170,11 @@ export function draftPayload(
 }
 
 /** 列表上的启用开关沿用同一份载荷形状。 */
-export function teamPayload(team: TeamDefinition, workspacePath: string | undefined, enabled: boolean): Record<string, unknown> {
+export function teamPayload(
+  team: TeamDefinition,
+  workspacePath: string | undefined,
+  enabled: boolean
+): Record<string, unknown> {
   return {
     ...(workspacePath ? { workspace: workspacePath } : {}),
     id: team.id,
@@ -186,7 +201,7 @@ export function teamPayload(team: TeamDefinition, workspacePath: string | undefi
 }
 
 export function memberName(member: TeamMember | undefined): string {
-  return member ? (member.name || member.role || member.id) : '未知成员'
+  return member ? member.name || member.role || member.id : '未知成员'
 }
 
 export function statusLabel(status: TeamRun['status']): string {

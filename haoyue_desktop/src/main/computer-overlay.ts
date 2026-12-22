@@ -319,11 +319,15 @@ export function hideComputerOverlay(immediate = false): void {
       globalShortcut.unregister('Escape')
       escapeRegistered = false
     }
-  } catch { /* the shortcut may belong to another app */ }
+  } catch {
+    /* the shortcut may belong to another app */
+  }
 
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     if (isPageReady) {
-      void overlayWindow.webContents.executeJavaScript("document.body.classList.remove('active')").catch(() => undefined)
+      void overlayWindow.webContents
+        .executeJavaScript("document.body.classList.remove('active')")
+        .catch(() => undefined)
     }
     if (immediate) {
       if (overlayWindow.isVisible()) {

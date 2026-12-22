@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { AlertCircle, Brain, CircleHelp, Gauge, Layers, Save, SlidersHorizontal, X, Zap } from '@lucide/vue'
+import { useFocusTrap } from '../use-focus-trap'
 import { computed, reactive, ref, watch } from 'vue'
 import { daemonRequest } from '../daemon-rpc'
 import {
@@ -23,6 +24,11 @@ const props = defineProps<{
   modelId: string | null
   initialLoad?: LocalModelLoadSettings | null
 }>()
+const dialogEl = ref<HTMLElement | null>(null)
+useFocusTrap(
+  () => props.open,
+  () => dialogEl.value
+)
 
 const emit = defineEmits<{
   close: []
@@ -37,13 +43,16 @@ const loadReport = ref<Record<string, unknown> | null>(null)
 
 const form = reactive(createLoadForm())
 
-watch(() => props.open, (open) => {
-  if (!open) return
-  error.value = ''
-  notice.value = ''
-  loadReport.value = null
-  applyLoad(form, props.initialLoad)
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return
+    error.value = ''
+    notice.value = ''
+    loadReport.value = null
+    applyLoad(form, props.initialLoad)
+  }
+)
 
 function addStopString(): void {
   appendStopString(form)
@@ -87,9 +96,11 @@ async function handleVerify(): Promise<void> {
   notice.value = '正在按当前配置加载模型并试运行…'
   loadReport.value = null
   try {
-    const result = JSON.parse(
-      (await daemonRequest('model.test', { model: props.modelId })).data
-    ) as { success: boolean; detail: string; latencyMs: number }
+    const result = JSON.parse((await daemonRequest('model.test', { model: props.modelId })).data) as {
+      success: boolean
+      detail: string
+      latencyMs: number
+    }
     if (result.success) {
       notice.value = `加载并推理验证通过 · ${Math.round(result.latencyMs)} ms · ${result.detail}`
     } else {
@@ -115,16 +126,12 @@ function onSectionKeydown(event: KeyboardEvent): void {
 }
 </script>
 
-
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div
-        v-if="open"
-        class="modal-backdrop load-config-backdrop"
-        @mousedown.self="!saving && emit('close')"
-      >
+      <div v-if="open" class="modal-backdrop load-config-backdrop" @mousedown.self="!saving && emit('close')">
         <div
+          ref="dialogEl"
           class="load-config-dialog"
           role="dialog"
           aria-modal="true"
@@ -141,6 +148,10 @@ function onSectionKeydown(event: KeyboardEvent): void {
               <X :size="18" />
             </button>
           </header>
+
+          <p class="load-experimental-note">
+            标注「仅保存」的实验性字段当前版本不参与模型加载或推理，仅做配置持久化，便于后续版本启用。
+          </p>
 
           <div class="load-config-body">
             <!-- 上下文与性能 -->
@@ -212,7 +223,14 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   Max Concurrent Predictions <CircleHelp :size="13" class="help-icon" />
                   <span class="badge experimental">Experimental</span>
                 </span>
-                <input v-model="form.maxConcurrentPredictions" class="load-input" type="number" min="1" max="64" placeholder="AUTO" />
+                <input
+                  v-model="form.maxConcurrentPredictions"
+                  class="load-input"
+                  type="number"
+                  min="1"
+                  max="64"
+                  placeholder="AUTO"
+                />
               </div>
 
               <div class="load-row">
@@ -232,7 +250,14 @@ function onSectionKeydown(event: KeyboardEvent): void {
                 <span class="load-label">Temperature <CircleHelp :size="13" class="help-icon" /></span>
                 <div class="slider-row">
                   <input v-model.number="form.temperature" class="slider" type="range" min="0" max="2" step="0.05" />
-                  <input v-model="form.temperature" class="load-input slider-value" type="number" min="0" max="2" step="0.05" />
+                  <input
+                    v-model="form.temperature"
+                    class="load-input slider-value"
+                    type="number"
+                    min="0"
+                    max="2"
+                    step="0.05"
+                  />
                 </div>
               </div>
 
@@ -289,7 +314,13 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   Reasoning Budget <CircleHelp :size="13" class="help-icon" />
                   <input v-model="form.reasoningBudgetEnabled" class="load-checkbox inline-check" type="checkbox" />
                 </span>
-                <input v-model="form.reasoningBudget" class="load-input" :disabled="!form.reasoningBudgetEnabled" type="number" min="256" />
+                <input
+                  v-model="form.reasoningBudget"
+                  class="load-input"
+                  :disabled="!form.reasoningBudgetEnabled"
+                  type="number"
+                  min="256"
+                />
               </div>
 
               <div class="load-row vertical">
@@ -303,7 +334,9 @@ function onSectionKeydown(event: KeyboardEvent): void {
               <h3 class="load-section-heading"><Layers :size="15" /> 内存</h3>
 
               <div class="load-row">
-                <span class="load-label">Offload KV Cache to GPU Memory <CircleHelp :size="13" class="help-icon" /></span>
+                <span class="load-label"
+                  >Offload KV Cache to GPU Memory <CircleHelp :size="13" class="help-icon"
+                /></span>
                 <label class="load-switch">
                   <input v-model="form.offloadKvCacheToGpu" class="sr-only" type="checkbox" />
                   <span class="switch-track" aria-hidden="true"><span /></span>
@@ -320,7 +353,11 @@ function onSectionKeydown(event: KeyboardEvent): void {
                 </label>
               </div>
               <div class="load-row">
-                <span class="load-label">Context Checkpoints <CircleHelp :size="13" class="help-icon" /></span>
+                <span class="load-label"
+                  >Context Checkpoints <CircleHelp :size="13" class="help-icon" /><span class="experimental-badge"
+                    >仅保存</span
+                  ></span
+                >
                 <input v-model="form.contextCheckpoints" class="load-input" type="number" min="1" placeholder="AUTO" />
               </div>
               <div class="load-row">
@@ -329,7 +366,11 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   <input v-model="form.kCacheQuantEnabled" class="load-checkbox inline-check" type="checkbox" />
                   <span class="badge experimental">Experimental</span>
                 </span>
-                <select v-model="form.kCacheQuantType" class="load-input select-input" :disabled="!form.kCacheQuantEnabled">
+                <select
+                  v-model="form.kCacheQuantType"
+                  class="load-input select-input"
+                  :disabled="!form.kCacheQuantEnabled"
+                >
                   <option value="none">f16（不量化）</option>
                   <option value="q8_0">q8_0</option>
                   <option value="q4_0">q4_0</option>
@@ -341,7 +382,11 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   <input v-model="form.vCacheQuantEnabled" class="load-checkbox inline-check" type="checkbox" />
                   <span class="badge experimental">Experimental</span>
                 </span>
-                <select v-model="form.vCacheQuantType" class="load-input select-input" :disabled="!form.vCacheQuantEnabled">
+                <select
+                  v-model="form.vCacheQuantType"
+                  class="load-input select-input"
+                  :disabled="!form.vCacheQuantEnabled"
+                >
                   <option value="none">f16（不量化）</option>
                   <option value="q8_0">q8_0</option>
                   <option value="q4_0">q4_0</option>
@@ -367,14 +412,22 @@ function onSectionKeydown(event: KeyboardEvent): void {
             <section class="load-section">
               <h3 class="load-section-heading"><Zap :size="15" /> 推测解码</h3>
               <div class="load-row">
-                <span class="load-label">Speculative Decoding <CircleHelp :size="13" class="help-icon" /></span>
+                <span class="load-label"
+                  >Speculative Decoding <CircleHelp :size="13" class="help-icon" /><span class="experimental-badge"
+                    >仅保存</span
+                  ></span
+                >
                 <select v-model="form.speculativeDecoding" class="load-input select-input">
                   <option value="off">Off</option>
                   <option value="custom">草稿模型路径…</option>
                 </select>
               </div>
               <div v-if="form.speculativeDecoding === 'custom'" class="load-row vertical">
-                <input v-model="form.draftModelPath" class="load-input" placeholder="草稿 GGUF 模型文件路径（实验性，当前版本仅保存）" />
+                <input
+                  v-model="form.draftModelPath"
+                  class="load-input"
+                  placeholder="草稿 GGUF 模型文件路径（实验性，当前版本仅保存）"
+                />
               </div>
             </section>
 
@@ -392,7 +445,15 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   Top P Sampling <CircleHelp :size="13" class="help-icon" />
                   <input v-model="form.topPEnabled" class="load-checkbox inline-check" type="checkbox" />
                 </span>
-                <input v-model="form.topP" class="load-input" :disabled="!form.topPEnabled" type="number" min="0.01" max="1" step="0.01" />
+                <input
+                  v-model="form.topP"
+                  class="load-input"
+                  :disabled="!form.topPEnabled"
+                  type="number"
+                  min="0.01"
+                  max="1"
+                  step="0.01"
+                />
               </div>
               <div v-if="form.topPEnabled" class="load-row vertical">
                 <input v-model.number="form.topP" class="slider" type="range" min="0.01" max="1" step="0.01" />
@@ -403,7 +464,15 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   Min P Sampling <CircleHelp :size="13" class="help-icon" />
                   <input v-model="form.minPEnabled" class="load-checkbox inline-check" type="checkbox" />
                 </span>
-                <input v-model="form.minP" class="load-input" :disabled="!form.minPEnabled" type="number" min="0" max="1" step="0.01" />
+                <input
+                  v-model="form.minP"
+                  class="load-input"
+                  :disabled="!form.minPEnabled"
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                />
               </div>
               <div v-if="form.minPEnabled" class="load-row vertical">
                 <input v-model.number="form.minP" class="slider" type="range" min="0" max="1" step="0.01" />
@@ -414,7 +483,15 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   Repeat Penalty <CircleHelp :size="13" class="help-icon" />
                   <input v-model="form.repeatPenaltyEnabled" class="load-checkbox inline-check" type="checkbox" />
                 </span>
-                <input v-model="form.repeatPenalty" class="load-input" :disabled="!form.repeatPenaltyEnabled" type="number" min="0.5" max="2" step="0.05" />
+                <input
+                  v-model="form.repeatPenalty"
+                  class="load-input"
+                  :disabled="!form.repeatPenaltyEnabled"
+                  type="number"
+                  min="0.5"
+                  max="2"
+                  step="0.05"
+                />
               </div>
 
               <div class="load-row">
@@ -422,11 +499,23 @@ function onSectionKeydown(event: KeyboardEvent): void {
                   Presence Penalty
                   <input v-model="form.presencePenaltyEnabled" class="load-checkbox inline-check" type="checkbox" />
                 </span>
-                <input v-model="form.presencePenalty" class="load-input" :disabled="!form.presencePenaltyEnabled" type="number" min="-2" max="2" step="0.1" />
+                <input
+                  v-model="form.presencePenalty"
+                  class="load-input"
+                  :disabled="!form.presencePenaltyEnabled"
+                  type="number"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                />
               </div>
 
               <div class="load-row">
-                <span class="load-label">Chat Template <CircleHelp :size="13" class="help-icon" /></span>
+                <span class="load-label"
+                  >Chat Template <CircleHelp :size="13" class="help-icon" /><span class="experimental-badge"
+                    >仅保存</span
+                  ></span
+                >
                 <span class="load-label muted">跟随 GGUF 内嵌模板</span>
               </div>
               <div v-if="form.chatTemplate" class="load-row vertical">
@@ -481,7 +570,7 @@ function onSectionKeydown(event: KeyboardEvent): void {
               </div>
 
               <div class="load-row">
-                <span class="load-label">llama.cpp 参数覆盖</span>
+                <span class="load-label">llama.cpp 参数覆盖<span class="experimental-badge">仅保存</span></span>
                 <label class="load-switch">
                   <input v-model="form.llamaCppOverrideEnabled" class="sr-only" type="checkbox" />
                   <span class="switch-track" aria-hidden="true"><span /></span>
@@ -499,7 +588,9 @@ function onSectionKeydown(event: KeyboardEvent): void {
             </section>
           </div>
 
-          <div v-if="validationError || error" class="load-config-error" role="alert">{{ validationError || error }}</div>
+          <div v-if="validationError || error" class="load-config-error" role="alert">
+            {{ validationError || error }}
+          </div>
           <div v-else-if="notice" class="load-config-notice" role="status">{{ notice }}</div>
 
           <footer class="load-config-footer">

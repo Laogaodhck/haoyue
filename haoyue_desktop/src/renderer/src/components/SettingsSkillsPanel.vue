@@ -101,8 +101,7 @@ async function importSkills(): Promise<void> {
 
   beginAction('skill.import')
   try {
-    for (const path of selection.paths)
-      skills.value = await requestJson<SkillInfo[]>('skill.import', { path })
+    for (const path of selection.paths) skills.value = await requestJson<SkillInfo[]>('skill.import', { path })
     emit('notice', `已导入 ${selection.paths.length} 个全局技能`)
   } catch (reason) {
     fail(reason)
@@ -115,10 +114,15 @@ function showPath(path: string): void {
   void window.haoyue.showItemInFolder(path)
 }
 
-onMounted(() => { void load() })
-watch(() => props.connected, (connected) => {
-  if (connected) void load()
+onMounted(() => {
+  void load()
 })
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  }
+)
 </script>
 
 <template>
@@ -137,8 +141,12 @@ watch(() => props.connected, (connected) => {
       <button class="icon-button" title="刷新" @click="load">
         <RefreshCw :size="17" />
       </button>
-      <button v-if="view === 'installed' || props.page !== 'extensions'" class="secondary-button"
-        :disabled="action === 'skill.import'" @click="importSkills">
+      <button
+        v-if="view === 'installed' || props.page !== 'extensions'"
+        class="secondary-button"
+        :disabled="action === 'skill.import'"
+        @click="importSkills"
+      >
         <LoaderCircle v-if="action === 'skill.import'" class="spin" :size="15" />
         <Upload v-else :size="15" />导入技能
       </button>
@@ -149,7 +157,9 @@ watch(() => props.connected, (connected) => {
 
   <template v-else>
     <section class="settings-list">
-      <div v-if="skills.length === 0" class="empty-settings">{{ emptyCopy('尚未发现技能，可导入 .md 或 .zip 文件') }}</div>
+      <div v-if="skills.length === 0" class="empty-settings">
+        {{ emptyCopy('尚未发现技能，可导入 .md 或 .zip 文件') }}
+      </div>
       <div v-for="skill in skills" :key="skill.name" class="settings-list-row skill-row">
         <Wrench :size="17" />
         <div class="list-main">
@@ -164,14 +174,23 @@ watch(() => props.connected, (connected) => {
           <button class="icon-button compact" title="打开位置" @click="showPath(skill.directory)">
             <FolderOpen :size="15" />
           </button>
-          <button class="switch-control" :class="{ active: skill.enabled }"
-            :aria-label="skill.enabled ? '禁用' : '启用'" @click="toggle(skill)"><span /></button>
-          <button v-if="skill.scope !== 'workspace'" class="icon-button compact danger-icon"
+          <button
+            class="switch-control"
+            :class="{ active: skill.enabled }"
+            :aria-label="skill.enabled ? '禁用' : '启用'"
+            @click="toggle(skill)"
+          >
+            <span />
+          </button>
+          <button
+            v-if="skill.scope !== 'workspace'"
+            class="icon-button compact danger-icon"
             :class="{ 'confirm-delete': pendingDelete === skill.name }"
             :title="pendingDelete === skill.name ? '再次点击确认删除' : '删除技能（仅全局安装副本）'"
             :aria-label="pendingDelete === skill.name ? '确认删除技能' : '删除技能'"
             :disabled="action === `skill.delete:${skill.name}`"
-            @click="remove(skill)">
+            @click="remove(skill)"
+          >
             <LoaderCircle v-if="action === `skill.delete:${skill.name}`" class="spin" :size="15" />
             <template v-else-if="pendingDelete === skill.name">确认</template>
             <Trash2 v-else :size="15" />

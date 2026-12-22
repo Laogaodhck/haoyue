@@ -156,18 +156,12 @@ export function triggerLabel(trigger: string): string {
 
 export function clampIntervalMinutes(minutes: number): number {
   if (!Number.isFinite(minutes)) return EVOLUTION_MIN_INTERVAL_MINUTES
-  return Math.min(
-    EVOLUTION_MAX_INTERVAL_MINUTES,
-    Math.max(EVOLUTION_MIN_INTERVAL_MINUTES, Math.round(minutes))
-  )
+  return Math.min(EVOLUTION_MAX_INTERVAL_MINUTES, Math.max(EVOLUTION_MIN_INTERVAL_MINUTES, Math.round(minutes)))
 }
 
 export function clampThresholdSignals(signals: number): number {
   if (!Number.isFinite(signals)) return EVOLUTION_MIN_THRESHOLD_SIGNALS
-  return Math.min(
-    EVOLUTION_MAX_THRESHOLD_SIGNALS,
-    Math.max(EVOLUTION_MIN_THRESHOLD_SIGNALS, Math.round(signals))
-  )
+  return Math.min(EVOLUTION_MAX_THRESHOLD_SIGNALS, Math.max(EVOLUTION_MIN_THRESHOLD_SIGNALS, Math.round(signals)))
 }
 
 /** 30 → 「30 分钟」，60 → 「1 小时」，1440 → 「1 天」。 */
@@ -210,12 +204,9 @@ export function formatDateOnly(iso: string): string {
 /** 反思完成通知文案：区分失败 / 产出草稿 / 已复盘 / 无新动作四种结果。 */
 export function reflectionOutcomeText(outcome: ReflectionOutcome): string {
   if (outcome.error) return `反思失败：${outcome.error}`
-  if ((outcome.candidates ?? 0) > 0)
-    return `反思完成：产出 ${outcome.candidates} 个候选技能，待人工审阅后生效`
-  if ((outcome.processed ?? 0) > 0)
-    return `反思完成：已复盘 ${outcome.processed} 个缺陷信号，本轮无需新增技能`
-  if ((outcome.skipped ?? 0) > 0 || (outcome.noAction ?? 0) > 0)
-    return '反思完成：缺陷信号此前均已处理，本轮无新增动作'
+  if ((outcome.candidates ?? 0) > 0) return `反思完成：产出 ${outcome.candidates} 个候选技能，待人工审阅后生效`
+  if ((outcome.processed ?? 0) > 0) return `反思完成：已复盘 ${outcome.processed} 个缺陷信号，本轮无需新增技能`
+  if ((outcome.skipped ?? 0) > 0 || (outcome.noAction ?? 0) > 0) return '反思完成：缺陷信号此前均已处理，本轮无新增动作'
   return '反思完成：暂无可处理的缺陷信号'
 }
 

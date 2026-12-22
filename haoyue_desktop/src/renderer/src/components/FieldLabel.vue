@@ -11,7 +11,10 @@ defineProps<{
 
 <template>
   <span class="bilingual-field-label">
-    <span><strong>{{ zh }}</strong><em v-if="required">*</em></span>
+    <span
+      ><strong>{{ zh }}</strong
+      ><em v-if="required">*</em></span
+    >
     <span class="field-tooltip" tabindex="0" :aria-label="`${zh}：${help}`">
       <CircleHelp :size="14" />
       <span class="field-tooltip-bubble" role="tooltip">{{ help }}</span>
@@ -82,7 +85,10 @@ defineProps<{
   box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
   opacity: 0;
   transform: translateY(-3px);
-  transition: opacity 120ms ease, transform 140ms ease, visibility 120ms;
+  transition:
+    opacity 120ms ease,
+    transform 140ms ease,
+    visibility 120ms;
 }
 
 .field-tooltip:hover .field-tooltip-bubble,

@@ -10,15 +10,13 @@ import {
   DAEMON_EVENT_NAMES,
   DAEMON_METHODS,
   DAEMON_STREAM_EVENTS,
-  DAEMON_TERMINAL_EVENTS,
+  DAEMON_TERMINAL_EVENTS
 } from '../shared/daemon-contract.gen.js'
 import { DaemonError, errorCodeOf, type DaemonMessage } from '../shared/ipc.js'
 import { TERMINAL_EVENTS } from './daemon-client.js'
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-const contract = JSON.parse(
-  readFileSync(resolve(repoRoot, 'contracts', 'daemon-contract.json'), 'utf8')
-) as {
+const contract = JSON.parse(readFileSync(resolve(repoRoot, 'contracts', 'daemon-contract.json'), 'utf8')) as {
   errorCodes: string[]
   events: { stream: string[]; terminal: string[]; broadcast: string[] }
   methods: Array<{ name: string; terminalEvents: string[] }>
@@ -38,7 +36,7 @@ describe('daemon contract 一致性', () => {
     expect([...DAEMON_EVENT_NAMES]).toEqual([
       ...contract.events.stream,
       ...contract.events.terminal,
-      ...contract.events.broadcast,
+      ...contract.events.broadcast
     ])
   })
 

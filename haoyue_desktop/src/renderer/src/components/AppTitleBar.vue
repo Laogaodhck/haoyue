@@ -110,9 +110,7 @@ const menus: Array<{ id: MenuName; label: string; items: MenuItem[] }> = [
   {
     id: 'edit',
     label: '编辑',
-    items: [
-      { label: '聚焦输入框', shortcut: 'Ctrl+L', action: 'focusComposer' }
-    ]
+    items: [{ label: '聚焦输入框', shortcut: 'Ctrl+L', action: 'focusComposer' }]
   },
   {
     id: 'view',
@@ -152,22 +150,54 @@ function switchOpenMenu(menu: MenuName): void {
 function runAction(action?: MenuAction): void {
   activeMenu.value = null
   switch (action) {
-    case 'newTask': emit('newTask'); break
-    case 'openWorkspace': emit('openWorkspace'); break
-    case 'showProject': emit('showProject'); break
-    case 'openSettings': emit('openSettings'); break
-    case 'focusComposer': emit('focusComposer'); break
-    case 'toggleSidebar': emit('toggleSidebar'); break
-    case 'openTerminal': emit('openTerminal'); break
-    case 'openGitChanges': emit('openGitChanges'); break
-    case 'openGitHistory': emit('openGitHistory'); break
-    case 'openDiagnostics': emit('openDiagnostics'); break
-    case 'openDevTools': emit('openDevTools'); break
-    case 'exportSession': emit('exportSession'); break
-    case 'openAbout': emit('openAbout'); break
-    case 'exportDiagnostics': emit('exportDiagnostics'); break
-    case 'openFeedback': emit('openFeedback'); break
-    case 'openOnboarding': emit('openOnboarding'); break
+    case 'newTask':
+      emit('newTask')
+      break
+    case 'openWorkspace':
+      emit('openWorkspace')
+      break
+    case 'showProject':
+      emit('showProject')
+      break
+    case 'openSettings':
+      emit('openSettings')
+      break
+    case 'focusComposer':
+      emit('focusComposer')
+      break
+    case 'toggleSidebar':
+      emit('toggleSidebar')
+      break
+    case 'openTerminal':
+      emit('openTerminal')
+      break
+    case 'openGitChanges':
+      emit('openGitChanges')
+      break
+    case 'openGitHistory':
+      emit('openGitHistory')
+      break
+    case 'openDiagnostics':
+      emit('openDiagnostics')
+      break
+    case 'openDevTools':
+      emit('openDevTools')
+      break
+    case 'exportSession':
+      emit('exportSession')
+      break
+    case 'openAbout':
+      emit('openAbout')
+      break
+    case 'exportDiagnostics':
+      emit('exportDiagnostics')
+      break
+    case 'openFeedback':
+      emit('openFeedback')
+      break
+    case 'openOnboarding':
+      emit('openOnboarding')
+      break
   }
 }
 
@@ -234,22 +264,27 @@ onBeforeUnmount(() => {
       <button class="icon-button" title="切换侧栏" @click="emit('toggleSidebar')">
         <PanelLeft :size="18" />
       </button>
-      <button class="icon-button" :class="{ 'is-muted': !canGoBack }" title="后退到上一个查看过的会话"
-        :disabled="!canGoBack" @click="emit('back')">
+      <button
+        class="icon-button"
+        :class="{ 'is-muted': !canGoBack }"
+        title="后退到上一个查看过的会话"
+        :disabled="!canGoBack"
+        @click="emit('back')"
+      >
         <ArrowLeft :size="18" />
       </button>
-      <button class="icon-button" :class="{ 'is-muted': !canGoForward }" title="前进到下一个会话"
-        :disabled="!canGoForward" @click="emit('forward')">
+      <button
+        class="icon-button"
+        :class="{ 'is-muted': !canGoForward }"
+        title="前进到下一个会话"
+        :disabled="!canGoForward"
+        @click="emit('forward')"
+      >
         <ArrowRight :size="18" />
       </button>
     </div>
     <nav ref="menuRoot" class="app-menu no-drag" data-tauri-drag-region="false" aria-label="应用菜单">
-      <div
-        v-for="menu in menus"
-        :key="menu.id"
-        class="app-menu-group"
-        @mouseenter="switchOpenMenu(menu.id)"
-      >
+      <div v-for="menu in menus" :key="menu.id" class="app-menu-group" @mouseenter="switchOpenMenu(menu.id)">
         <button
           class="app-menu-trigger"
           :class="{ active: activeMenu === menu.id }"
@@ -294,13 +329,7 @@ onBeforeUnmount(() => {
         <Copy v-if="maximized" :size="13" />
         <Square v-else :size="13" />
       </button>
-      <button
-        class="window-control-button is-close"
-        type="button"
-        title="关闭"
-        aria-label="关闭"
-        @click="handleClose"
-      >
+      <button class="window-control-button is-close" type="button" title="关闭" aria-label="关闭" @click="handleClose">
         <X :size="16" />
       </button>
     </div>

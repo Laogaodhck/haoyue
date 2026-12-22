@@ -17,12 +17,15 @@ export function toolSummary(tool: ToolActivity): string {
 /** 增删行统计：`+++` / `---` 是 diff 头，不算增删。 */
 export function diffStats(diff?: string): { added: number; removed: number } {
   if (!diff) return { added: 0, removed: 0 }
-  return diff.split(/\r?\n/).reduce((stats, line) => {
-    if (line.startsWith('+++') || line.startsWith('---')) return stats
-    if (line.startsWith('+')) stats.added++
-    else if (line.startsWith('-')) stats.removed++
-    return stats
-  }, { added: 0, removed: 0 })
+  return diff.split(/\r?\n/).reduce(
+    (stats, line) => {
+      if (line.startsWith('+++') || line.startsWith('---')) return stats
+      if (line.startsWith('+')) stats.added++
+      else if (line.startsWith('-')) stats.removed++
+      return stats
+    },
+    { added: 0, removed: 0 }
+  )
 }
 
 /** 普通工具（无 diff）与文件编辑工具分开渲染：前者一行一条，后者汇总成修改卡。 */

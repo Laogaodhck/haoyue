@@ -187,7 +187,10 @@ async function optimizeCurrentPrompt(): Promise<void> {
 
     value.value = optimized
     imageNotice.value = '提示词已优化。'
-    void nextTick(() => { resize(); focus() })
+    void nextTick(() => {
+      resize()
+      focus()
+    })
   } catch (reason) {
     imageNotice.value = reason instanceof Error ? reason.message : '优化提示词失败，请重试。'
   } finally {
@@ -329,21 +332,37 @@ onBeforeUnmount(() => {
   disposeCompletion()
   disposeRecording()
 })
-watch(() => props.taskId, () => {
+watch(
+  () => props.taskId,
+  () => {
+    closeMention()
+    clearAttachments()
+    imageNotice.value = ''
+    previewImage.value = null
+  }
+)
+watch(
+  () => props.supportsImages,
+  (supported) => {
+    void onSupportsImagesChanged(supported)
+  }
+)
+
+function closeComposerPanels(): void {
   closeMention()
-  clearAttachments()
-  imageNotice.value = ''
-  previewImage.value = null
-})
-watch(() => props.supportsImages, (supported) => {
-  void onSupportsImagesChanged(supported)
-})
+  closeSlash()
+}
 </script>
 
-
 <template>
-  <div class="composer-shell" :class="{ 'drag-over': isDragOver }" @dragenter="handleDragEnter"
-    @dragover="handleDragOver" @dragleave="handleDragLeave" @drop="handleDrop">
+  <div
+    class="composer-shell"
+    :class="{ 'drag-over': isDragOver }"
+    @dragenter="handleDragEnter"
+    @dragover="handleDragOver"
+    @dragleave="handleDragLeave"
+    @drop="handleDrop"
+  >
     <!--  <p v-if="dropNotice" class="composer-image-notice">{{ dropNotice }}</p>-->
     <div v-if="attachedFiles.length" class="composer-files-strip" aria-label="待发送文件附件">
       <div v-for="file in attachedFiles" :key="file.id" class="composer-file-chip" :title="file.path">
@@ -351,27 +370,51 @@ watch(() => props.supportsImages, (supported) => {
           {{ fileBadgeText(file.extension) }}
         </span>
         <span class="file-chip-name">{{ file.name }}</span>
-        <button type="button" class="file-chip-remove" :title="`移除 ${file.name}`" @click="removeAttachedFile(file.id)">
+        <button
+          type="button"
+          class="file-chip-remove"
+          :title="`移除 ${file.name}`"
+          @click="removeAttachedFile(file.id)"
+        >
           <X :size="12" />
         </button>
       </div>
     </div>
     <div v-if="images.length" class="composer-image-strip" aria-label="待发送图片">
       <div v-for="image in images" :key="image.id" class="composer-image-card">
-        <button type="button" class="composer-image-preview" :title="`预览 ${image.name}`" @click="previewImage = image">
-          <img :src="imageUrl(image)" :alt="image.name">
+        <button
+          type="button"
+          class="composer-image-preview"
+          :title="`预览 ${image.name}`"
+          @click="previewImage = image"
+        >
+          <img :src="imageUrl(image)" :alt="image.name" />
         </button>
-        <button type="button" class="composer-image-remove" :title="`移除 ${image.name}`" @click="removeImage(image.id)">
+        <button
+          type="button"
+          class="composer-image-remove"
+          :title="`移除 ${image.name}`"
+          @click="removeImage(image.id)"
+        >
           <X :size="12" />
         </button>
       </div>
     </div>
     <p v-if="imageNotice" class="composer-image-notice">{{ imageNotice }}</p>
     <div v-if="mention" ref="mentionMenu" class="composer-mention-menu" role="listbox" aria-label="工作区文件">
-      <button v-for="(file, idx) in mentionFiles" :key="file" type="button" class="composer-mention-row"
-        :class="{ highlighted: idx === mentionIndex }" :data-index="idx" role="option"
-        :aria-selected="idx === mentionIndex" :title="file" @mousedown.prevent="pickMention(file)"
-        @mouseenter="mentionIndex = idx">
+      <button
+        v-for="(file, idx) in mentionFiles"
+        :key="file"
+        type="button"
+        class="composer-mention-row"
+        :class="{ highlighted: idx === mentionIndex }"
+        :data-index="idx"
+        role="option"
+        :aria-selected="idx === mentionIndex"
+        :title="file"
+        @mousedown.prevent="pickMention(file)"
+        @mouseenter="mentionIndex = idx"
+      >
         <span class="mention-name">{{ file.split('/').pop() }}</span>
         <span class="mention-dir">{{ mentionDir(file) }}</span>
       </button>
@@ -383,55 +426,120 @@ watch(() => props.supportsImages, (supported) => {
       </p>
       <p v-else class="composer-mention-hint">↑↓ 选择 · Enter/Tab 插入 · Esc 关闭</p>
     </div>
-    <div v-if="slash" ref="slashMenu" class="composer-mention-menu composer-slash-menu" role="listbox" aria-label="slash 命令">
-      <button v-for="(command, idx) in slashCommands" :key="command.id" type="button" class="composer-mention-row"
-        :class="{ highlighted: idx === slashIndex }" :data-index="idx" role="option"
-        :aria-selected="idx === slashIndex" :title="command.usage"
-        @mousedown.prevent="pickSlash(command)" @mouseenter="slashIndex = idx">
+    <div
+      v-if="slash"
+      ref="slashMenu"
+      class="composer-mention-menu composer-slash-menu"
+      role="listbox"
+      aria-label="slash 命令"
+    >
+      <button
+        v-for="(command, idx) in slashCommands"
+        :key="command.id"
+        type="button"
+        class="composer-mention-row"
+        :class="{ highlighted: idx === slashIndex }"
+        :data-index="idx"
+        role="option"
+        :aria-selected="idx === slashIndex"
+        :title="command.usage"
+        @mousedown.prevent="pickSlash(command)"
+        @mouseenter="slashIndex = idx"
+      >
         <span class="mention-name">{{ command.label }}</span>
         <span class="mention-dir">{{ command.description }}</span>
       </button>
       <p v-if="slashCommands.length === 0" class="composer-mention-empty">没有匹配的命令</p>
       <p v-else class="composer-mention-hint">↑↓ 选择 · Enter/Tab 填入 · Esc 关闭</p>
     </div>
-    <textarea ref="textarea" v-model="value" :disabled="disabled" rows="1"
-      :placeholder="disabled ? '正在加载会话…' : '交给 Haoyue（@ 引用工作区文件 · / 查看命令）'" aria-label="消息" @keydown="handleKeydown"
-      @keyup="refreshPanels" @click="refreshPanels" @paste="handlePaste" @blur="closeMention(); closeSlash()" />
+    <textarea
+      ref="textarea"
+      v-model="value"
+      :disabled="disabled"
+      rows="1"
+      :placeholder="disabled ? '正在加载会话…' : '交给 Haoyue（@ 引用工作区文件 · / 查看命令）'"
+      aria-label="消息"
+      @keydown="handleKeydown"
+      @keyup="refreshPanels"
+      @click="refreshPanels"
+      @paste="handlePaste"
+      @blur="closeComposerPanels"
+    />
     <div class="composer-toolbar">
       <!-- 豆包输入卡的左端是一个「+」：先加素材，再谈语音。 -->
-      <button class="icon-button composer-icon" type="button" title="添加文件附件（可直接拖拽任意文件或文件夹）"
-        :disabled="disabled || selectingFiles" @click="selectFiles">
+      <button
+        class="icon-button composer-icon"
+        type="button"
+        title="添加文件附件（可直接拖拽任意文件或文件夹）"
+        :disabled="disabled || selectingFiles"
+        @click="selectFiles"
+      >
         <Paperclip :size="17" />
       </button>
-      <button class="icon-button composer-icon" type="button"
+      <button
+        class="icon-button composer-icon"
+        type="button"
         :class="{ 'is-recording': recording }"
         :title="recording ? `停止录音并转写（${recordingSeconds}s）` : '语音输入：录音转文字（需在设置中配置语音服务）'"
-        :disabled="disabled || busy || recordingBusy" @click="toggleRecording">
+        :disabled="disabled || busy || recordingBusy"
+        @click="toggleRecording"
+      >
         <Square v-if="recording" :size="13" fill="currentColor" />
         <Mic v-else :size="17" />
       </button>
-      <button class="icon-button composer-icon" type="button" :title="optimizing ? '正在优化提示词' : '优化提示词'"
-        :disabled="disabled || busy || optimizing || !value.trim()" @click="optimizeCurrentPrompt">
+      <button
+        class="icon-button composer-icon"
+        type="button"
+        :title="optimizing ? '正在优化提示词' : '优化提示词'"
+        :disabled="disabled || busy || optimizing || !value.trim()"
+        @click="optimizeCurrentPrompt"
+      >
         <LoaderCircle v-if="optimizing" class="spin" :size="16" />
         <Sparkles v-else :size="16" />
       </button>
       <!-- 2.5 作用域显性化：模式是全局设置（还会写进当前项目的 .haoyue/config.json），
            与旁边按任务保存的推理深度/联网不是一个层级，必须标出来。 -->
-      <span class="composer-scope"
-        title="Agent 模式是全局设置：对所有任务生效，并会写入当前项目的 .haoyue/config.json。旁边的推理深度与联网才是按任务保存。">
-        <SelectMenu class="composer-select mode-control" :model-value="mode" :options="modeOptions" label="Agent 模式"
-          :disabled="busy || disabled" :menu-min-width="220" @update:model-value="emit('changeMode', $event)" />
+      <span
+        class="composer-scope"
+        title="Agent 模式是全局设置：对所有任务生效，并会写入当前项目的 .haoyue/config.json。旁边的推理深度与联网才是按任务保存。"
+      >
+        <SelectMenu
+          class="composer-select mode-control"
+          :model-value="mode"
+          :options="modeOptions"
+          label="Agent 模式"
+          :disabled="busy || disabled"
+          :menu-min-width="220"
+          @update:model-value="emit('changeMode', $event)"
+        />
         <em class="composer-scope-tag">全局</em>
       </span>
-      <SelectMenu class="composer-select model-control" :model-value="model"
-        :options="modelOptions" label="模型" :disabled="busy || disabled || models.length === 0"
-        :menu-min-width="300" searchable @update:model-value="emit('changeModel', $event)" />
+      <SelectMenu
+        class="composer-select model-control"
+        :model-value="model"
+        :options="modelOptions"
+        label="模型"
+        :disabled="busy || disabled || models.length === 0"
+        :menu-min-width="300"
+        searchable
+        @update:model-value="emit('changeModel', $event)"
+      />
       <span class="toolbar-spacer" />
-      <ReasoningDepthMenu :model-value="reasoningLevel" :disabled="busy || disabled"
-        @update:model-value="emit('changeReasoningLevel', $event)" />
-      <button v-if="networkEnabled !== undefined" class="icon-button composer-icon composer-chip" type="button"
-        :class="{ 'is-on': networkOn, 'is-suppressed': networkBlockedByGlobal }" :title="networkTitle" :aria-pressed="networkOn"
-        :disabled="busy || disabled" @click="emit('changeNetwork', !networkEnabled)">
+      <ReasoningDepthMenu
+        :model-value="reasoningLevel"
+        :disabled="busy || disabled"
+        @update:model-value="emit('changeReasoningLevel', $event)"
+      />
+      <button
+        v-if="networkEnabled !== undefined"
+        class="icon-button composer-icon composer-chip"
+        type="button"
+        :class="{ 'is-on': networkOn, 'is-suppressed': networkBlockedByGlobal }"
+        :title="networkTitle"
+        :aria-pressed="networkOn"
+        :disabled="busy || disabled"
+        @click="emit('changeNetwork', !networkEnabled)"
+      >
         <GlobeOff v-if="!networkOn" :size="15" />
         <Globe v-else :size="15" />
         <span class="composer-chip-label">联网</span>
@@ -441,16 +549,25 @@ watch(() => props.supportsImages, (supported) => {
       <button v-if="busy" class="send-button" title="停止当前回合（Esc）" @click="emit('stop')">
         <Square :size="14" fill="currentColor" />
       </button>
-      <button v-if="!busy || value.trim() || images.length > 0 || attachedFiles.length > 0" class="send-button"
+      <button
+        v-if="!busy || value.trim() || images.length > 0 || attachedFiles.length > 0"
+        class="send-button"
         :title="busy ? '排队发送（本轮结束后自动发送）' : '发送'"
-        :disabled="disabled || (!value.trim() && images.length === 0 && attachedFiles.length === 0) || (images.length > 0 && !supportsImages)"
-        @click="submit">
+        :disabled="
+          disabled ||
+          (!value.trim() && images.length === 0 && attachedFiles.length === 0) ||
+          (images.length > 0 && !supportsImages)
+        "
+        @click="submit"
+      >
         <ArrowUp :size="19" />
       </button>
     </div>
   </div>
 
-  <ImagePreviewDialog :src="previewImage ? imageUrl(previewImage) : undefined" :name="previewImage?.name"
-    @close="previewImage = null" />
+  <ImagePreviewDialog
+    :src="previewImage ? imageUrl(previewImage) : undefined"
+    :name="previewImage?.name"
+    @close="previewImage = null"
+  />
 </template>
-

@@ -29,12 +29,14 @@ describe('connection settings', () => {
   })
 
   it('normalizes untrusted values instead of trusting the file', () => {
-    expect(normalizeConnectionSettings({
-      mode: 'lan',
-      host: '  192.168.1.20 ',
-      port: 70_000,
-      token: '  token-value '
-    })).toEqual({ mode: 'lan', host: '192.168.1.20', port: 47_615, token: 'token-value' })
+    expect(
+      normalizeConnectionSettings({
+        mode: 'lan',
+        host: '  192.168.1.20 ',
+        port: 70_000,
+        token: '  token-value '
+      })
+    ).toEqual({ mode: 'lan', host: '192.168.1.20', port: 47_615, token: 'token-value' })
     expect(normalizeConnectionSettings({ mode: 'nonsense', host: 5 })).toEqual(DEFAULT_CONNECTION_SETTINGS)
   })
 

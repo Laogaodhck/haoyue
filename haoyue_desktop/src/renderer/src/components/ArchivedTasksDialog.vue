@@ -1,13 +1,5 @@
 <script setup lang="ts">
-import {
-  Archive,
-  ArrowLeft,
-  Folder,
-  Globe2,
-  RotateCcw,
-  Search,
-  Trash2
-} from '@lucide/vue'
+import { Archive, ArrowLeft, Folder, Globe2, RotateCcw, Search, Trash2 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ProjectItem, ThreadItem } from '../types'
 import SelectMenu from './SelectMenu.vue'
@@ -90,13 +82,16 @@ function closeOnEscape(event: KeyboardEvent): void {
   if (props.open && event.key === 'Escape') emit('close')
 }
 
-watch(() => props.open, (open) => {
-  if (open) {
-    query.value = ''
-    taskFilter.value = 'all'
-    projectFilter.value = 'all'
+watch(
+  () => props.open,
+  (open) => {
+    if (open) {
+      query.value = ''
+      taskFilter.value = 'all'
+      projectFilter.value = 'all'
+    }
   }
-})
+)
 
 onMounted(() => document.addEventListener('keydown', closeOnEscape))
 onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
@@ -130,13 +125,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
         <input v-model="query" autofocus placeholder="搜索已归档任务" aria-label="搜索已归档任务" />
       </label>
 
-      <SelectMenu v-model="taskFilter" class="archive-select-control" :options="taskFilterOptions" label="任务范围"
-        :menu-min-width="180" />
+      <SelectMenu
+        v-model="taskFilter"
+        class="archive-select-control"
+        :options="taskFilterOptions"
+        label="任务范围"
+        :menu-min-width="180"
+      />
 
       <div class="archive-select-control project-filter-control">
         <Folder :size="17" />
-        <SelectMenu style="width: 100%;" v-model="projectFilter" class="archive-project-select"
-          :options="projectFilterOptions" label="项目筛选" :menu-min-width="220" />
+        <SelectMenu
+          style="width: 100%"
+          v-model="projectFilter"
+          class="archive-project-select"
+          :options="projectFilterOptions"
+          label="项目筛选"
+          :menu-min-width="220"
+        />
       </div>
     </div>
 
@@ -169,8 +175,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
               <time>{{ formatDate(thread.updatedAt) }}</time>
             </button>
             <div class="archive-task-actions">
-              <button class="icon-button compact archive-row-delete" title="永久删除"
-                @click.stop="emit('deleteTask', thread)">
+              <button
+                class="icon-button compact archive-row-delete"
+                title="永久删除"
+                @click.stop="emit('deleteTask', thread)"
+              >
                 <Trash2 :size="16" />
               </button>
               <button class="archive-restore-button" @click.stop="emit('restoreTask', thread)">
@@ -251,7 +260,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   color: var(--accent);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: .1em;
+  letter-spacing: 0.1em;
 }
 
 .archived-header h2,
@@ -263,7 +272,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   margin: 0;
   font-size: 16px;
   font-weight: 650;
-  letter-spacing: -.01em;
+  letter-spacing: -0.01em;
 }
 
 .archived-header p {
@@ -293,7 +302,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
 
 .archive-delete-all:disabled {
   cursor: default;
-  opacity: .45;
+  opacity: 0.45;
 }
 
 /* 「全部恢复」是非破坏操作：用中性描边，与红色的「全部删除」拉开层级。 */
@@ -315,7 +324,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
 
 .archive-restore-all:disabled {
   cursor: default;
-  opacity: .45;
+  opacity: 0.45;
 }
 
 .archived-toolbar {
@@ -390,7 +399,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   width: 220px;
 }
 
-.project-filter-control>svg {
+.project-filter-control > svg {
   flex: 0 0 auto;
 }
 
@@ -435,7 +444,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   gap: 10px;
 }
 
-.archive-group-title>svg {
+.archive-group-title > svg {
   flex: 0 0 auto;
   color: var(--text-secondary);
 }
@@ -485,7 +494,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', closeOnEscape))
   padding: 11px 14px 11px 18px;
 }
 
-.archive-task-row+.archive-task-row {
+.archive-task-row + .archive-task-row {
   border-top: 1px solid var(--border);
 }
 

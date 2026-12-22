@@ -1,11 +1,6 @@
 import { computed, reactive, ref } from 'vue'
 import { confirmAction } from './confirmation'
-import {
-  type KnowledgeLinks,
-  type KnowledgeNotebook,
-  type NotebooksPayload,
-  errorText
-} from './knowledge-types'
+import { type KnowledgeLinks, type KnowledgeNotebook, type NotebooksPayload, errorText } from './knowledge-types'
 
 /// 笔记本侧栏：列表、当前选中项与新建/重命名/删除。删除笔记本会带走它的来源与条目，
 /// 所以确认文案里把两类数量都报出来；删掉的正好是选中项时由页面把浏览状态一并复位。
@@ -26,7 +21,8 @@ export function useKnowledgeNotebooks(links: KnowledgeLinks, hooks: NotebookHook
   const activeNotebook = computed(() =>
     activeNotebookId.value === null
       ? null
-      : notebooks.value.find((notebook) => notebook.id === activeNotebookId.value) ?? null)
+      : (notebooks.value.find((notebook) => notebook.id === activeNotebookId.value) ?? null)
+  )
 
   const totalEntries = computed(() => notebooks.value.reduce((sum, notebook) => sum + notebook.entryCount, 0))
 
@@ -90,8 +86,10 @@ export function useKnowledgeNotebooks(links: KnowledgeLinks, hooks: NotebookHook
     if (!confirmed) return
     links.fail('')
     try {
-      const payload = await links.requestJson<NotebooksPayload>(
-        'knowledge.notebook.delete', { ...links.scopeParams(), id: notebook.id })
+      const payload = await links.requestJson<NotebooksPayload>('knowledge.notebook.delete', {
+        ...links.scopeParams(),
+        id: notebook.id
+      })
       notebooks.value = payload.notebooks
       if (activeNotebookId.value === notebook.id) {
         activeNotebookId.value = null

@@ -71,8 +71,9 @@ function changeMode(value: string): void {
   if (config.value.mode === next) return
   const previous = config.value.mode
   config.value.mode = next
-  void save({ mode: next }, 'mode', `任务监控形式已切换为「${next === 'fixed' ? '固定' : '浮动'}」`)
-    .catch(() => { config.value.mode = previous })
+  void save({ mode: next }, 'mode', `任务监控形式已切换为「${next === 'fixed' ? '固定' : '浮动'}」`).catch(() => {
+    config.value.mode = previous
+  })
 }
 
 function changeDefaultShow(value: string): void {
@@ -80,8 +81,11 @@ function changeDefaultShow(value: string): void {
   if (config.value.fixedDefaultShow === next) return
   const previous = config.value.fixedDefaultShow
   config.value.fixedDefaultShow = next
-  void save({ fixedDefaultShow: next }, 'show', `固定模式默认展示已设为「${next === 'show' ? '展示' : '隐藏'}」`)
-    .catch(() => { config.value.fixedDefaultShow = previous })
+  void save({ fixedDefaultShow: next }, 'show', `固定模式默认展示已设为「${next === 'show' ? '展示' : '隐藏'}」`).catch(
+    () => {
+      config.value.fixedDefaultShow = previous
+    }
+  )
 }
 
 function toggleGroup<G extends 'progress' | 'activity' | 'results' | 'access'>(
@@ -92,12 +96,24 @@ function toggleGroup<G extends 'progress' | 'activity' | 'results' | 'access'>(
   const previous = config.value[group]
   const next = { ...previous, [key]: checked } as TaskMonitorConfig[G]
   config.value[group] = next
-  void save({ [group]: next } as Record<string, unknown>, `${String(group)}.${String(key)}`, '任务监控显示项已更新')
-    .catch(() => { config.value[group] = previous })
+  void save(
+    { [group]: next } as Record<string, unknown>,
+    `${String(group)}.${String(key)}`,
+    '任务监控显示项已更新'
+  ).catch(() => {
+    config.value[group] = previous
+  })
 }
 
-onMounted(() => { void load() })
-watch(() => props.connected, (connected) => { if (connected) void load() })
+onMounted(() => {
+  void load()
+})
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  }
+)
 </script>
 
 <template>
@@ -123,18 +139,28 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>任务监控形式</strong>
           <small>固定：右侧栏页签；浮动：独立悬浮窗（可拖拽、可收起）</small>
         </div>
-        <SelectMenu :model-value="config.mode" class="settings-select select-compact"
-          :options="MODE_OPTIONS" label="任务监控形式" :disabled="busy === 'mode'"
-          @update:model-value="changeMode" />
+        <SelectMenu
+          :model-value="config.mode"
+          class="settings-select select-compact"
+          :options="MODE_OPTIONS"
+          label="任务监控形式"
+          :disabled="busy === 'mode'"
+          @update:model-value="changeMode"
+        />
       </div>
       <div class="settings-row">
         <div>
           <strong>固定模式默认展示</strong>
           <small>固定模式下，打开右侧栏时是否默认选中任务监控页签</small>
         </div>
-        <SelectMenu :model-value="config.fixedDefaultShow" class="settings-select select-compact"
-          :options="SHOW_OPTIONS" label="固定模式默认展示" :disabled="busy === 'show'"
-          @update:model-value="changeDefaultShow" />
+        <SelectMenu
+          :model-value="config.fixedDefaultShow"
+          class="settings-select select-compact"
+          :options="SHOW_OPTIONS"
+          label="固定模式默认展示"
+          :disabled="busy === 'show'"
+          @update:model-value="changeDefaultShow"
+        />
       </div>
     </section>
 
@@ -148,8 +174,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>任务回顾</strong>
           <small>回合节奏：执行步数、模型轮次、token 用量与最近消息时间线</small>
         </span>
-        <input :checked="config.progress.review" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('progress', 'review', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.progress.review"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('progress', 'review', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -157,8 +188,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>任务目标</strong>
           <small>会话标题与首条用户请求（任务的原始目标）</small>
         </span>
-        <input :checked="config.progress.goal" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('progress', 'goal', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.progress.goal"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('progress', 'goal', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -166,8 +202,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>计划</strong>
           <small>模型主动拆解的步骤清单（update_plan），带运行/完成/失败状态</small>
         </span>
-        <input :checked="config.progress.plan" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('progress', 'plan', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.progress.plan"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('progress', 'plan', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </section>
@@ -182,8 +223,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>子智能体</strong>
           <small>委派给子代理的任务调用（delegate_task / delegate_tasks）</small>
         </span>
-        <input :checked="config.activity.subAgents" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('activity', 'subAgents', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.activity.subAgents"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('activity', 'subAgents', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -191,8 +237,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>后台进程</strong>
           <small>运行时侧独立执行的回合（task.list）：不占用当前对话的推理槽</small>
         </span>
-        <input :checked="config.activity.backgroundProcesses" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('activity', 'backgroundProcesses', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.activity.backgroundProcesses"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('activity', 'backgroundProcesses', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -200,8 +251,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>侧边聊天</strong>
           <small>其它正在运行的会话概览，可一键切换过去</small>
         </span>
-        <input :checked="config.activity.sideChat" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('activity', 'sideChat', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.activity.sideChat"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('activity', 'sideChat', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -209,8 +265,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>Skill 与 MCP</strong>
           <small>技能与连接器工具的调用记录（不在内置工具清单中的名称）</small>
         </span>
-        <input :checked="config.activity.skillMcp" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('activity', 'skillMcp', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.activity.skillMcp"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('activity', 'skillMcp', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </section>
@@ -225,8 +286,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>产出</strong>
           <small>本轮改写的文件（可撤销）与文件类工具写入路径</small>
         </span>
-        <input :checked="config.results.outputs" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('results', 'outputs', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.results.outputs"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('results', 'outputs', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -234,8 +300,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>网页查阅</strong>
           <small>web_search / web_fetch 调用记录（检索词与结果摘要）</small>
         </span>
-        <input :checked="config.results.webVisits" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('results', 'webVisits', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.results.webVisits"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('results', 'webVisits', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -243,8 +314,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>来源</strong>
           <small>网页查阅中提取的 URL 列表（保序去重，最多 12 条）</small>
         </span>
-        <input :checked="config.results.sources" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('results', 'sources', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.results.sources"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('results', 'sources', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -252,8 +328,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>知识</strong>
           <small>知识库检索与事实记忆工具的调用记录</small>
         </span>
-        <input :checked="config.results.knowledge" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('results', 'knowledge', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.results.knowledge"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('results', 'knowledge', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </section>
@@ -268,8 +349,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>记忆更新</strong>
           <small>记忆固化广播（memory.consolidated）与会话内事实保存的流水</small>
         </span>
-        <input :checked="config.access.memoryUpdate" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('access', 'memoryUpdate', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.access.memoryUpdate"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('access', 'memoryUpdate', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="provider-enabled-row">
@@ -277,8 +363,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>演示画面</strong>
           <small>会话中最近的图片附件与可视化产物（图片/文档/网页）</small>
         </span>
-        <input :checked="config.access.demoScreen" class="sr-only" type="checkbox"
-          :disabled="busy !== ''" @change="toggleGroup('access', 'demoScreen', Boolean(($event.target as HTMLInputElement).checked))" />
+        <input
+          :checked="config.access.demoScreen"
+          class="sr-only"
+          type="checkbox"
+          :disabled="busy !== ''"
+          @change="toggleGroup('access', 'demoScreen', Boolean(($event.target as HTMLInputElement).checked))"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </section>

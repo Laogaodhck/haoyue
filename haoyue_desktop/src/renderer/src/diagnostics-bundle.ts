@@ -81,8 +81,11 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): string {
     '',
     '## 模型明细',
     ...(input.usage.length
-      ? input.usage.map((item) => `- ${item.provider} / ${item.model}：调用 ${item.calls}，失败 ${item.failures}，`
-        + `输入 ${item.inputTokens}，输出 ${item.outputTokens}，平均 ${item.avgLatencyMs} ms，成功率 ${percent(item.successRate)}`)
+      ? input.usage.map(
+          (item) =>
+            `- ${item.provider} / ${item.model}：调用 ${item.calls}，失败 ${item.failures}，` +
+            `输入 ${item.inputTokens}，输出 ${item.outputTokens}，平均 ${item.avgLatencyMs} ms，成功率 ${percent(item.successRate)}`
+        )
       : ['- （暂无记录）']),
     '',
     `## 后台日志尾部${input.skippedLogBytes > 0 ? `（前 ${Math.round(input.skippedLogBytes / 1024)} KB 已省略）` : ''}`,

@@ -30,8 +30,8 @@ const emit = defineEmits<{
             </p>
             <p class="approval-reason">拦截原因：{{ approval.reason }}</p>
             <p class="approval-note">
-              「本次允许」只放行当前这一次调用；拒绝或 120 秒无响应按拒绝处理。
-              如需长期放行，请在配置 <code>agent.toolPolicy.allow</code> 中添加规则。
+              「本次允许」只放行当前这一次调用；拒绝或 120 秒无响应按拒绝处理。 如需长期放行，请在配置
+              <code>agent.toolPolicy.allow</code> 中添加规则。
             </p>
           </div>
           <footer class="approval-footer">

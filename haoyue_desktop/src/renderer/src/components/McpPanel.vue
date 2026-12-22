@@ -108,7 +108,9 @@ function isTogglePending(server: McpServerSummary): boolean {
 }
 
 /** LM Studio style status line: 已连接 · N 个工具已就绪. */
-function statusLine(server: Pick<McpServerSummary, 'connected' | 'connecting' | 'enabled' | 'toolCount' | 'error'>): string {
+function statusLine(
+  server: Pick<McpServerSummary, 'connected' | 'connecting' | 'enabled' | 'toolCount' | 'error'>
+): string {
   if (server.connected) return `已连接 · ${server.toolCount} 个工具已就绪`
   if (server.connecting) return '连接中…'
   if (!server.enabled) return '已停用'
@@ -195,13 +197,14 @@ async function reloadAll(): Promise<void> {
 }
 </script>
 
-
 <template>
   <div class="mcp-panel">
     <!-- ============================== 列表视图 ============================== -->
     <template v-if="!detail">
       <section class="mcp-list-heading">
-        <h3>已连接的 MCP 服务器 <span class="mcp-count-chip">{{ servers.length }}</span></h3>
+        <h3>
+          已连接的 MCP 服务器 <span class="mcp-count-chip">{{ servers.length }}</span>
+        </h3>
         <button class="icon-button" title="重新加载全部" :disabled="action === 'mcp.reload'" @click="reloadAll">
           <LoaderCircle v-if="action === 'mcp.reload'" class="spin" :size="15" />
           <RefreshCw v-else :size="15" />
@@ -217,17 +220,28 @@ async function reloadAll(): Promise<void> {
         尚未添加 MCP 服务器——从下方热门目录一键添加，或手动配置。
       </section>
       <section v-else class="mcp-server-list">
-        <div v-for="server in servers" :key="serverKey(server)" class="mcp-server-card"
-          role="button" tabindex="0" @click="openServer(server)" @keydown.enter.prevent="openServer(server)">
+        <div
+          v-for="server in servers"
+          :key="serverKey(server)"
+          class="mcp-server-card"
+          role="button"
+          tabindex="0"
+          @click="openServer(server)"
+          @keydown.enter.prevent="openServer(server)"
+        >
           <span class="mcp-server-icon"><component :is="serverIcon(server)" :size="20" /></span>
           <div class="mcp-server-main">
             <strong :title="server.name">{{ server.name }}</strong>
             <small>
-              <span class="mcp-status-dot" :class="{
-                online: server.connected,
-                pending: server.connecting,
-                off: !server.connected && !server.connecting
-              }" /> {{ statusLine(server) }}
+              <span
+                class="mcp-status-dot"
+                :class="{
+                  online: server.connected,
+                  pending: server.connecting,
+                  off: !server.connected && !server.connecting
+                }"
+              />
+              {{ statusLine(server) }}
             </small>
           </div>
           <div class="mcp-server-actions" @click.stop>
@@ -235,9 +249,14 @@ async function reloadAll(): Promise<void> {
               <Settings2 :size="16" />
             </button>
             <label class="mcp-toggle-row">
-              <input class="sr-only" type="checkbox" :checked="server.enabled" :disabled="isTogglePending(server)"
-                :aria-label="isTogglePending(server) ? '正在连接' : (server.enabled ? '停用' : '启用')"
-                @change="toggleServer(server)" />
+              <input
+                class="sr-only"
+                type="checkbox"
+                :checked="server.enabled"
+                :disabled="isTogglePending(server)"
+                :aria-label="isTogglePending(server) ? '正在连接' : server.enabled ? '停用' : '启用'"
+                @change="toggleServer(server)"
+              />
               <span class="toggle-switch" aria-hidden="true">
                 <LoaderCircle v-if="isTogglePending(server)" class="spin mcp-toggle-spinner" :size="13" />
                 <span v-else />
@@ -272,17 +291,13 @@ async function reloadAll(): Promise<void> {
           <strong>手动设置 MCP 服务器</strong>
           <small>添加本地命令或远程 MCP 服务器。</small>
         </div>
-        <button class="secondary-button" @click="openBlank">
-          <Plus :size="15" /> 添加自定义 MCP
-        </button>
+        <button class="secondary-button" @click="openBlank"><Plus :size="15" /> 添加自定义 MCP</button>
       </section>
     </template>
 
     <!-- ============================== 详情视图 ============================== -->
     <template v-else>
-      <button class="mcp-back" @click="closeDetail">
-        <ArrowLeft :size="15" /> 返回列表
-      </button>
+      <button class="mcp-back" @click="closeDetail"><ArrowLeft :size="15" /> 返回列表</button>
 
       <header class="mcp-detail-header">
         <span class="mcp-server-icon large"><component :is="detailIcon" :size="22" /></span>
@@ -300,11 +315,14 @@ async function reloadAll(): Promise<void> {
         <div class="mcp-detail-card-title"><strong>状态</strong></div>
         <div class="mcp-status-row">
           <small v-if="editingServer">
-            <span class="mcp-status-dot" :class="{
-              online: form.enabled && editingServer.connected,
-              pending: editingServer.connecting,
-              off: !(editingServer.connected) && !(editingServer.connecting)
-            }" />
+            <span
+              class="mcp-status-dot"
+              :class="{
+                online: form.enabled && editingServer.connected,
+                pending: editingServer.connecting,
+                off: !editingServer.connected && !editingServer.connecting
+              }"
+            />
             {{ statusLine(editingServer) }}
             <span v-if="editingServer.error" class="mcp-error-text">· {{ editingServer.error }}</span>
           </small>
@@ -322,25 +340,52 @@ async function reloadAll(): Promise<void> {
         <div class="mcp-form-grid">
           <label class="form-field full-width">
             <FieldLabel en="Name" zh="名称" help="此 MCP 服务器显示的名称。创建后不可修改。" required />
-            <input v-model="form.name" class="form-input" placeholder="github" :disabled="editing"
-              autocomplete="off" spellcheck="false" @input="nameTouched = true" />
+            <input
+              v-model="form.name"
+              class="form-input"
+              placeholder="github"
+              :disabled="editing"
+              autocomplete="off"
+              spellcheck="false"
+              @input="nameTouched = true"
+            />
           </label>
 
           <div class="form-field full-width">
             <FieldLabel en="Connection" zh="连接" help="选择连接到此服务器的方式。" required />
-            <SelectMenu :model-value="remote ? 'remote' : 'stdio'" :options="MCP_CONNECTION_OPTIONS"
-              label="MCP 连接" @update:model-value="changeConnectionMode" />
-            <input v-model="form.connection" class="form-input" autocomplete="off" spellcheck="false"
-              :placeholder="remote ? 'https://example.com/mcp' : '@modelcontextprotocol/server-github 或启动命令'" />
+            <SelectMenu
+              :model-value="remote ? 'remote' : 'stdio'"
+              :options="MCP_CONNECTION_OPTIONS"
+              label="MCP 连接"
+              @update:model-value="changeConnectionMode"
+            />
+            <input
+              v-model="form.connection"
+              class="form-input"
+              autocomplete="off"
+              spellcheck="false"
+              :placeholder="remote ? 'https://example.com/mcp' : '@modelcontextprotocol/server-github 或启动命令'"
+            />
             <small v-if="connectionSummary" class="mcp-connection-summary">{{ connectionSummary }}</small>
           </div>
 
           <div class="form-field full-width">
-            <FieldLabel en="Authentication" zh="身份验证" :help="remote
-              ? '自动使用浏览器 OAuth 授权（支持的服务器）；或改用访问令牌。'
-              : '通过环境变量传递凭据，值加密存储，保存后不会回显；留空表示保持原值不变。'" />
-            <SelectMenu v-if="remote" :model-value="authMode" :options="authModeOptions" label="身份验证方式"
-              @update:model-value="changeAuthMode" />
+            <FieldLabel
+              en="Authentication"
+              zh="身份验证"
+              :help="
+                remote
+                  ? '自动使用浏览器 OAuth 授权（支持的服务器）；或改用访问令牌。'
+                  : '通过环境变量传递凭据，值加密存储，保存后不会回显；留空表示保持原值不变。'
+              "
+            />
+            <SelectMenu
+              v-if="remote"
+              :model-value="authMode"
+              :options="authModeOptions"
+              label="身份验证方式"
+              @update:model-value="changeAuthMode"
+            />
             <small v-if="remote && authMode === 'auto' && editingServer?.oauthConfigured" class="mcp-auth-note">
               此服务器已通过浏览器授权，令牌会自动续期。
             </small>
@@ -348,16 +393,38 @@ async function reloadAll(): Promise<void> {
             <div v-if="remote && authMode === 'token'" class="mcp-credential-list">
               <div v-for="(row, index) in headerRows" :key="row.key" class="mcp-credential-row">
                 <code class="mcp-credential-key">{{ row.key }}</code>
-                <input class="form-input" type="password" :placeholder="editing ? '留空保持原值' : 'Bearer <token>'"
-                  :value="row.value" autocomplete="new-password"
-                  @input="updateHeaderRows(headerRows.map((r, i) => i === index ? { ...r, value: ($event.target as HTMLInputElement).value } : r))" />
-                <button class="icon-button" type="button" title="删除" @click="updateHeaderRows(headerRows.filter((_, i) => i !== index))">
+                <input
+                  class="form-input"
+                  type="password"
+                  :placeholder="editing ? '留空保持原值' : 'Bearer <token>'"
+                  :value="row.value"
+                  autocomplete="new-password"
+                  @input="
+                    updateHeaderRows(
+                      headerRows.map((r, i) =>
+                        i === index ? { ...r, value: ($event.target as HTMLInputElement).value } : r
+                      )
+                    )
+                  "
+                />
+                <button
+                  class="icon-button"
+                  type="button"
+                  title="删除"
+                  @click="updateHeaderRows(headerRows.filter((_, i) => i !== index))"
+                >
                   <X :size="14" />
                 </button>
               </div>
               <div class="mcp-credential-add">
-                <input v-model="newHeaderKey" class="form-input" placeholder="请求头名称，如 X-Api-Key"
-                  autocomplete="off" spellcheck="false" @keydown.enter.prevent="addHeaderKey" />
+                <input
+                  v-model="newHeaderKey"
+                  class="form-input"
+                  placeholder="请求头名称，如 X-Api-Key"
+                  autocomplete="off"
+                  spellcheck="false"
+                  @keydown.enter.prevent="addHeaderKey"
+                />
                 <button class="secondary-button" type="button" :disabled="!newHeaderKey.trim()" @click="addHeaderKey">
                   <Plus :size="14" /> 添加
                 </button>
@@ -367,16 +434,38 @@ async function reloadAll(): Promise<void> {
             <div v-if="!remote" class="mcp-credential-list">
               <div v-for="(row, index) in envRows" :key="row.key" class="mcp-credential-row">
                 <code class="mcp-credential-key">{{ row.key }}</code>
-                <input class="form-input" type="password" :placeholder="editing ? '留空保持原值' : '输入值'"
-                  :value="row.value" autocomplete="new-password"
-                  @input="updateEnvRows(envRows.map((r, i) => i === index ? { ...r, value: ($event.target as HTMLInputElement).value } : r))" />
-                <button class="icon-button" type="button" title="删除" @click="updateEnvRows(envRows.filter((_, i) => i !== index))">
+                <input
+                  class="form-input"
+                  type="password"
+                  :placeholder="editing ? '留空保持原值' : '输入值'"
+                  :value="row.value"
+                  autocomplete="new-password"
+                  @input="
+                    updateEnvRows(
+                      envRows.map((r, i) =>
+                        i === index ? { ...r, value: ($event.target as HTMLInputElement).value } : r
+                      )
+                    )
+                  "
+                />
+                <button
+                  class="icon-button"
+                  type="button"
+                  title="删除"
+                  @click="updateEnvRows(envRows.filter((_, i) => i !== index))"
+                >
                   <X :size="14" />
                 </button>
               </div>
               <div class="mcp-credential-add">
-                <input v-model="newEnvKey" class="form-input" placeholder="环境变量名，如 GITHUB_PERSONAL_ACCESS_TOKEN"
-                  autocomplete="off" spellcheck="false" @keydown.enter.prevent="addEnvKey" />
+                <input
+                  v-model="newEnvKey"
+                  class="form-input"
+                  placeholder="环境变量名，如 GITHUB_PERSONAL_ACCESS_TOKEN"
+                  autocomplete="off"
+                  spellcheck="false"
+                  @keydown.enter.prevent="addEnvKey"
+                />
                 <button class="secondary-button" type="button" :disabled="!newEnvKey.trim()" @click="addEnvKey">
                   <Plus :size="14" /> 添加
                 </button>
@@ -419,23 +508,57 @@ async function reloadAll(): Promise<void> {
           </label>
           <label v-if="remote" class="form-field">
             <FieldLabel en="Transport" zh="传输协议" help="网址默认使用 Streamable HTTP；老旧服务器可选 SSE。" />
-            <SelectMenu v-model="form.transport" :options="MCP_TRANSPORT_OPTIONS.filter((o) => o.value !== 'stdio')" label="MCP 连接方式" />
+            <SelectMenu
+              v-model="form.transport"
+              :options="MCP_TRANSPORT_OPTIONS.filter((o) => o.value !== 'stdio')"
+              label="MCP 连接方式"
+            />
           </label>
           <label v-if="!remote" class="form-field full-width">
-            <FieldLabel en="Working directory" zh="工作目录" help="stdio 子进程的启动目录；留空默认使用当前工作区根目录，可填绝对路径或相对工作区的路径。" />
-            <input v-model="form.cwd" class="form-input" type="text" placeholder="留空 = 工作区根目录" autocomplete="off" spellcheck="false" />
+            <FieldLabel
+              en="Working directory"
+              zh="工作目录"
+              help="stdio 子进程的启动目录；留空默认使用当前工作区根目录，可填绝对路径或相对工作区的路径。"
+            />
+            <input
+              v-model="form.cwd"
+              class="form-input"
+              type="text"
+              placeholder="留空 = 工作区根目录"
+              autocomplete="off"
+              spellcheck="false"
+            />
           </label>
           <label v-if="remote" class="form-field">
-            <FieldLabel en="Connect timeout" zh="连接超时（秒）" help="1~120；留空使用默认 10 秒，内网慢服务器可调大。" />
-            <input v-model="form.connectTimeoutSeconds" class="form-input" type="number" min="1" max="120"
-              placeholder="10" autocomplete="off" />
+            <FieldLabel
+              en="Connect timeout"
+              zh="连接超时（秒）"
+              help="1~120；留空使用默认 10 秒，内网慢服务器可调大。"
+            />
+            <input
+              v-model="form.connectTimeoutSeconds"
+              class="form-input"
+              type="number"
+              min="1"
+              max="120"
+              placeholder="10"
+              autocomplete="off"
+            />
           </label>
           <label class="form-field full-width">
-            <FieldLabel en="Mutating tools" zh="视为变更类工具" help="每行一个工具名；这些工具始终按「会改动真实世界」处理，只读模式下默认拒绝执行。" />
+            <FieldLabel
+              en="Mutating tools"
+              zh="视为变更类工具"
+              help="每行一个工具名；这些工具始终按「会改动真实世界」处理，只读模式下默认拒绝执行。"
+            />
             <textarea v-model="form.mutatingTools" class="form-input" rows="2" placeholder="send_email&#10;deploy" />
           </label>
           <label class="form-field full-width">
-            <FieldLabel en="Read-only tools" zh="只读工具白名单" help="每行一个工具名；优先级高于变更类清单，命中即视为安全只读。" />
+            <FieldLabel
+              en="Read-only tools"
+              zh="只读工具白名单"
+              help="每行一个工具名；优先级高于变更类清单，命中即视为安全只读。"
+            />
             <textarea v-model="form.readOnlyTools" class="form-input" rows="2" placeholder="search&#10;get_weather" />
           </label>
           <label class="mcp-inline-toggle full-width">
@@ -448,7 +571,10 @@ async function reloadAll(): Promise<void> {
           </label>
           <label v-if="remote" class="mcp-inline-toggle full-width">
             <span>
-              <strong>禁用 OAuth 自动授权 <span v-if="editing && editingServer?.oauthConfigured" class="mcp-transport-tag">已授权</span></strong>
+              <strong
+                >禁用 OAuth 自动授权
+                <span v-if="editing && editingServer?.oauthConfigured" class="mcp-transport-tag">已授权</span></strong
+              >
               <small>默认自动发起浏览器授权并静默刷新令牌；勾选后仅使用手动配置的凭证</small>
             </span>
             <input v-model="form.oauthDisabled" class="sr-only" type="checkbox" />

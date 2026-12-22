@@ -17,10 +17,7 @@ function thread(id: string, extra: Partial<ThreadItem> = {}): ThreadItem {
 }
 
 const projects: ProjectItem[] = [{ id: 'p1', name: 'zunhongapp', path: 'E:\\projects\\zunhongapp' }]
-const threads: ThreadItem[] = [
-  thread('project-task', { projectId: 'p1' }),
-  thread('loose-task')
-]
+const threads: ThreadItem[] = [thread('project-task', { projectId: 'p1' }), thread('loose-task')]
 
 function mountSidebar() {
   return mount(Sidebar, {
@@ -42,7 +39,10 @@ describe('sidebar grouping', () => {
     localStorage.setItem('haoyue-sidebar-view', 'time')
     const wrapper = mountSidebar()
 
-    const timeText = wrapper.findAll('.session-time-group').map((node) => node.text()).join('|')
+    const timeText = wrapper
+      .findAll('.session-time-group')
+      .map((node) => node.text())
+      .join('|')
     expect(timeText).toContain('loose-task')
     expect(timeText).not.toContain('project-task')
 
@@ -107,9 +107,12 @@ describe('sidebar search', () => {
     await wrapper.find('.sidebar-brand-row .icon-button').trigger('click')
     await wrapper.find('.sidebar-search input').setValue('发布')
     // 远端检索有 300ms 防抖，等结果渲染出来再断言。
-    await vi.waitFor(() => {
-      expect(wrapper.find('.search-results-section').text()).toContain('上个月的发布说明')
-    }, { timeout: 3000 })
+    await vi.waitFor(
+      () => {
+        expect(wrapper.find('.search-results-section').text()).toContain('上个月的发布说明')
+      },
+      { timeout: 3000 }
+    )
 
     const section = wrapper.find('.search-results-section')
     expect(section.text()).not.toContain('已加载会话')
@@ -144,7 +147,12 @@ describe('sidebar background tasks', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     await wrapper.vm.$nextTick()
 
-    await vi.waitFor(() => { expect(wrapper.find('.row-cancel-button').exists()).toBe(true) }, { timeout: 3000 })
+    await vi.waitFor(
+      () => {
+        expect(wrapper.find('.row-cancel-button').exists()).toBe(true)
+      },
+      { timeout: 3000 }
+    )
     await wrapper.find('.row-cancel-button').trigger('click')
     expect(daemonRequest).toHaveBeenCalledWith('task.cancel', { id: 'task-9' })
     expect(wrapper.emitted('cancelTask')).toBeUndefined()

@@ -2,11 +2,15 @@
 import { ChevronDown, Gauge, Info, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ReasoningLevel } from '../types'
+import { useFocusTrap } from '../use-focus-trap'
 
-const props = withDefaults(defineProps<{
-  modelValue: ReasoningLevel
-  disabled?: boolean
-}>(), { disabled: false })
+const props = withDefaults(
+  defineProps<{
+    modelValue: ReasoningLevel
+    disabled?: boolean
+  }>(),
+  { disabled: false }
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: ReasoningLevel]
@@ -46,11 +50,15 @@ const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const menu = ref<HTMLElement | null>(null)
 const open = ref(false)
+useFocusTrap(
+  () => open.value,
+  () => menu.value
+)
 const menuStyle = ref<Record<string, string>>({})
 const selectedIndex = computed(() => levels.findIndex((level) => level.value === props.modelValue))
 const fillPercent = computed(() => {
   const index = Math.max(0, selectedIndex.value)
-  return `${index / (levels.length - 1) * 100}%`
+  return `${(index / (levels.length - 1)) * 100}%`
 })
 
 function positionMenu(): void {
@@ -135,8 +143,13 @@ function removeListeners(): void {
   window.removeEventListener('scroll', positionMenu, true)
 }
 
-watch(open, (value) => value ? addListeners() : removeListeners())
-watch(() => props.disabled, (value) => { if (value) hide() })
+watch(open, (value) => (value ? addListeners() : removeListeners()))
+watch(
+  () => props.disabled,
+  (value) => {
+    if (value) hide()
+  }
+)
 onBeforeUnmount(removeListeners)
 </script>
 
@@ -171,7 +184,9 @@ onBeforeUnmount(removeListeners)
           @keydown="handleKeydown"
         >
           <header class="reasoning-popover-header">
-            <div><strong>思考深度</strong><small>固定档位 · 当前为{{ labels[modelValue] }}</small></div>
+            <div>
+              <strong>思考深度</strong><small>固定档位 · 当前为{{ labels[modelValue] }}</small>
+            </div>
             <button type="button" class="reasoning-close" title="收起" @click="hide(true)"><X :size="15" /></button>
           </header>
 
@@ -198,7 +213,9 @@ onBeforeUnmount(removeListeners)
 
           <p class="reasoning-hint">
             <Info :size="14" />
-            <span>极高（xhigh）与超级（ultra）为扩展模式，部分模型可能不支持，请求时可能自动转换为最大（max）模式。</span>
+            <span
+              >极高（xhigh）与超级（ultra）为扩展模式，部分模型可能不支持，请求时可能自动转换为最大（max）模式。</span
+            >
           </p>
         </section>
       </Transition>

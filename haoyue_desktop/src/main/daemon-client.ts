@@ -146,9 +146,10 @@ export class DaemonClient extends EventEmitter {
 
     this.connecting = new Promise<DaemonState>((resolve) => {
       const epoch = this.generation
-      const socket = 'path' in this.target
-        ? createConnection(this.target.path)
-        : createConnection({ host: this.target.host, port: this.target.port })
+      const socket =
+        'path' in this.target
+          ? createConnection(this.target.path)
+          : createConnection({ host: this.target.host, port: this.target.port })
       const endpoint = this.endpoint
       let settled = false
 
@@ -156,7 +157,9 @@ export class DaemonClient extends EventEmitter {
         timer = null
         try {
           socket.destroy()
-        } catch { /* the socket may already be closed */ }
+        } catch {
+          /* the socket may already be closed */
+        }
         finish({ connected: false, endpoint, error: 'Connection timed out' })
       }, 2500)
 
@@ -263,10 +266,12 @@ export class DaemonClient extends EventEmitter {
               return
             }
             awaitingChallenge = false
-            socket.write(handshakeLine({
-              proof: computeLanProof(token!, response.data),
-              protocolVersion: DAEMON_PROTOCOL_VERSION
-            }))
+            socket.write(
+              handshakeLine({
+                proof: computeLanProof(token!, response.data),
+                protocolVersion: DAEMON_PROTOCOL_VERSION
+              })
+            )
             continue
           }
 
@@ -297,7 +302,9 @@ export class DaemonClient extends EventEmitter {
     let info: { version?: string; versionWarning?: string } = {}
     try {
       info = JSON.parse(response.data) as typeof info
-    } catch { /* 版本信息缺失：旧 daemon，跳过校验 */ }
+    } catch {
+      /* 版本信息缺失：旧 daemon，跳过校验 */
+    }
     if (info.version) {
       this.daemonProtocolVersion = info.version
       const daemonMajor = info.version.split('.')[0]
@@ -306,8 +313,8 @@ export class DaemonClient extends EventEmitter {
         reject(
           new DaemonError(
             'versionMismatch',
-            `协议版本不兼容（Breaking Change）：daemon=${info.version}，desktop=${DAEMON_PROTOCOL_VERSION}。请升级 haoyue desktop 或 daemon。`,
-          ),
+            `协议版本不兼容（Breaking Change）：daemon=${info.version}，desktop=${DAEMON_PROTOCOL_VERSION}。请升级 haoyue desktop 或 daemon。`
+          )
         )
         return
       }
@@ -332,8 +339,7 @@ export class DaemonClient extends EventEmitter {
     options: DaemonRequestOptions = {}
   ): Promise<DaemonMessage> {
     const state = await this.connect()
-    if (!state.connected || !this.socket)
-      throw new Error(state.error ?? `Unable to connect to ${this.endpoint}`)
+    if (!state.connected || !this.socket) throw new Error(state.error ?? `Unable to connect to ${this.endpoint}`)
 
     const id = this.nextId++
     // Guard against 0/negative timeouts that would fail the request instantly.
@@ -347,8 +353,7 @@ export class DaemonClient extends EventEmitter {
       // to be running and may legitimately take minutes.
       pending.idleTimer = setTimeout(() => {
         if (this.pending.delete(id) === false) return
-        reject(new Error(
-          `请求超时：Runtime 在 ${Math.round(timeoutMs / 1000)} 秒内未响应 (${method})`))
+        reject(new Error(`请求超时：Runtime 在 ${Math.round(timeoutMs / 1000)} 秒内未响应 (${method})`))
       }, timeoutMs)
 
       this.socket!.write(`${JSON.stringify({ id, method, params })}\n`, (error) => {

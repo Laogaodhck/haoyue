@@ -15,7 +15,8 @@ export function createEvolutionController(getActiveSessionId: () => string | und
       const list = await daemonRequest('evolution.pending-list')
       candidates.value = Array.isArray(list)
         ? list.filter((item): item is EvolutionCandidate =>
-          Boolean(item && typeof item.fingerprint === 'string' && typeof item.skillName === 'string'))
+            Boolean(item && typeof item.fingerprint === 'string' && typeof item.skillName === 'string')
+          )
         : []
     } catch {
       // daemon offline / old runtime without evolution support — banner stays hidden
@@ -25,9 +26,7 @@ export function createEvolutionController(getActiveSessionId: () => string | und
   async function onReflected(): Promise<void> {
     await refresh()
     if (candidates.value.length > 0) {
-      void window.haoyue.notify(
-        '进化引擎',
-        `反思完成：${candidates.value.length} 个技能候选待审批`)
+      void window.haoyue.notify('进化引擎', `反思完成：${candidates.value.length} 个技能候选待审批`)
     }
   }
 
@@ -39,12 +38,9 @@ export function createEvolutionController(getActiveSessionId: () => string | und
         fingerprint: candidate.fingerprint,
         decision: adopt ? 'adopt' : 'reject'
       })
-      candidates.value = candidates.value.filter(
-        (item) => item.fingerprint !== candidate.fingerprint)
+      candidates.value = candidates.value.filter((item) => item.fingerprint !== candidate.fingerprint)
     } catch (reason) {
-      await window.haoyue.notify(
-        '候选审批失败',
-        reason instanceof Error ? reason.message : String(reason))
+      await window.haoyue.notify('候选审批失败', reason instanceof Error ? reason.message : String(reason))
       await refresh()
     } finally {
       inFlight.value = false

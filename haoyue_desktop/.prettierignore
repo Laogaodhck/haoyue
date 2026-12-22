@@ -6,3 +6,5 @@ runtime
 resources
 *.md
 *.json
+
+src/shared/daemon-contract.gen.ts

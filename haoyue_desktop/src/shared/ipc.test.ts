@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  DaemonError,
-  DaemonRequestError,
-  toDaemonRpcError,
-  toIpcPayload,
-  unwrapDaemonResult
-} from './ipc.js'
+import { DaemonError, DaemonRequestError, toDaemonRpcError, toIpcPayload, unwrapDaemonResult } from './ipc.js'
 import type { DaemonRpcResult } from './ipc.js'
 
 describe('toIpcPayload', () => {
@@ -60,9 +54,15 @@ describe('daemon IPC error envelope', () => {
   })
 
   it('keeps the contract code of client errors and falls back to unknown otherwise', () => {
-    expect(toDaemonRpcError(new DaemonError('invalidParams', 'bad params', 'config.save'), 'config.save'))
-      .toEqual({ code: 'invalidParams', message: 'bad params', method: 'config.save' })
-    expect(toDaemonRpcError(new Error('socket closed'), 'chat'))
-      .toEqual({ code: 'unknown', message: 'socket closed', method: 'chat' })
+    expect(toDaemonRpcError(new DaemonError('invalidParams', 'bad params', 'config.save'), 'config.save')).toEqual({
+      code: 'invalidParams',
+      message: 'bad params',
+      method: 'config.save'
+    })
+    expect(toDaemonRpcError(new Error('socket closed'), 'chat')).toEqual({
+      code: 'unknown',
+      message: 'socket closed',
+      method: 'chat'
+    })
   })
 })

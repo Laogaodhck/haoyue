@@ -104,11 +104,7 @@ function detectKind(text: string, host: string | null): ProviderKind {
 }
 
 function pickApiKey(text: string): string | null {
-  const candidates = [
-    ...text.matchAll(KEY_ASSIGN_RE),
-    ...text.matchAll(HEADER_KEY_RE),
-    ...text.matchAll(BEARER_RE)
-  ]
+  const candidates = [...text.matchAll(KEY_ASSIGN_RE), ...text.matchAll(HEADER_KEY_RE), ...text.matchAll(BEARER_RE)]
   for (const match of candidates) {
     const value = match[1]?.trim()
     if (value && value.length >= 4 && !/[\s${}<>]/.test(value)) return value

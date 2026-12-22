@@ -6,9 +6,7 @@ import { daemonRequest } from './daemon-rpc'
 
 vi.mock('./daemon-rpc', () => ({
   daemonRequest: vi.fn(async (method: string) => ({
-    data: method === 'model.test'
-      ? JSON.stringify({ success: true, detail: '推理自检通过', latencyMs: 1200 })
-      : '{}'
+    data: method === 'model.test' ? JSON.stringify({ success: true, detail: '推理自检通过', latencyMs: 1200 }) : '{}'
   }))
 }))
 
@@ -52,7 +50,10 @@ describe('model load settings dialog', () => {
   it('saves the load settings through model.update', async () => {
     const wrapper = await mountDialog({ autoOptimize: false, contextLength: 8192 })
 
-    await wrapper.findAll('button').find((node) => node.text().includes('保存配置'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('保存配置'))!
+      .trigger('click')
     await flushPromises()
 
     expect(daemonRequest).toHaveBeenCalledWith('model.update', {
@@ -84,7 +85,10 @@ describe('model load settings dialog', () => {
   it('verifies the load through model.test and reports the latency', async () => {
     const wrapper = await mountDialog(null)
 
-    await wrapper.findAll('button').find((node) => node.text().includes('加载并验证'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('加载并验证'))!
+      .trigger('click')
     await flushPromises()
 
     expect(daemonRequest).toHaveBeenCalledWith('model.test', { model: 'qwen3' })

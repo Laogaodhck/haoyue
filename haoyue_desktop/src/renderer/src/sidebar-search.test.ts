@@ -77,11 +77,7 @@ describe('sidebar task list windowing', () => {
   })
 
   it('drops archived tasks and applies the sidebar filter before counting', () => {
-    const mixed = [
-      ...many,
-      thread('archived', 999, { archived: true }),
-      thread('match', 998, { title: '麒麟 方案' })
-    ]
+    const mixed = [...many, thread('archived', 999, { archived: true }), thread('match', 998, { title: '麒麟 方案' })]
 
     expect(capTaskList(mixed, { query: '', expanded: false }).rows.map((item) => item.id)).not.toContain('archived')
 

@@ -102,20 +102,38 @@ const editingProviderId = ref<string | null>(null)
 const modelTestState = ref<ModelTestState | null>(null)
 
 const providerForm = reactive<ProviderFormValue>({
-  id: '', name: '', kind: 'openai', baseUrl: '',
-  apiKey: '', clearApiKey: false, models: '', modelsDirectory: '', modelDetails: [], enabled: true, priority: 0,
-  modelListUrl: '', timeoutSeconds: 120, proxy: '', promptCaching: true,
-  organization: '', threads: null, localPrefixReuse: true, headersText: '', reasoningEffortMapText: ''
+  id: '',
+  name: '',
+  kind: 'openai',
+  baseUrl: '',
+  apiKey: '',
+  clearApiKey: false,
+  models: '',
+  modelsDirectory: '',
+  modelDetails: [],
+  enabled: true,
+  priority: 0,
+  modelListUrl: '',
+  timeoutSeconds: 120,
+  proxy: '',
+  promptCaching: true,
+  organization: '',
+  threads: null,
+  localPrefixReuse: true,
+  headersText: '',
+  reasoningEffortMapText: ''
 })
 
 const activeModel = computed(() => models.value.find((model) => model.active))
 
-const modelOptions = computed(() => models.value.map((model) => ({
-  value: model.ref,
-  label: model.ref,
-  description: `${model.contextWindow.toLocaleString()} 上下文 · ${model.provider}`,
-  disabled: !model.providerEnabled
-})))
+const modelOptions = computed(() =>
+  models.value.map((model) => ({
+    value: model.ref,
+    label: model.ref,
+    description: `${model.contextWindow.toLocaleString()} 上下文 · ${model.provider}`,
+    disabled: !model.providerEnabled
+  }))
+)
 
 const visionModelOptions = computed(() => [
   { value: '', label: '自动', description: '使用路由链中第一个支持视觉的模型处理图像回合' },
@@ -172,7 +190,9 @@ function parsePairs(text: string): Record<string, string> | null {
 
 function formatPairs(map?: Record<string, string> | null): string {
   if (!map) return ''
-  return Object.entries(map).map(([name, value]) => `${name}: ${value}`).join('\n')
+  return Object.entries(map)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('\n')
 }
 
 export async function loadModelCatalog(): Promise<void> {
@@ -189,9 +209,26 @@ export function newProvider(): void {
   reporter?.error('')
   editingProviderId.value = null
   Object.assign(providerForm, {
-    id: '', name: '', kind: 'openai', baseUrl: '', apiKey: '', clearApiKey: false,
-    models: '', modelsDirectory: '', modelDetails: [], enabled: true, priority: 0, modelListUrl: '', timeoutSeconds: 120, proxy: '', promptCaching: true,
-    organization: '', threads: null, localPrefixReuse: true, headersText: '', reasoningEffortMapText: ''
+    id: '',
+    name: '',
+    kind: 'openai',
+    baseUrl: '',
+    apiKey: '',
+    clearApiKey: false,
+    models: '',
+    modelsDirectory: '',
+    modelDetails: [],
+    enabled: true,
+    priority: 0,
+    modelListUrl: '',
+    timeoutSeconds: 120,
+    proxy: '',
+    promptCaching: true,
+    organization: '',
+    threads: null,
+    localPrefixReuse: true,
+    headersText: '',
+    reasoningEffortMapText: ''
   })
   providerEditorOpen.value = true
 }
@@ -205,7 +242,8 @@ export function editProvider(provider: ProviderInfo): void {
     kind: provider.kind,
     baseUrl: provider.baseUrl,
     modelListUrl: provider.modelListUrl ?? '',
-    apiKey: '', clearApiKey: false,
+    apiKey: '',
+    clearApiKey: false,
     models: provider.models.join('\n'),
     modelsDirectory: provider.modelsDirectory ?? '',
     modelDetails: provider.modelDetails ? provider.modelDetails.map((m) => ({ ...m })) : [],
@@ -246,7 +284,10 @@ export async function saveProvider(value: ProviderFormValue): Promise<void> {
     const { apiKey, clearApiKey, headersText, reasoningEffortMapText, ...provider } = value
     const parameters: Record<string, unknown> = {
       ...provider,
-      models: value.models.split(/\r?\n|,/).map((model) => model.trim()).filter(Boolean),
+      models: value.models
+        .split(/\r?\n|,/)
+        .map((model) => model.trim())
+        .filter(Boolean),
       modelDetails: value.modelDetails ?? [],
       // 头表整表提交：密钥类值读侧被置空，提交空串表示保持已存值；全删即清空自定义头。
       headers: parsePairs(headersText),
@@ -295,7 +336,9 @@ export async function useProvider(provider: ProviderInfo): Promise<void> {
 export async function testProvider(provider: ProviderInfo): Promise<void> {
   start(`provider.test:${provider.id}`)
   try {
-    const [result] = await requestJson<Array<{ online: boolean; latencyMs: number; detail: string }>>('provider.test', { id: provider.id })
+    const [result] = await requestJson<Array<{ online: boolean; latencyMs: number; detail: string }>>('provider.test', {
+      id: provider.id
+    })
     const message = result
       ? `${provider.id}: ${result.online ? '在线' : '离线'} · ${Math.round(result.latencyMs)} ms · ${result.detail}`
       : '模型提供商测试没有返回结果'
@@ -309,9 +352,15 @@ export async function testProvider(provider: ProviderInfo): Promise<void> {
 }
 
 export async function removeProvider(provider: ProviderInfo): Promise<void> {
-  if (!await confirmAction({
-    title: '删除模型提供商', message: `删除模型提供商 “${provider.id}”？`, confirmLabel: '删除', danger: true
-  })) return
+  if (
+    !(await confirmAction({
+      title: '删除模型提供商',
+      message: `删除模型提供商 “${provider.id}”？`,
+      confirmLabel: '删除',
+      danger: true
+    }))
+  )
+    return
   start('provider.remove')
   try {
     await daemonRequest('provider.remove', { id: provider.id })
@@ -362,9 +411,16 @@ export async function verifyModel(): Promise<void> {
     const sizeHint = status.sizeBytes ? `（${formatBytes(status.sizeBytes)}）` : ''
     modelTestState.value = { status: 'running', detail: `文件校验通过${sizeHint}，正在加载模型并试运行…` }
     const result = await requestJson<{ success: boolean; detail: string; latencyMs: number }>(
-      'model.test', { model: selectedModel.value }, 300_000)
+      'model.test',
+      { model: selectedModel.value },
+      300_000
+    )
     modelTestState.value = result.success
-      ? { status: 'ok', detail: `加载成功，试运行 ${Math.round(result.latencyMs)} ms · ${result.detail}`, latencyMs: result.latencyMs }
+      ? {
+          status: 'ok',
+          detail: `加载成功，试运行 ${Math.round(result.latencyMs)} ms · ${result.detail}`,
+          latencyMs: result.latencyMs
+        }
       : { status: 'fail', detail: `加载失败：${result.detail}` }
   } catch (reason) {
     modelTestState.value = { status: 'fail', detail: reason instanceof Error ? reason.message : String(reason) }

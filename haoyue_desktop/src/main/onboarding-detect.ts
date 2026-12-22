@@ -1,11 +1,7 @@
 import { execFile } from 'node:child_process'
 import { statfs } from 'node:fs/promises'
 import { totalmem, freemem, cpus, homedir } from 'node:os'
-import type {
-  DetectedLocalRuntime,
-  EnvironmentDetection,
-  LocalModelRecommendation
-} from '../shared/ipc.js'
+import type { DetectedLocalRuntime, EnvironmentDetection, LocalModelRecommendation } from '../shared/ipc.js'
 
 /** 新手引导环境探测：硬件概况 + 已在本机运行的 Ollama / LM Studio。 */
 

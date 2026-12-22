@@ -164,10 +164,12 @@ async function toggleEnabled(hook: HookInfo, checked: boolean): Promise<void> {
   hook.enabled = checked
   busy.value = `toggle.${hook.name}`
   try {
-    applyList(await requestJson<HooksListResult>('hooks.save', {
-      name: hook.name,
-      enabled: checked
-    }))
+    applyList(
+      await requestJson<HooksListResult>('hooks.save', {
+        name: hook.name,
+        enabled: checked
+      })
+    )
     emit('notice', `钩子「${hook.name}」已${checked ? '启用' : '停用'}`)
   } catch (reason) {
     hook.enabled = previous
@@ -184,9 +186,12 @@ async function testHook(hook: HookInfo): Promise<void> {
     testResults.value = { ...testResults.value, [hook.name]: result }
     // 试运行也算一次真实执行：回读状态并刷新问题诊断。
     applyList(await requestJson<HooksListResult>('hooks.list'))
-    emit('notice', result.ok
-      ? `钩子「${hook.name}」测试成功（${result.durationMs}ms）`
-      : `钩子「${hook.name}」测试失败：${result.error ?? '未知错误'}`)
+    emit(
+      'notice',
+      result.ok
+        ? `钩子「${hook.name}」测试成功（${result.durationMs}ms）`
+        : `钩子「${hook.name}」测试失败：${result.error ?? '未知错误'}`
+    )
   } catch (reason) {
     emit('error', reason instanceof Error ? reason.message : String(reason))
   } finally {
@@ -207,8 +212,15 @@ async function deleteHook(hook: HookInfo): Promise<void> {
   }
 }
 
-onMounted(() => { void load() })
-watch(() => props.connected, (connected) => { if (connected) void load() })
+onMounted(() => {
+  void load()
+})
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  }
+)
 </script>
 
 <template>
@@ -248,57 +260,108 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
         <div class="hook-form-grid">
           <label class="field-label hook-name-field" for="hook-name">
             名称
-            <input id="hook-name" v-model="editing.name" class="text-input" placeholder="例如：通知飞书机器人"
-              :disabled="busy !== ''" />
+            <input
+              id="hook-name"
+              v-model="editing.name"
+              class="text-input"
+              placeholder="例如：通知飞书机器人"
+              :disabled="busy !== ''"
+            />
           </label>
           <label class="field-label" for="hook-trigger">
             触发事件
-            <SelectMenu :model-value="editing.trigger" class="settings-select select-compact"
-              :options="TRIGGER_OPTIONS" label="触发事件" :disabled="busy !== ''"
-              @update:model-value="editing.trigger = $event as HookDraft['trigger']" />
+            <SelectMenu
+              :model-value="editing.trigger"
+              class="settings-select select-compact"
+              :options="TRIGGER_OPTIONS"
+              label="触发事件"
+              :disabled="busy !== ''"
+              @update:model-value="editing.trigger = $event as HookDraft['trigger']"
+            />
           </label>
           <label class="field-label" for="hook-action">
             动作类型
-            <SelectMenu :model-value="editing.action" class="settings-select select-compact"
-              :options="ACTION_OPTIONS" label="动作类型" :disabled="busy !== ''"
-              @update:model-value="editing.action = $event as HookDraft['action']" />
+            <SelectMenu
+              :model-value="editing.action"
+              class="settings-select select-compact"
+              :options="ACTION_OPTIONS"
+              label="动作类型"
+              :disabled="busy !== ''"
+              @update:model-value="editing.action = $event as HookDraft['action']"
+            />
           </label>
           <template v-if="editing.action === 'webhook'">
             <label class="field-label hook-url-field" for="hook-url">
               Webhook 地址
-              <input id="hook-url" v-model="editing.webhookUrl" class="text-input" type="url"
-                placeholder="https://example.com/hook" :disabled="busy !== ''" />
+              <input
+                id="hook-url"
+                v-model="editing.webhookUrl"
+                class="text-input"
+                type="url"
+                placeholder="https://example.com/hook"
+                :disabled="busy !== ''"
+              />
             </label>
             <label class="field-label" for="hook-secret">
               Bearer 密钥
-              <input id="hook-secret" v-model="editing.webhookSecret" class="text-input" type="password"
-                :placeholder="editingOriginal?.hasSecret ? '留空保持已存密钥' : '可选；随请求发送 Authorization: Bearer'"
-                :disabled="busy !== ''" />
+              <input
+                id="hook-secret"
+                v-model="editing.webhookSecret"
+                class="text-input"
+                type="password"
+                :placeholder="
+                  editingOriginal?.hasSecret ? '留空保持已存密钥' : '可选；随请求发送 Authorization: Bearer'
+                "
+                :disabled="busy !== ''"
+              />
             </label>
           </template>
           <label v-else class="field-label hook-command-field" for="hook-command">
             本地命令
-            <input id="hook-command" v-model="editing.command" class="text-input"
-              placeholder="例如：notepad.exe（参数用空格分隔）" :disabled="busy !== ''" />
+            <input
+              id="hook-command"
+              v-model="editing.command"
+              class="text-input"
+              placeholder="例如：notepad.exe（参数用空格分隔）"
+              :disabled="busy !== ''"
+            />
           </label>
           <label class="field-label" for="hook-match">
             匹配条件
-            <input id="hook-match" v-model="editing.match" class="text-input"
-              placeholder="例如：bash*,write_file；空 = 全部" :disabled="busy !== ''" />
+            <input
+              id="hook-match"
+              v-model="editing.match"
+              class="text-input"
+              placeholder="例如：bash*,write_file；空 = 全部"
+              :disabled="busy !== ''"
+            />
           </label>
           <label class="field-label" for="hook-timeout">
             超时（秒）
-            <input id="hook-timeout" v-model.number="editing.timeoutSeconds" class="text-input" type="number"
-              min="1" max="120" :disabled="busy !== ''" />
+            <input
+              id="hook-timeout"
+              v-model.number="editing.timeoutSeconds"
+              class="text-input"
+              type="number"
+              min="1"
+              max="120"
+              :disabled="busy !== ''"
+            />
           </label>
           <label class="field-label" for="hook-policy">
             失败策略
-            <SelectMenu id="hook-policy" :model-value="editing.failurePolicy" class="settings-select select-compact"
+            <SelectMenu
+              id="hook-policy"
+              :model-value="editing.failurePolicy"
+              class="settings-select select-compact"
               :options="[
                 { value: 'warn', label: '放行并告警', description: '记录台账，不阻断主流程' },
                 { value: 'block', label: '阻断', description: '仅 tool.before：失败时阻止工具执行' }
-              ]" label="失败策略" :disabled="busy !== ''"
-              @update:model-value="editing.failurePolicy = $event as HookDraft['failurePolicy']" />
+              ]"
+              label="失败策略"
+              :disabled="busy !== ''"
+              @update:model-value="editing.failurePolicy = $event as HookDraft['failurePolicy']"
+            />
           </label>
         </div>
         <div class="hook-editor-actions">
@@ -307,8 +370,13 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
               <strong>启用</strong>
               <small>保存后立即生效</small>
             </span>
-            <input :checked="editing.enabled" class="sr-only" type="checkbox" :disabled="busy !== ''"
-              @change="editing.enabled = Boolean(($event.target as HTMLInputElement).checked)" />
+            <input
+              :checked="editing.enabled"
+              class="sr-only"
+              type="checkbox"
+              :disabled="busy !== ''"
+              @change="editing.enabled = Boolean(($event.target as HTMLInputElement).checked)"
+            />
             <span class="toggle-switch" aria-hidden="true"><span /></span>
           </label>
           <div class="row-controls">
@@ -329,7 +397,9 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
         </div>
       </div>
 
-      <div v-if="hooks.length === 0 && editing === null" class="empty-settings">尚未配置钩子：点击「添加钩子」创建第一条</div>
+      <div v-if="hooks.length === 0 && editing === null" class="empty-settings">
+        尚未配置钩子：点击「添加钩子」创建第一条
+      </div>
 
       <div v-for="hook in hooks" :key="hook.name" class="hook-card">
         <div class="settings-list-row">
@@ -350,9 +420,7 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
               <span v-if="problemOf(hook.name)" class="inline-badge problem-badge">配置问题</span>
             </div>
             <small :title="hook.action === 'webhook' ? hook.webhookUrl : hook.command">
-              {{ hook.action === 'webhook'
-                ? (hook.webhookUrl || '未填写 Webhook 地址')
-                : (hook.command || '未填写命令') }}
+              {{ hook.action === 'webhook' ? hook.webhookUrl || '未填写 Webhook 地址' : hook.command || '未填写命令' }}
             </small>
             <small v-if="statusOf(hook.name)" class="hook-status">
               已触发 {{ statusOf(hook.name)?.runCount ?? 0 }} 次 ·
@@ -360,7 +428,12 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
                 最近 {{ statusOf(hook.name)?.lastTriggeredAt?.slice(0, 19).replace('T', ' ') }}
               </template>
               <template v-if="statusOf(hook.name)?.lastOk !== undefined">
-                · {{ statusOf(hook.name)?.lastOk ? '上次成功' : `上次失败${statusOf(hook.name)?.lastError ? `：${statusOf(hook.name)?.lastError}` : ''}` }}
+                ·
+                {{
+                  statusOf(hook.name)?.lastOk
+                    ? '上次成功'
+                    : `上次失败${statusOf(hook.name)?.lastError ? `：${statusOf(hook.name)?.lastError}` : ''}`
+                }}
               </template>
               <template v-if="statusOf(hook.name)?.lastDurationMs != null">
                 · {{ statusOf(hook.name)?.lastDurationMs }}ms
@@ -369,10 +442,20 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
             <small v-if="problemOf(hook.name)" class="hook-problem-text">{{ problemOf(hook.name) }}</small>
           </div>
           <div class="row-controls">
-            <button class="secondary-button" :disabled="busy !== ''" title="立即触发一次（不要求启用）"
-              @click="testHook(hook)">测试</button>
-            <button class="icon-button compact" title="编辑钩子" :disabled="busy !== '' || editing !== null"
-              @click="openEdit(hook)">
+            <button
+              class="secondary-button"
+              :disabled="busy !== ''"
+              title="立即触发一次（不要求启用）"
+              @click="testHook(hook)"
+            >
+              测试
+            </button>
+            <button
+              class="icon-button compact"
+              title="编辑钩子"
+              :disabled="busy !== '' || editing !== null"
+              @click="openEdit(hook)"
+            >
               <Pencil :size="15" />
             </button>
             <button class="icon-button compact" title="删除钩子" :disabled="busy !== ''" @click="deleteHook(hook)">
@@ -385,15 +468,22 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
             <strong>启用</strong>
             <small>满足触发事件时自动执行</small>
           </span>
-          <input :checked="hook.enabled" class="sr-only" type="checkbox" :disabled="busy !== ''"
-            @change="toggleEnabled(hook, Boolean(($event.target as HTMLInputElement).checked))" />
+          <input
+            :checked="hook.enabled"
+            class="sr-only"
+            type="checkbox"
+            :disabled="busy !== ''"
+            @change="toggleEnabled(hook, Boolean(($event.target as HTMLInputElement).checked))"
+          />
           <span class="toggle-switch" aria-hidden="true"><span /></span>
         </label>
         <div v-if="testResults[hook.name]" class="hook-test-result" :class="{ ok: testResults[hook.name]?.ok }">
           <strong>{{ testResults[hook.name]?.ok ? '测试成功' : '测试失败' }}</strong>
-          <span>{{ testResults[hook.name]?.ok
-            ? `耗时 ${testResults[hook.name]?.durationMs}ms · ${testResults[hook.name]?.output || '已执行'}`
-            : (testResults[hook.name]?.error || '未知错误') }}</span>
+          <span>{{
+            testResults[hook.name]?.ok
+              ? `耗时 ${testResults[hook.name]?.durationMs}ms · ${testResults[hook.name]?.output || '已执行'}`
+              : testResults[hook.name]?.error || '未知错误'
+          }}</span>
         </div>
       </div>
 
@@ -408,7 +498,7 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
           <strong>{{ record.hook }}</strong>
           <span v-if="record.target" class="hook-ledger-target">{{ record.target }}</span>
           <span :class="record.ok ? 'hook-ledger-ok' : 'hook-ledger-fail'">
-            {{ record.ok ? '成功' : (record.error || '失败') }}
+            {{ record.ok ? '成功' : record.error || '失败' }}
           </span>
           <span class="hook-ledger-ms">{{ Math.round(record.durationMs) }}ms</span>
         </div>
@@ -463,7 +553,9 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
   gap: 10px 12px;
 }
 
-.hook-name-field, .hook-url-field, .hook-command-field {
+.hook-name-field,
+.hook-url-field,
+.hook-command-field {
   grid-column: 1 / -1;
 }
 
@@ -575,9 +667,19 @@ watch(() => props.connected, (connected) => { if (connected) void load() })
   min-width: 0;
 }
 
-.hook-ledger-ok { color: var(--success, #3fb950); flex: none; }
-.hook-ledger-fail { color: var(--danger); flex: none; }
-.hook-ledger-ms { margin-left: auto; color: var(--muted); flex: none; }
+.hook-ledger-ok {
+  color: var(--success, #3fb950);
+  flex: none;
+}
+.hook-ledger-fail {
+  color: var(--danger);
+  flex: none;
+}
+.hook-ledger-ms {
+  margin-left: auto;
+  color: var(--muted);
+  flex: none;
+}
 
 @media (max-width: 720px) {
   .hook-form-grid {

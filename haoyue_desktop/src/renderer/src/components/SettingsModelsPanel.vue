@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import {
-  Check, GripVertical, KeyRound, LoaderCircle, Plus, RefreshCw, Settings2, Trash2, X
-} from '@lucide/vue'
+import { Check, GripVertical, KeyRound, LoaderCircle, Plus, RefreshCw, Settings2, Trash2, X } from '@lucide/vue'
 import SelectMenu from './SelectMenu.vue'
 import ProviderEditorDialog from './ProviderEditorDialog.vue'
 import SettingsRoutingPanel from './SettingsRoutingPanel.vue'
 import SettingsIntegrationsPanel from './SettingsIntegrationsPanel.vue'
 import { providerKindLabel } from '../provider-presets'
 import {
-  capabilityChips, editProvider, fetchProviderModels, formatTokens, newProvider, removeProvider,
-  saveProvider, switchModel, testProvider, useModelCatalog, useProvider, verifyModel
+  capabilityChips,
+  editProvider,
+  fetchProviderModels,
+  formatTokens,
+  newProvider,
+  removeProvider,
+  saveProvider,
+  switchModel,
+  testProvider,
+  useModelCatalog,
+  useProvider,
+  verifyModel
 } from '../model-catalog'
 
 const {
@@ -52,35 +60,54 @@ function emptyCopy(empty: string): string {
       <h3>模型与提供商</h3>
       <p>{{ activeModel?.ref || '未选择模型' }}</p>
     </div>
-    <button class="secondary-button" @click="newProvider">
-      <Plus :size="15" /> 模型提供商
-    </button>
+    <button class="secondary-button" @click="newProvider"><Plus :size="15" /> 模型提供商</button>
   </div>
 
   <section class="settings-group compact-group">
     <div class="settings-row">
-      <div><strong>视觉子智能体模型</strong><small>处理图像回合（聊天附件、屏幕截图）的模型；仅列出支持视觉能力的模型，自动 = 使用路由链中第一个支持视觉的模型</small></div>
+      <div>
+        <strong>视觉子智能体模型</strong
+        ><small
+          >处理图像回合（聊天附件、屏幕截图）的模型；仅列出支持视觉能力的模型，自动 =
+          使用路由链中第一个支持视觉的模型</small
+        >
+      </div>
       <div class="row-actions model-actions">
-        <SelectMenu :model-value="visionModel" class="settings-select model-select"
-          :options="visionOptions" label="视觉子智能体模型" :menu-min-width="330"
-          @update:model-value="emit('update:visionModel', $event)" />
-        <button class="secondary-button primary-action" :disabled="action === 'agent.config.set:vision'"
-          @click="emit('saveVision')">保存</button>
+        <SelectMenu
+          :model-value="visionModel"
+          class="settings-select model-select"
+          :options="visionOptions"
+          label="视觉子智能体模型"
+          :menu-min-width="330"
+          @update:model-value="emit('update:visionModel', $event)"
+        />
+        <button
+          class="secondary-button primary-action"
+          :disabled="action === 'agent.config.set:vision'"
+          @click="emit('saveVision')"
+        >
+          保存
+        </button>
       </div>
     </div>
     <div class="settings-row">
-      <div><strong>活动模型</strong><small>{{ activeModel ? `${activeModel.contextWindow.toLocaleString()} 上下文` :
-        '无可用模型' }}</small></div>
+      <div>
+        <strong>活动模型</strong
+        ><small>{{ activeModel ? `${activeModel.contextWindow.toLocaleString()} 上下文` : '无可用模型' }}</small>
+      </div>
       <div class="row-actions model-actions">
-        <SelectMenu v-model="selectedModel" class="settings-select model-select" :options="modelOptions"
-          label="活动模型" :menu-min-width="330" />
-        <button class="secondary-button" :disabled="!selectedModel || action === 'model.verify'"
-          @click="verifyModel">
+        <SelectMenu
+          v-model="selectedModel"
+          class="settings-select model-select"
+          :options="modelOptions"
+          label="活动模型"
+          :menu-min-width="330"
+        />
+        <button class="secondary-button" :disabled="!selectedModel || action === 'model.verify'" @click="verifyModel">
           <LoaderCircle v-if="action === 'model.verify'" class="spin" :size="13" />
           <template v-else>加载验证</template>
         </button>
-        <button class="secondary-button primary-action" :disabled="!selectedModel"
-          @click="switchModel">使用</button>
+        <button class="secondary-button primary-action" :disabled="!selectedModel" @click="switchModel">使用</button>
       </div>
     </div>
     <div v-if="modelTestState" class="model-verify-state" :class="modelTestState.status" role="status">
@@ -88,12 +115,10 @@ function emptyCopy(empty: string): string {
       <Check v-else-if="modelTestState.status === 'ok'" :size="14" />
       <X v-else :size="14" />
       <span class="model-verify-detail">{{ modelTestState.detail }}</span>
-      <button v-if="modelTestState.status === 'fail'" class="secondary-button compact-button"
-        @click="verifyModel">
+      <button v-if="modelTestState.status === 'fail'" class="secondary-button compact-button" @click="verifyModel">
         <RefreshCw :size="13" /> 重试
       </button>
-      <button class="icon-button compact model-verify-dismiss" title="收起"
-        @click="modelTestState = null">
+      <button class="icon-button compact model-verify-dismiss" title="收起" @click="modelTestState = null">
         <X :size="13" />
       </button>
     </div>
@@ -109,11 +134,15 @@ function emptyCopy(empty: string): string {
     <div class="model-params-grid">
       <div class="model-param">
         <small>上下文窗口</small>
-        <strong :title="`${activeModel.contextWindow.toLocaleString()} Tokens`">{{ formatTokens(activeModel.contextWindow) }}</strong>
+        <strong :title="`${activeModel.contextWindow.toLocaleString()} Tokens`">{{
+          formatTokens(activeModel.contextWindow)
+        }}</strong>
       </div>
       <div class="model-param">
         <small>最大输出</small>
-        <strong :title="`${activeModel.maxOutput.toLocaleString()} Tokens`">{{ formatTokens(activeModel.maxOutput) }}</strong>
+        <strong :title="`${activeModel.maxOutput.toLocaleString()} Tokens`">{{
+          formatTokens(activeModel.maxOutput)
+        }}</strong>
       </div>
       <div class="model-param">
         <small>别名</small>
@@ -129,11 +158,18 @@ function emptyCopy(empty: string): string {
       <span v-for="tag in activeModel.tags" :key="tag" class="inline-badge tag-badge">{{ tag }}</span>
     </div>
     <div v-if="showModelCatalog" class="model-catalog" role="list">
-      <div v-for="model in models" :key="model.ref" class="model-catalog-row"
-        :class="{ active: model.active, disabled: !model.providerEnabled }" role="listitem">
+      <div
+        v-for="model in models"
+        :key="model.ref"
+        class="model-catalog-row"
+        :class="{ active: model.active, disabled: !model.providerEnabled }"
+        role="listitem"
+      >
         <div class="model-catalog-main">
           <strong :title="model.ref">{{ model.ref }}</strong>
-          <small>{{ model.provider }}<template v-if="model.alias"> · {{ model.alias }}</template></small>
+          <small
+            >{{ model.provider }}<template v-if="model.alias"> · {{ model.alias }}</template></small
+          >
         </div>
         <div class="model-catalog-params">
           <span class="model-param-chip" title="上下文窗口">{{ formatTokens(model.contextWindow) }} 上下文</span>
@@ -149,9 +185,13 @@ function emptyCopy(empty: string): string {
 
   <section class="provider-switch-list" aria-label="提供商列表">
     <div v-if="providers.length === 0" class="empty-settings">{{ emptyCopy('尚未配置提供商') }}</div>
-    <div v-for="provider in providers" :key="provider.id" class="provider-switch-card"
+    <div
+      v-for="provider in providers"
+      :key="provider.id"
+      class="provider-switch-card"
       :class="{ active: provider.active, disabled: !provider.enabled }"
-      @click="!provider.active && useProvider(provider)">
+      @click="!provider.active && useProvider(provider)"
+    >
       <div class="provider-card-left">
         <GripVertical class="provider-drag-handle" :size="15" />
         <div class="provider-card-content">
@@ -161,9 +201,15 @@ function emptyCopy(empty: string): string {
             <span v-if="!provider.enabled" class="inline-badge disabled-provider-badge">已禁用</span>
           </div>
           <div class="provider-card-sub">
-            <span class="provider-url"
-              :title="provider.kind === 'local' ? provider.defaultModelsDirectory : provider.baseUrl">
-              {{ provider.kind === 'local' ? (provider.modelsDirectory || provider.defaultModelsDirectory || '默认模型目录') : provider.baseUrl }}
+            <span
+              class="provider-url"
+              :title="provider.kind === 'local' ? provider.defaultModelsDirectory : provider.baseUrl"
+            >
+              {{
+                provider.kind === 'local'
+                  ? provider.modelsDirectory || provider.defaultModelsDirectory || '默认模型目录'
+                  : provider.baseUrl
+              }}
             </span>
             <span class="provider-bullet">·</span>
             <span class="provider-meta-tag">{{ provider.models.length }} 个模型</span>
@@ -174,22 +220,36 @@ function emptyCopy(empty: string): string {
       </div>
 
       <div class="provider-card-actions" @click.stop>
-        <span v-if="provider.kind !== 'local'" class="key-indicator"
-          :title="provider.apiKeyConfigured ? '已配置 API Key' : '未配置 API Key'">
+        <span
+          v-if="provider.kind !== 'local'"
+          class="key-indicator"
+          :title="provider.apiKeyConfigured ? '已配置 API Key' : '未配置 API Key'"
+        >
           <KeyRound :size="15" :class="provider.apiKeyConfigured ? 'key-set' : 'key-missing'" />
         </span>
-        <button class="secondary-button compact-button" :disabled="action === `provider.test:${provider.id}`"
-          @click="testProvider(provider)">
+        <button
+          class="secondary-button compact-button"
+          :disabled="action === `provider.test:${provider.id}`"
+          @click="testProvider(provider)"
+        >
           <LoaderCircle v-if="action === `provider.test:${provider.id}`" class="spin" :size="13" />
           <template v-else>测试</template>
         </button>
-        <button class="secondary-button compact-button"
-          :disabled="action === `provider.models.fetch:${provider.id}`" @click="fetchProviderModels(provider)">
+        <button
+          class="secondary-button compact-button"
+          :disabled="action === `provider.models.fetch:${provider.id}`"
+          @click="fetchProviderModels(provider)"
+        >
           <RefreshCw :size="13" :class="{ spin: action === `provider.models.fetch:${provider.id}` }" />
           {{ provider.kind === 'local' ? '扫描注册' : '获取模型' }}
         </button>
-        <button v-if="!provider.active" class="secondary-button compact-button primary-action"
-          @click="useProvider(provider)">使用</button>
+        <button
+          v-if="!provider.active"
+          class="secondary-button compact-button primary-action"
+          @click="useProvider(provider)"
+        >
+          使用
+        </button>
         <button class="icon-button compact" title="编辑提供商与模型" @click="editProvider(provider)">
           <Settings2 :size="15" />
         </button>
@@ -204,9 +264,15 @@ function emptyCopy(empty: string): string {
 
   <SettingsIntegrationsPanel :connected="connected" />
 
-  <ProviderEditorDialog :open="providerEditorOpen" :editing-id="editingProviderId" :value="providerForm"
+  <ProviderEditorDialog
+    :open="providerEditorOpen"
+    :editing-id="editingProviderId"
+    :value="providerForm"
     :key-configured="providers.find((p) => p.id === editingProviderId)?.apiKeyConfigured ?? false"
-    :saving="action === 'provider.save'" :error="editorError"
+    :saving="action === 'provider.save'"
+    :error="editorError"
     :default-models-directory="providers.find((provider) => provider.kind === 'local')?.defaultModelsDirectory"
-    @close="providerEditorOpen = false" @save="saveProvider" />
+    @close="providerEditorOpen = false"
+    @save="saveProvider"
+  />
 </template>

@@ -46,9 +46,7 @@ export interface VirtualWindowInput<T extends ScrollableItem> {
  * 纯函数：给定滚动位置、视口高度和测高回调即可算出结果，便于单测；
  * 上下占位用累计高度补齐，保证裁剪后滚动条长度与内容位置不跳。
  */
-export function computeVirtualWindow<T extends ScrollableItem>(
-  input: VirtualWindowInput<T>
-): VirtualWindow<T> {
+export function computeVirtualWindow<T extends ScrollableItem>(input: VirtualWindowInput<T>): VirtualWindow<T> {
   const { items, query, scrollTop, viewportHeight, heightOf } = input
   const overscan = input.overscan ?? VIRTUAL_OVERSCAN
   const total = items.length
@@ -86,9 +84,7 @@ export interface ConversationScrollOptions<T extends ScrollableItem> {
   query: { readonly value: string }
 }
 
-export function useConversationScroll<T extends ScrollableItem>(
-  options: ConversationScrollOptions<T>
-) {
+export function useConversationScroll<T extends ScrollableItem>(options: ConversationScrollOptions<T>) {
   const scrollArea = ref<HTMLElement | null>(null)
   /** 是否跟随最新消息；用户向上翻看后置 false，停止自动滚底。 */
   const autoFollow = ref(true)

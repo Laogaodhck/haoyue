@@ -161,8 +161,8 @@ export function previewXlsx(files: Record<string, Uint8Array>): OfficePreview {
       rowCount++
     }
     sections.push(
-      `<h4>工作表 ${sheetIndex + 1}${sheetNames.length > 1 ? `（${sheetIndex + 1}/${sheetNames.length}）` : ''}</h4>`
-      + `<div class="ooxml-table-wrap"><table class="ooxml-table">${html.join('') || '<tr><td class="ooxml-empty">（空工作表）</td></tr>'}</table></div>`
+      `<h4>工作表 ${sheetIndex + 1}${sheetNames.length > 1 ? `（${sheetIndex + 1}/${sheetNames.length}）` : ''}</h4>` +
+        `<div class="ooxml-table-wrap"><table class="ooxml-table">${html.join('') || '<tr><td class="ooxml-empty">（空工作表）</td></tr>'}</table></div>`
     )
   })
   return { kind: 'html', content: sections.join('\n') }
@@ -187,7 +187,9 @@ export function previewPptx(files: Record<string, Uint8Array>): OfficePreview {
       .map((paragraph) => extractTextRuns(paragraph, /<a:t(?:\s[^>]*)?>([\s\S]*?)<\/a:t>/g).trim())
       .filter(Boolean)
       .map((line, lineIndex) => (lineIndex === 0 ? `<h5>${escapeHtml(line)}</h5>` : `<p>${escapeHtml(line)}</p>`))
-    out.push(`<section class="ooxml-slide"><div class="ooxml-slide-index">幻灯片 ${index + 1} / ${slides.length}</div>${lines.join('') || '<p class="ooxml-empty">（此页没有文字）</p>'}</section>`)
+    out.push(
+      `<section class="ooxml-slide"><div class="ooxml-slide-index">幻灯片 ${index + 1} / ${slides.length}</div>${lines.join('') || '<p class="ooxml-empty">（此页没有文字）</p>'}</section>`
+    )
   })
   return { kind: 'html', content: out.join('\n') }
 }
@@ -200,10 +202,10 @@ export function previewOfficeBuffer(extension: string, buffer: Uint8Array): Offi
     files = unzipSync(buffer, {
       // 只解压需要的部件，避免超大嵌入图片/视频吃内存。
       filter: (file) =>
-        file.name === 'word/document.xml'
-        || file.name === 'xl/sharedStrings.xml'
-        || /^xl\/worksheets\/sheet\d+\.xml$/.test(file.name)
-        || /^ppt\/slides\/slide\d+\.xml$/.test(file.name)
+        file.name === 'word/document.xml' ||
+        file.name === 'xl/sharedStrings.xml' ||
+        /^xl\/worksheets\/sheet\d+\.xml$/.test(file.name) ||
+        /^ppt\/slides\/slide\d+\.xml$/.test(file.name)
     })
   } catch {
     throw new Error('无法解压文档：文件不是有效的 Office 文档或已损坏')

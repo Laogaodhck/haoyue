@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import AppStatusBar from './components/AppStatusBar.vue'
 import type { ThreadItem } from './types'
 
-const thread = (id: string, running: boolean) => ({ id, title: id, updatedAt: 0, messages: [], running } as ThreadItem)
+const thread = (id: string, running: boolean) => ({ id, title: id, updatedAt: 0, messages: [], running }) as ThreadItem
 
 describe('AppStatusBar (组件级)', () => {
   it('offers a reconnect action while the runtime is offline', async () => {

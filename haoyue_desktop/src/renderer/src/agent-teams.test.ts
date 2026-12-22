@@ -18,8 +18,26 @@ const team = {
   createdAt: '2026-12-01T10:00:00Z',
   updatedAt: '2026-12-02T10:00:00Z',
   members: [
-    { id: 'm1', name: '架构师', role: '架构师', responsibility: '评审方案', model: null, expertId: null, tools: ['read_file'], enabled: true },
-    { id: 'm2', name: '实现者', role: '实现者', responsibility: '写代码', model: null, expertId: null, tools: [], enabled: false }
+    {
+      id: 'm1',
+      name: '架构师',
+      role: '架构师',
+      responsibility: '评审方案',
+      model: null,
+      expertId: null,
+      tools: ['read_file'],
+      enabled: true
+    },
+    {
+      id: 'm2',
+      name: '实现者',
+      role: '实现者',
+      responsibility: '写代码',
+      model: null,
+      expertId: null,
+      tools: [],
+      enabled: false
+    }
   ]
 }
 
@@ -43,9 +61,17 @@ beforeEach(() => {
   payloads['team.save'] = { workspace: 'E:\\projects\\haoyue', teams: [team] }
   payloads['team.delete'] = { workspace: 'E:\\projects\\haoyue', teams: [] }
   payloads['team.run'] = {
-    runId: 'run-1', teamId: 'team-release', sessionId: '', status: 'succeeded',
-    startedAt: '2026-12-02T10:00:00Z', endedAt: '2026-12-02T10:00:10Z', rounds: 1,
-    result: '检查通过', error: null, workspace: 'E:\\projects\\haoyue', members: []
+    runId: 'run-1',
+    teamId: 'team-release',
+    sessionId: '',
+    status: 'succeeded',
+    startedAt: '2026-12-02T10:00:00Z',
+    endedAt: '2026-12-02T10:00:10Z',
+    rounds: 1,
+    result: '检查通过',
+    error: null,
+    workspace: 'E:\\projects\\haoyue',
+    members: []
   }
 })
 
@@ -81,15 +107,21 @@ describe('agent teams panel', () => {
 
     await editor.findAll('input.text-input')[0]!.setValue('  夜间巡检  ')
     await editor.find('input.member-name').setValue('巡检员')
-    await wrapper.findAll('button').find((node) => node.text() === '创建')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text() === '创建')!
+      .trigger('click')
     await flushPromises()
 
-    expect(requestJson).toHaveBeenCalledWith('team.save', expect.objectContaining({
-      workspace: 'E:\\projects\\haoyue',
-      name: '夜间巡检',
-      mode: 'sequential',
-      members: [expect.objectContaining({ name: '巡检员' })]
-    }))
+    expect(requestJson).toHaveBeenCalledWith(
+      'team.save',
+      expect.objectContaining({
+        workspace: 'E:\\projects\\haoyue',
+        name: '夜间巡检',
+        mode: 'sequential',
+        members: [expect.objectContaining({ name: '巡检员' })]
+      })
+    )
     expect(wrapper.emitted('notice')?.[0]).toEqual(['团体「夜间巡检」已创建'])
     expect(wrapper.find('.team-editor').exists()).toBe(false)
   })
@@ -98,7 +130,10 @@ describe('agent teams panel', () => {
     const wrapper = await mountPanel()
 
     await wrapper.find('.teams-add').trigger('click')
-    await wrapper.findAll('button').find((node) => node.text() === '创建')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text() === '创建')!
+      .trigger('click')
     await flushPromises()
     expect(wrapper.emitted('error')?.[0]).toEqual(['团体名称不能为空'])
 
@@ -106,7 +141,10 @@ describe('agent teams panel', () => {
     for (const _ of [0, 1]) {
       await wrapper.find('.team-member-card button.icon-button').trigger('click')
     }
-    await wrapper.findAll('button').find((node) => node.text() === '创建')!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text() === '创建')!
+      .trigger('click')
     await flushPromises()
     expect(wrapper.emitted('error')?.[1]).toEqual(['至少需要一个成员'])
   })
@@ -126,19 +164,29 @@ describe('agent teams panel', () => {
   it('opens the run panel and sends the task to team.run', async () => {
     const wrapper = await mountPanel()
 
-    await wrapper.findAll('button').find((node) => node.text().includes('运行'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('运行'))!
+      .trigger('click')
     expect(wrapper.find('.team-task').exists()).toBe(true)
 
     await wrapper.find('.team-task').setValue('跑一遍打包检查')
-    await wrapper.findAll('button').find((node) => node.text().includes('开始运行'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('开始运行'))!
+      .trigger('click')
     await flushPromises()
 
-    expect(requestJson).toHaveBeenCalledWith('team.run', {
-      workspace: 'E:\\projects\\haoyue',
-      id: 'team-release',
-      task: '跑一遍打包检查',
-      sessionId: undefined
-    }, 1_800_000)
+    expect(requestJson).toHaveBeenCalledWith(
+      'team.run',
+      {
+        workspace: 'E:\\projects\\haoyue',
+        id: 'team-release',
+        task: '跑一遍打包检查',
+        sessionId: undefined
+      },
+      1_800_000
+    )
     expect(wrapper.emitted('notice')?.[0]).toEqual(['团体「发布检查小队」已完成'])
     wrapper.unmount()
   })

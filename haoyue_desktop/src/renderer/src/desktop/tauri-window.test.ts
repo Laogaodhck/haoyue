@@ -1,14 +1,22 @@
 // @vitest-environment jsdom
 /**
  * Tauri 无边框窗口辅助（tauri-window.ts）单测：
- * - Electron 运行时（无 __TAURI__）不渲染窗口按钮；
+ * - Electron 运行时（isTauri() 为 false）不渲染窗口按钮；
  * - Tauri 运行时把最小化 / 最大化切换 / 关闭 / 状态查询映射到约定命令；
  * - 命令失败时静默降级（返回 false / undefined），不向界面抛错。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-type TestWindow = Window & { __TAURI__?: unknown }
-const testWindow = window as unknown as TestWindow
+type AnyFn = (...args: unknown[]) => unknown
+const tauriCore = vi.hoisted(() => ({
+  isTauri: false,
+  invoke: vi.fn() as unknown as AnyFn
+}))
+
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: () => tauriCore.isTauri,
+  invoke: (...args: unknown[]) => tauriCore.invoke(...args)
+}))
 
 async function loadModule(): Promise<typeof import('./tauri-window')> {
   vi.resetModules()
@@ -16,11 +24,12 @@ async function loadModule(): Promise<typeof import('./tauri-window')> {
 }
 
 function installTauri(invoke: ReturnType<typeof vi.fn>): void {
-  testWindow.__TAURI__ = { core: { invoke } }
+  tauriCore.isTauri = true
+  tauriCore.invoke = invoke as unknown as AnyFn
 }
 
 beforeEach(() => {
-  Reflect.deleteProperty(window, '__TAURI__')
+  tauriCore.isTauri = false
 })
 
 afterEach(() => {
@@ -28,7 +37,7 @@ afterEach(() => {
 })
 
 describe('tauri-window：Electron 运行时直通', () => {
-  it('没有 __TAURI__ 时不启用自绘窗口按钮，调用为无副作用空操作', async () => {
+  it('isTauri() 为 false 时不启用自绘窗口按钮，调用为无副作用空操作', async () => {
     const mod = await loadModule()
     expect(mod.hasTauriWindowControls()).toBe(false)
     await expect(mod.minimizeWindow()).resolves.toBeUndefined()

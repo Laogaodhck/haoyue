@@ -33,8 +33,10 @@ export function createWorkDockController({
   function openWorkDock(tab: WorkDockTab): void {
     if (needsProject(tab) && !activeProject.value) {
       // 旧实现是静默 return：标题栏菜单和 header 按钮看起来都能点，实际毫无反应。
-      void window.haoyue.notify?.('需要先绑定项目',
-        '代码更改与提交记录只对绑定了项目的任务可用。请在欢迎页绑定项目，或从左侧项目里新建任务。')
+      void window.haoyue.notify?.(
+        '需要先绑定项目',
+        '代码更改与提交记录只对绑定了项目的任务可用。请在欢迎页绑定项目，或从左侧项目里新建任务。'
+      )
       return
     }
     if (tab !== 'tools' && tab !== 'browser') toolDiff.value = null

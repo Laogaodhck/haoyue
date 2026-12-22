@@ -52,18 +52,16 @@ async function save(payload: { rulesEnabled?: boolean; memoryMode?: 'auto' | 'ma
   action.value = 'rulesMemory.set'
   emit('error', '')
   try {
-    const config = await requestJson<{ rulesEnabled: boolean; memoryMode: string }>(
-      'advanced.set',
-      { rulesEnabled: rulesEnabled.value, memoryMode: memoryMode.value }
-    )
+    const config = await requestJson<{ rulesEnabled: boolean; memoryMode: string }>('advanced.set', {
+      rulesEnabled: rulesEnabled.value,
+      memoryMode: memoryMode.value
+    })
     rulesEnabled.value = config.rulesEnabled
     memoryMode.value = normalizeMemoryMode(config.memoryMode)
-    if (!rulesEnabled.value)
-      emit('notice', '规则注入已停用：Agent 不再读取 AGENTS.md，仅对话中的显式指令生效')
+    if (!rulesEnabled.value) emit('notice', '规则注入已停用：Agent 不再读取 AGENTS.md，仅对话中的显式指令生效')
     else if (memoryMode.value === 'manual')
       emit('notice', '记忆已切换为手动管理：Agent 把 MEMORY.md 视为只读，仅你能在编辑器中维护')
-    else
-      emit('notice', '记忆已切换为自动管理：Agent 可在会话中沉淀长期事实到 MEMORY.md')
+    else emit('notice', '记忆已切换为自动管理：Agent 可在会话中沉淀长期事实到 MEMORY.md')
   } catch (reason) {
     rulesEnabled.value = previousRules
     memoryMode.value = previousMode
@@ -77,7 +75,9 @@ function changeMemoryMode(value: string): void {
   void save({ memoryMode: value as 'auto' | 'manual' })
 }
 
-onMounted(() => { void load() })
+onMounted(() => {
+  void load()
+})
 </script>
 
 <template>
@@ -87,9 +87,7 @@ onMounted(() => { void load() })
       <p>管理注入每次会话的工作区规则（AGENTS.md）与长期记忆（MEMORY.md）</p>
     </div>
     <div class="row-actions">
-      <button class="secondary-button" @click="emit('openRulesMemory')">
-        <ScrollText :size="15" /> 打开编辑器
-      </button>
+      <button class="secondary-button" @click="emit('openRulesMemory')"><ScrollText :size="15" /> 打开编辑器</button>
     </div>
   </div>
 
@@ -97,10 +95,18 @@ onMounted(() => { void load() })
     <label class="provider-enabled-row">
       <span>
         <strong>工作区规则注入</strong>
-        <small>启用后，Agent 在每次会话开始时读取层级规则文件（AGENTS.md），子目录规则在涉及该目录的文件时优先；停用后仅对话中的显式指令生效，已保存的规则内容不受影响，重新开启即恢复。</small>
+        <small
+          >启用后，Agent
+          在每次会话开始时读取层级规则文件（AGENTS.md），子目录规则在涉及该目录的文件时优先；停用后仅对话中的显式指令生效，已保存的规则内容不受影响，重新开启即恢复。</small
+        >
       </span>
-      <input v-model="rulesEnabled" class="sr-only" type="checkbox"
-        :disabled="action === 'rulesMemory.set'" @change="save({ rulesEnabled })" />
+      <input
+        v-model="rulesEnabled"
+        class="sr-only"
+        type="checkbox"
+        :disabled="action === 'rulesMemory.set'"
+        @change="save({ rulesEnabled })"
+      />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
     </label>
   </section>
@@ -109,11 +115,19 @@ onMounted(() => { void load() })
     <div class="settings-row">
       <div>
         <strong>记忆管理方式</strong>
-        <small>自动：Agent 可在会话中把长期事实沉淀到 MEMORY.md；手动：Agent 把记忆视为只读上下文，仅你能在编辑器中维护</small>
+        <small
+          >自动：Agent 可在会话中把长期事实沉淀到 MEMORY.md；手动：Agent
+          把记忆视为只读上下文，仅你能在编辑器中维护</small
+        >
       </div>
-      <SelectMenu :model-value="memoryMode" class="settings-select select-compact"
-        :options="MEMORY_MODE_OPTIONS" label="记忆管理方式" :disabled="action === 'rulesMemory.set'"
-        @update:model-value="changeMemoryMode" />
+      <SelectMenu
+        :model-value="memoryMode"
+        class="settings-select select-compact"
+        :options="MEMORY_MODE_OPTIONS"
+        label="记忆管理方式"
+        :disabled="action === 'rulesMemory.set'"
+        @update:model-value="changeMemoryMode"
+      />
     </div>
   </section>
 </template>

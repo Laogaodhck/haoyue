@@ -10,10 +10,7 @@ export type TerminalKind = 'done' | 'cancelled' | 'error'
  * on screen forever even though the turn had already ended. This walks every message
  * and finalizes any bubble that is still thinking/streaming.
  */
-export function finalizeAssistantBubbles(
-  messages: ChatMessage[],
-  kind: TerminalKind
-): void {
+export function finalizeAssistantBubbles(messages: ChatMessage[], kind: TerminalKind): void {
   const terminalState = kind === 'error' ? 'error' : 'done'
   for (const item of messages) {
     if (item.role !== 'assistant') continue
@@ -66,11 +63,7 @@ export interface PendingDeletion {
  *
  * keepCount 语义与 session.truncate 对齐：保留 messages.slice(0, keepCount)。
  */
-export function preserveTruncatedVersions(
-  thread: ThreadItem,
-  keepCount: number,
-  reason: 'regenerate' | 'edit'
-): void {
+export function preserveTruncatedVersions(thread: ThreadItem, keepCount: number, reason: 'regenerate' | 'edit'): void {
   const anchor = thread.messages[keepCount - 1]
   if (!anchor) return
   for (let i = keepCount; i < thread.messages.length; i++) {
@@ -84,7 +77,7 @@ export function preserveTruncatedVersions(
       content: removed.content,
       createdAt: removed.createdAt,
       reason,
-      modelRef: removed.modelRef,
+      modelRef: removed.modelRef
     }
     versions.push(version)
     // 版本链上限：历史版本是内存态，无界增长只会拖慢渲染。
@@ -96,11 +89,7 @@ export function preserveTruncatedVersions(
  * 恢复某条 user 提示的一个历史 assistant 版本：移除该提示之后的现有回复，把版本
  * 内容作为新的 assistant 消息插入。返回 false 表示引用失效（消息/版本不存在）。
  */
-export function restoreAssistantVersion(
-  thread: ThreadItem,
-  userMessageId: string,
-  versionIndex: number
-): boolean {
+export function restoreAssistantVersion(thread: ThreadItem, userMessageId: string, versionIndex: number): boolean {
   const promptIndex = thread.messages.findIndex((item) => item.id === userMessageId)
   const prompt = promptIndex >= 0 ? thread.messages[promptIndex] : undefined
   const version = prompt?.versions?.[versionIndex]
@@ -113,7 +102,7 @@ export function restoreAssistantVersion(
     createdAt: Date.now(),
     state: 'done',
     modelRef: version.modelRef,
-    tools: [],
+    tools: []
   })
   return true
 }
@@ -152,7 +141,10 @@ export class DeletionUndoBuffer {
     this.state = {
       thread,
       deletion,
-      timer: setTimeout(() => { this.state = null; this.onExpire?.() }, ttlMs),
+      timer: setTimeout(() => {
+        this.state = null
+        this.onExpire?.()
+      }, ttlMs)
     }
     return true
   }

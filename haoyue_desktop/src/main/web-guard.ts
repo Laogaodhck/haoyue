@@ -16,11 +16,7 @@ import type { WebNavigationCheck } from '../shared/ipc.js'
 
 /** 白名单查询所需的最小依赖面；main 进程的 DaemonClient 结构化满足此接口。 */
 export interface AllowlistSource {
-  request(
-    method: string,
-    params?: Record<string, unknown>,
-    options?: { timeoutMs?: number }
-  ): Promise<{ data: string }>
+  request(method: string, params?: Record<string, unknown>, options?: { timeoutMs?: number }): Promise<{ data: string }>
 }
 
 /** 解析后的白名单条目：scheme + host（可含 "*." 前缀）+ 可选端口。 */
@@ -98,8 +94,7 @@ export function evaluateUrl(rawUrl: string, rules: WebRule[]): { allowed: boolea
   }
 
   const scheme = uri.protocol === 'https:' ? 'https' : uri.protocol === 'http:' ? 'http' : ''
-  if (!scheme)
-    return { allowed: false, reason: `仅允许 http/https 访问（收到 ${uri.protocol.replace(':', '')}）。` }
+  if (!scheme) return { allowed: false, reason: `仅允许 http/https 访问（收到 ${uri.protocol.replace(':', '')}）。` }
 
   if (isLocalHost(uri.hostname)) return { allowed: true }
   if (rules.length === 0)
@@ -123,8 +118,7 @@ export function evaluateUrl(rawUrl: string, rules: WebRule[]): { allowed: boolea
 
   return {
     allowed: false,
-    reason: `外部网站访问受白名单限制：${uri.origin} 不在允许列表中。` +
-      '可在「设置 → 允许的网站」添加该站点后重试。'
+    reason: `外部网站访问受白名单限制：${uri.origin} 不在允许列表中。` + '可在「设置 → 允许的网站」添加该站点后重试。'
   }
 }
 
@@ -132,9 +126,7 @@ export function evaluateUrl(rawUrl: string, rules: WebRule[]): { allowed: boolea
 export async function fetchRules(source: AllowlistSource): Promise<WebRule[]> {
   const response = await source.request('web.allowedGet', {})
   const payload = JSON.parse(response.data) as { allowedSites?: string[] }
-  return (payload.allowedSites ?? [])
-    .map(parseRule)
-    .filter((rule): rule is WebRule => rule !== null)
+  return (payload.allowedSites ?? []).map(parseRule).filter((rule): rule is WebRule => rule !== null)
 }
 
 /**
@@ -142,10 +134,7 @@ export async function fetchRules(source: AllowlistSource): Promise<WebRule[]> {
  * 白名单读取失败（daemon 尚未就绪）时按「空列表」处理：只放行本地主机，
  * 既保住启动瞬间的本地预览，也不会因为读不到配置而对外网敞开。
  */
-export async function checkBrowserUrl(
-  source: AllowlistSource,
-  raw: string
-): Promise<WebNavigationCheck> {
+export async function checkBrowserUrl(source: AllowlistSource, raw: string): Promise<WebNavigationCheck> {
   const trimmed = raw.trim()
   if (!trimmed) return { ok: false, reason: '请输入网址' }
 
@@ -192,7 +181,9 @@ let cachedRules: WebRule[] = []
  */
 export function attachWebviewGuard(win: BrowserWindow, source: AllowlistSource): void {
   void fetchRules(source)
-    .then((rules) => { cachedRules = rules })
+    .then((rules) => {
+      cachedRules = rules
+    })
     .catch(() => undefined)
 
   win.webContents.on('will-attach-webview', (event, webPreferences, params) => {

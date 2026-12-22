@@ -2,13 +2,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createGitBranch, normalizeDiffForGit, parseGitLog, parseGitWorktrees, revertFileDiffs, scanForSecrets } from './project-tools.js'
+import {
+  createGitBranch,
+  normalizeDiffForGit,
+  parseGitLog,
+  parseGitWorktrees,
+  revertFileDiffs,
+  scanForSecrets
+} from './project-tools.js'
 
 describe('parseGitLog', () => {
   it('parses record and unit separated git log output', () => {
     const commits = parseGitLog(
       'abcdef\x1fabcdef\x1fAlice\x1f2026-07-30T10:00:00+08:00\x1fAdd diff panel\x1e' +
-      '123456\x1f123456\x1fBob\x1f2026-07-29T09:00:00+08:00\x1fInitial commit\x1e')
+        '123456\x1f123456\x1fBob\x1f2026-07-29T09:00:00+08:00\x1fInitial commit\x1e'
+    )
 
     expect(commits).toHaveLength(2)
     expect(commits[0]).toMatchObject({ shortHash: 'abcdef', author: 'Alice', subject: 'Add diff panel' })
@@ -84,10 +92,8 @@ describe('scanForSecrets', () => {
   it('detects AWS keys, private keys, passwords and api tokens with file and line', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'haoyue-test-secrets-'))
     try {
-      writeFileSync(join(dir, 'conf.txt'),
-        'ok line\npassword = hunter2\napi_key = "abcdef1234567890"\n', 'utf8')
-      writeFileSync(join(dir, 'keys.pem'),
-        '-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n', 'utf8')
+      writeFileSync(join(dir, 'conf.txt'), 'ok line\npassword = hunter2\napi_key = "abcdef1234567890"\n', 'utf8')
+      writeFileSync(join(dir, 'keys.pem'), '-----BEGIN RSA PRIVATE KEY-----\nMIIEow\n', 'utf8')
       writeFileSync(join(dir, 'aws.env'), 'AWS_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE\n', 'utf8')
 
       const result = await scanForSecrets(dir)
@@ -159,10 +165,12 @@ describe('revertFileDiffs', () => {
     const dir = mkdtempSync(join(tmpdir(), 'haoyue-test-escape-'))
     try {
       // 目标路径越出工作区（父目录）：必须在触碰文件系统之前拒绝。
-      const result = await revertFileDiffs(dir, [{
-        filePath: join(dir, '..', 'haoyue-escaped-target.txt'),
-        diff: '--- a/escaped.txt\n+++ b/escaped.txt\n@@ -0,0 +1 @@\n+evil\n'
-      }])
+      const result = await revertFileDiffs(dir, [
+        {
+          filePath: join(dir, '..', 'haoyue-escaped-target.txt'),
+          diff: '--- a/escaped.txt\n+++ b/escaped.txt\n@@ -0,0 +1 @@\n+evil\n'
+        }
+      ])
 
       expect(result.reverted).toHaveLength(0)
       expect(result.failed).toHaveLength(1)

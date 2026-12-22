@@ -133,7 +133,13 @@ function resetLocal(): void {
   note.value = '已填入出厂默认值，点击下方「保存专家参数」后生效'
 }
 
-watch(() => props.connected, (connected) => { if (connected) void load() }, { immediate: true })
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -144,87 +150,134 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
 
     <div class="expert-grid">
       <label>
-        <FieldLabel en="Max Steps" zh="单回合最大步数"
-          help="一个回合内允许的工具调用轮次上限（1-500，默认 40）。调大能完成更长的任务，但也会放大单回合的 token 与时间成本。" />
+        <FieldLabel
+          en="Max Steps"
+          zh="单回合最大步数"
+          help="一个回合内允许的工具调用轮次上限（1-500，默认 40）。调大能完成更长的任务，但也会放大单回合的 token 与时间成本。"
+        />
         <input v-model.number="form.maxSteps" type="number" min="1" max="500" step="1" />
       </label>
       <label>
-        <FieldLabel en="Thinking Budget" zh="本地思考预算（token）"
-          help="本地思考模型的思考段预算（0-200000，默认 16384）。耗尽后自动收束思考；云端模型由服务端决定，此值不生效。" />
+        <FieldLabel
+          en="Thinking Budget"
+          zh="本地思考预算（token）"
+          help="本地思考模型的思考段预算（0-200000，默认 16384）。耗尽后自动收束思考；云端模型由服务端决定，此值不生效。"
+        />
         <input v-model.number="form.thinkingBudgetTokens" type="number" min="0" max="200000" step="1024" />
       </label>
       <label>
-        <FieldLabel en="Max Tool Output" zh="工具输出硬上限（字符）"
-          help="单次工具结果回灌给模型的硬上限（默认 60000）。有效预算还会按模型上下文窗口自适应；调小能省上下文，但可能截掉关键信息。" />
+        <FieldLabel
+          en="Max Tool Output"
+          zh="工具输出硬上限（字符）"
+          help="单次工具结果回灌给模型的硬上限（默认 60000）。有效预算还会按模型上下文窗口自适应；调小能省上下文，但可能截掉关键信息。"
+        />
         <input v-model.number="form.maxToolOutputChars" type="number" min="1000" max="500000" step="1000" />
       </label>
       <label>
-        <FieldLabel en="Bash Timeout" zh="bash 超时（秒）"
-          help="单次 bash 命令的墙钟上限（默认 180）。长构建/长测试需要调大，否则会被判为超时。" />
+        <FieldLabel
+          en="Bash Timeout"
+          zh="bash 超时（秒）"
+          help="单次 bash 命令的墙钟上限（默认 180）。长构建/长测试需要调大，否则会被判为超时。"
+        />
         <input v-model.number="form.bashTimeoutSeconds" type="number" min="1" max="3600" step="30" />
       </label>
       <label>
-        <FieldLabel en="Scheduled Turn Timeout" zh="计划任务回合上限（秒）"
-          help="计划任务单次运行的墙钟上限（默认 1800）。超时会被取消并记为该次运行失败。" />
+        <FieldLabel
+          en="Scheduled Turn Timeout"
+          zh="计划任务回合上限（秒）"
+          help="计划任务单次运行的墙钟上限（默认 1800）。超时会被取消并记为该次运行失败。"
+        />
         <input v-model.number="form.scheduledTurnTimeoutSeconds" type="number" min="30" max="86400" step="60" />
       </label>
       <label>
-        <FieldLabel en="Repair Attempts" zh="自动修复次数上限"
-          help="自动验证失败后把错误回灌给模型重试的次数（0-10，默认 3）。0 = 验证失败直接结束。" />
+        <FieldLabel
+          en="Repair Attempts"
+          zh="自动修复次数上限"
+          help="自动验证失败后把错误回灌给模型重试的次数（0-10，默认 3）。0 = 验证失败直接结束。"
+        />
         <input v-model.number="form.maxRepairAttempts" type="number" min="0" max="10" step="1" />
       </label>
       <label>
-        <FieldLabel en="Output Continuations" zh="输出截断续写次数"
-          help="模型输出触顶被截断时自动续写的次数上限（0-50，默认 6）。设为 0 则截断即结束。" />
+        <FieldLabel
+          en="Output Continuations"
+          zh="输出截断续写次数"
+          help="模型输出触顶被截断时自动续写的次数上限（0-50，默认 6）。设为 0 则截断即结束。"
+        />
         <input v-model.number="form.maxOutputContinuations" type="number" min="0" max="50" step="1" />
       </label>
       <label>
-        <FieldLabel en="Delegation Depth" zh="子代理嵌套深度"
-          help="子代理还能不能再委派（1-4，默认 1 = 子代理不能再委派）。每增加一层都会放大并行成本。" />
+        <FieldLabel
+          en="Delegation Depth"
+          zh="子代理嵌套深度"
+          help="子代理还能不能再委派（1-4，默认 1 = 子代理不能再委派）。每增加一层都会放大并行成本。"
+        />
         <input v-model.number="form.delegationMaxDepth" type="number" min="1" max="4" step="1" />
       </label>
       <label>
-        <FieldLabel en="Delegation Per Turn" zh="每回合子任务配额"
-          help="一个回合内允许派发的子任务总数（1-64，默认 8）。配额把最坏情况下的并发放大钉住。" />
+        <FieldLabel
+          en="Delegation Per Turn"
+          zh="每回合子任务配额"
+          help="一个回合内允许派发的子任务总数（1-64，默认 8）。配额把最坏情况下的并发放大钉住。"
+        />
         <input v-model.number="form.delegationMaxPerTurn" type="number" min="1" max="64" step="1" />
       </label>
       <label>
-        <FieldLabel en="Facts Top K" zh="项目事实注入条数"
-          help="每回合按相关性挑多少条项目事实进提示词（0-100，默认 12）。库越大提示越稀释，无关事实还会挤占上下文。" />
+        <FieldLabel
+          en="Facts Top K"
+          zh="项目事实注入条数"
+          help="每回合按相关性挑多少条项目事实进提示词（0-100，默认 12）。库越大提示越稀释，无关事实还会挤占上下文。"
+        />
         <input v-model.number="form.factsInjectTopK" type="number" min="0" max="100" step="1" />
       </label>
       <label>
-        <FieldLabel en="Session Retention" zh="会话保留天数"
-          help="超过 N 天未更新的会话在维护时自动归档（0 = 关闭）。只从默认列表隐藏，数据不删除，仍可检索与找回。默认 90 天。" />
+        <FieldLabel
+          en="Session Retention"
+          zh="会话保留天数"
+          help="超过 N 天未更新的会话在维护时自动归档（0 = 关闭）。只从默认列表隐藏，数据不删除，仍可检索与找回。默认 90 天。"
+        />
         <input v-model.number="form.sessionRetentionDays" type="number" min="0" max="3650" step="30" />
       </label>
       <label>
-        <FieldLabel en="Consolidation Window" zh="记忆固化扫描窗口（天）"
-          help="只把最近 N 天更新过的会话经验沉淀为项目事实（1-30，默认 3）。" />
+        <FieldLabel
+          en="Consolidation Window"
+          zh="记忆固化扫描窗口（天）"
+          help="只把最近 N 天更新过的会话经验沉淀为项目事实（1-30，默认 3）。"
+        />
         <input v-model.number="form.memoryConsolidationLookbackDays" type="number" min="1" max="30" step="1" />
       </label>
       <label class="span-2">
-        <FieldLabel en="Personality" zh="人格"
-          help="系统提示词的人格风格：pragmatic = 务实的工程口吻；friendly = 更口语、解释更多。" />
+        <FieldLabel
+          en="Personality"
+          zh="人格"
+          help="系统提示词的人格风格：pragmatic = 务实的工程口吻；friendly = 更口语、解释更多。"
+        />
         <select v-model="form.personality" class="settings-select">
           <option value="pragmatic">pragmatic（务实工程口吻）</option>
           <option value="friendly">friendly（亲切、解释更多）</option>
         </select>
       </label>
       <label class="span-2">
-        <FieldLabel en="System Prompt" zh="主系统提示词键"
-          help="指向 prompts/ 下的提示词文件（不含扩展名），例如 system/default。改动它等于换掉智能体的核心行为，非必要不要动。" />
+        <FieldLabel
+          en="System Prompt"
+          zh="主系统提示词键"
+          help="指向 prompts/ 下的提示词文件（不含扩展名），例如 system/default。改动它等于换掉智能体的核心行为，非必要不要动。"
+        />
         <input v-model="form.systemPrompt" placeholder="system/default" spellcheck="false" />
       </label>
       <label class="span-2">
-        <FieldLabel en="Extra Readable Roots" zh="额外可读目录"
-          help="工作区之外额外授权智能体读取的绝对路径，一行一个。文件读取工具默认只能访问工作区内容；凭据文件仍被排除，缩进/空行会被忽略。" />
-        <textarea v-model="rootsText" rows="3" spellcheck="false"
-          placeholder="D:\\datasets&#10;E:\\reference-repos" />
+        <FieldLabel
+          en="Extra Readable Roots"
+          zh="额外可读目录"
+          help="工作区之外额外授权智能体读取的绝对路径，一行一个。文件读取工具默认只能访问工作区内容；凭据文件仍被排除，缩进/空行会被忽略。"
+        />
+        <textarea v-model="rootsText" rows="3" spellcheck="false" placeholder="D:\\datasets&#10;E:\\reference-repos" />
       </label>
       <label class="span-2">
-        <FieldLabel en="Schedule Webhook" zh="计划任务结果回调"
-          help="每次计划任务结束向该地址 POST 一份结果（taskId/name/status/error/sessionId/output）。没有桌面端连接时这是唯一的通知通道；留空关闭。" />
+        <FieldLabel
+          en="Schedule Webhook"
+          zh="计划任务结果回调"
+          help="每次计划任务结束向该地址 POST 一份结果（taskId/name/status/error/sessionId/output）。没有桌面端连接时这是唯一的通知通道；留空关闭。"
+        />
         <input v-model="form.scheduleWebhookUrl" placeholder="https://example.com/haoyue/hook" spellcheck="false" />
       </label>
     </div>
@@ -232,7 +285,9 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
     <label class="provider-enabled-row">
       <span>
         <strong>上下文压缩</strong>
-        <small>上下文即将溢出窗口时，把更早的对话压成摘要以延续单回合。关闭后超窗即失败；只有「保留比例」可调显然不足以表达这个意图。</small>
+        <small
+          >上下文即将溢出窗口时，把更早的对话压成摘要以延续单回合。关闭后超窗即失败；只有「保留比例」可调显然不足以表达这个意图。</small
+        >
       </span>
       <input v-model="form.enableContextCompaction" class="sr-only" type="checkbox" />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
@@ -313,6 +368,10 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   font-size: 12px;
 }
 
-.settings-inline-note { color: var(--text-muted); }
-.settings-inline-error { color: var(--danger); }
+.settings-inline-note {
+  color: var(--text-muted);
+}
+.settings-inline-error {
+  color: var(--danger);
+}
 </style>

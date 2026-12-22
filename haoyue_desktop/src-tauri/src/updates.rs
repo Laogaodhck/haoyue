@@ -672,6 +672,22 @@ pub fn install(app: &AppHandle) {
     };
     let _ = app.emit("updates:status-changed", get_status(app));
 
+    // 升级前数据库快照：调用同版本 Runtime CLI 的在线备份命令，失败则中止安装并保留待安装包。
+    // 测试钩子（只记录安装脚本）下跳过，避免单测启动真实 Runtime 进程。
+    #[cfg(target_os = "windows")]
+    if std::env::var_os("HAOYUE_INSTALL_SCRIPT_OUT").is_none() {
+        let from_version = app.package_info().version.to_string();
+        if let Err(error) = backup_database_before_update(&from_version, &pending.version) {
+            publish_status(app, |manager| {
+                manager.pending_installer = Some(pending.clone());
+                manager.status.phase = "downloaded".into();
+                manager.status.can_install = true;
+                manager.status.message = Some(format!("升级前数据库备份失败：{error}"));
+            });
+            return;
+        }
+    }
+
     #[cfg(target_os = "windows")]
     let spawned = spawn_windows_installer(&pending.path);
     #[cfg(not(target_os = "windows"))]
@@ -782,6 +798,129 @@ fn spawn_windows_installer(installer: &Path) -> Result<(), String> {
         verify_windows_installer_signature(installer)?;
     }
     launch_windows_install_script(&script, hook.as_deref())
+}
+
+/// 升级前快照默认保留份数（按修改时间倒序保留最新 5 份）。
+pub const PRE_UPGRADE_BACKUP_KEEP: usize = 5;
+/// 升级前数据库快照子目录（相对 Haoyue 主目录）。
+pub const PRE_UPGRADE_BACKUP_SUBDIR: &str = "backups/pre-upgrade";
+
+/// 升级前快照目录：优先读取 HAOYUE_HOME（与 Runtime HaoyuePaths 保持一致），否则 ~/.haoyue。
+pub fn pre_upgrade_backup_dir() -> PathBuf {
+    let home = std::env::var_os("HAOYUE_HOME")
+        .filter(|value| !value.to_string_lossy().trim().is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| paths::home_dir().join(".haoyue"));
+    home.join(PRE_UPGRADE_BACKUP_SUBDIR)
+}
+
+/// 清理旧版本号中的路径分隔符等不安全字符，避免生成越界文件名。
+pub fn sanitize_version_for_backup(version: &str) -> String {
+    version
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// 生成升级前快照路径：haoyue-v&lt;from&gt;-to-v&lt;to&gt;-&lt;unix 秒&gt;.db。
+pub fn pre_upgrade_backup_path(
+    directory: &Path,
+    from_version: &str,
+    to_version: &str,
+    unix_seconds: u64,
+) -> PathBuf {
+    directory.join(format!(
+        "haoyue-v{}-to-v{}-{}.db",
+        sanitize_version_for_backup(from_version),
+        sanitize_version_for_backup(to_version),
+        unix_seconds
+    ))
+}
+
+/// 仅保留目录中最新 `keep` 份 `.db` 快照（修改时间倒序）。
+pub fn prune_pre_upgrade_backups(directory: &Path, keep: usize) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    let mut files: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("db"))
+        .filter_map(|path| {
+            let modified = fs::metadata(&path).and_then(|meta| meta.modified()).ok()?;
+            Some((modified, path))
+        })
+        .collect();
+    files.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+    for (_, path) in files.into_iter().skip(keep) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// 升级前调用 Runtime CLI `haoyue db backup <path>` 生成一致性快照，并清理超出保留份数的旧快照。
+#[cfg(target_os = "windows")]
+pub fn backup_database_before_update(
+    from_version: &str,
+    to_version: &str,
+) -> Result<PathBuf, String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::{SystemTime, UNIX_EPOCH};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let runtime = paths::resolve_runtime_executable()
+        .ok_or_else(|| "找不到 Haoyue Runtime 可执行文件".to_string())?;
+    let directory = pre_upgrade_backup_dir();
+    fs::create_dir_all(&directory).map_err(|error| format!("无法创建快照目录：{error}"))?;
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let destination = pre_upgrade_backup_path(&directory, from_version, to_version, seconds);
+    let mut child = Command::new(&runtime)
+        .arg("db")
+        .arg("backup")
+        .arg(&destination)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|error| format!("无法启动 Runtime 备份命令：{error}"))?;
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return Err(format!(
+                        "Runtime 备份命令退出码 {}",
+                        status.code().unwrap_or(-1)
+                    ));
+                }
+                break;
+            }
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Runtime 备份命令超时（60 秒）".into());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(100)),
+            Err(error) => return Err(format!("等待 Runtime 备份命令失败：{error}")),
+        }
+    }
+    let metadata =
+        fs::metadata(&destination).map_err(|error| format!("未生成数据库快照：{error}"))?;
+    if metadata.len() == 0 {
+        return Err("数据库快照为空文件".into());
+    }
+    prune_pre_upgrade_backups(&directory, PRE_UPGRADE_BACKUP_KEEP);
+    Ok(destination)
 }
 
 // ---------------------------------------------------------------------------
@@ -2648,5 +2787,44 @@ mod tests {
             SLOW_SOURCE_WINDOW,
             SLOW_SOURCE_MIN_BYTES + 1
         ));
+    }
+
+    #[test]
+    fn pre_upgrade_backup_path_sanitizes_versions() {
+        let dir = Path::new("C:\\tmp\\backups");
+        let path = pre_upgrade_backup_path(dir, "1.3/52", "1.4.0-beta", 1700000000);
+        assert_eq!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some("haoyue-v1.3_52-to-v1.4.0-beta-1700000000.db")
+        );
+        assert_eq!(sanitize_version_for_backup("a..\\b"), "a.._b");
+    }
+
+    #[test]
+    fn prune_pre_upgrade_backups_keeps_latest_count_and_ignores_other_files() {
+        let dir =
+            std::env::temp_dir().join(format!("haoyue-pre-upgrade-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        for index in 0..7 {
+            fs::write(
+                dir.join(format!(
+                    "haoyue-v1.3.52-to-v1.3.53-{}.db",
+                    1700000000 + index
+                )),
+                b"snapshot",
+            )
+            .unwrap();
+        }
+        fs::write(dir.join("notes.txt"), b"keep").unwrap();
+        prune_pre_upgrade_backups(&dir, PRE_UPGRADE_BACKUP_KEEP);
+        let remaining_db = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.path().extension().and_then(|ext| ext.to_str()) == Some("db"))
+            .count();
+        assert_eq!(remaining_db, PRE_UPGRADE_BACKUP_KEEP);
+        assert!(dir.join("notes.txt").is_file());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

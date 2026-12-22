@@ -12,8 +12,7 @@ import {
 import type { ChatMessage, ThreadItem } from './types'
 
 // 用本地时间构造，避免测试机时区不同导致格式化断言漂移。
-const at = (y: number, m: number, d: number, h: number, min: number): number =>
-  new Date(y, m - 1, d, h, min).getTime()
+const at = (y: number, m: number, d: number, h: number, min: number): number => new Date(y, m - 1, d, h, min).getTime()
 const iso = (y: number, m: number, d: number, h: number, min: number): string =>
   new Date(y, m - 1, d, h, min).toISOString()
 
@@ -74,20 +73,32 @@ describe('sidebar project tasks', () => {
   it('maps running, queued, completed, failed and cancelled', () => {
     expect(sidebarTaskStatus(thread('a', { sessionId: 's', running: true }))).toBe('running')
     expect(sidebarTaskStatus(thread('b', { sessionId: 's', queueDraining: true }))).toBe('queued')
-    expect(sidebarTaskStatus(thread('c', { sessionId: 's', queuedMessages: [{ id: 'q', content: 'hi', images: [], createdAt: NOW }] }))).toBe('queued')
+    expect(
+      sidebarTaskStatus(
+        thread('c', { sessionId: 's', queuedMessages: [{ id: 'q', content: 'hi', images: [], createdAt: NOW }] })
+      )
+    ).toBe('queued')
     expect(sidebarTaskStatus(thread('d'))).toBe('queued')
     expect(sidebarTaskStatus(thread('e', { sessionId: 's', messages: [assistant()] }))).toBe('completed')
     expect(sidebarTaskStatus(thread('f', { sessionId: 's', messages: [assistant({ state: 'error' })] }))).toBe('failed')
-    expect(sidebarTaskStatus(thread('g', { sessionId: 's', messages: [assistant({ finishReason: 'error' })] }))).toBe('failed')
-    expect(sidebarTaskStatus(thread('h', { sessionId: 's', messages: [assistant({ interrupted: true })] }))).toBe('cancelled')
-    expect(sidebarTaskStatus(thread('i', { sessionId: 's', messages: [assistant({ finishReason: 'cancelled' })] }))).toBe('cancelled')
+    expect(sidebarTaskStatus(thread('g', { sessionId: 's', messages: [assistant({ finishReason: 'error' })] }))).toBe(
+      'failed'
+    )
+    expect(sidebarTaskStatus(thread('h', { sessionId: 's', messages: [assistant({ interrupted: true })] }))).toBe(
+      'cancelled'
+    )
+    expect(
+      sidebarTaskStatus(thread('i', { sessionId: 's', messages: [assistant({ finishReason: 'cancelled' })] }))
+    ).toBe('cancelled')
     expect(sidebarTaskStatus(thread('j', { sessionId: 's' }))).toBe('completed')
   })
 
   it('prefers the background task status over the derived one', () => {
     const running = thread('t', { sessionId: 's', running: true })
     expect(sidebarTaskStatus(running, task('bg', { status: 'failed', sessionId: 's' }))).toBe('failed')
-    expect(sidebarTaskStatus(thread('t2', { sessionId: 's' }), task('bg2', { status: 'running', sessionId: 's' }))).toBe('running')
+    expect(
+      sidebarTaskStatus(thread('t2', { sessionId: 's' }), task('bg2', { status: 'running', sessionId: 's' }))
+    ).toBe('running')
   })
 
   it('labels every status in Chinese', () => {
@@ -109,16 +120,16 @@ describe('sidebar project tasks', () => {
       createdAt: iso(2026, 11, 6, 9, 0),
       endedAt: iso(2026, 11, 6, 9, 50)
     })
-    expect(taskRecentTime(
-      thread('t', { sessionId: 's', updatedAt: at(2026, 11, 6, 9, 40) }),
-      endedLater,
-      NOW
-    )).toBe('09:50')
+    expect(taskRecentTime(thread('t', { sessionId: 's', updatedAt: at(2026, 11, 6, 9, 40) }), endedLater, NOW)).toBe(
+      '09:50'
+    )
     const olderTask = task('bg2', {
       sessionId: 's',
       createdAt: iso(2026, 11, 6, 8, 0),
       endedAt: iso(2026, 11, 6, 8, 10)
     })
-    expect(taskRecentTime(thread('t2', { sessionId: 's', updatedAt: at(2026, 11, 6, 9, 20) }), olderTask, NOW)).toBe('09:20')
+    expect(taskRecentTime(thread('t2', { sessionId: 's', updatedAt: at(2026, 11, 6, 9, 20) }), olderTask, NOW)).toBe(
+      '09:20'
+    )
   })
 })

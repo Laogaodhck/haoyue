@@ -33,9 +33,10 @@ const pending = ref<string[]>([])
 const filtered = computed(() => {
   const normalized = query.value.trim().toLocaleLowerCase()
   if (!normalized) return catalog.value
-  return catalog.value.filter((skill) =>
-    skill.name.toLocaleLowerCase().includes(normalized) ||
-    skill.description.toLocaleLowerCase().includes(normalized))
+  return catalog.value.filter(
+    (skill) =>
+      skill.name.toLocaleLowerCase().includes(normalized) || skill.description.toLocaleLowerCase().includes(normalized)
+  )
 })
 
 function isPending(skill: OfficialSkill): boolean {
@@ -82,7 +83,9 @@ async function toggleSkill(skill: OfficialSkill): Promise<void> {
   }
 }
 
-onMounted(() => { void loadCatalog() })
+onMounted(() => {
+  void loadCatalog()
+})
 </script>
 
 <template>
@@ -124,18 +127,24 @@ onMounted(() => { void loadCatalog() })
               <strong>{{ skill.name }}</strong>
               <span v-if="skill.version" class="version-text">v{{ skill.version }}</span>
               <span v-if="!skill.installed" class="inline-badge">未安装</span>
-              <span v-else-if="skill.canUpdate" class="inline-badge update-badge"
-                :title="`本地 v${skill.installedVersion ?? '?'} → 目录 v${skill.version}；更新只刷新清单版本，保留你对 prompt.txt 的本地修改`">
+              <span
+                v-else-if="skill.canUpdate"
+                class="inline-badge update-badge"
+                :title="`本地 v${skill.installedVersion ?? '?'} → 目录 v${skill.version}；更新只刷新清单版本，保留你对 prompt.txt 的本地修改`"
+              >
                 可更新
               </span>
               <span v-for="tag in skill.tags" :key="tag" class="inline-badge">{{ tag }}</span>
             </div>
             <small>{{ skill.description }}</small>
           </div>
-          <button class="switch-control" :class="{ active: skill.enabled, pending: isPending(skill) }"
+          <button
+            class="switch-control"
+            :class="{ active: skill.enabled, pending: isPending(skill) }"
             :disabled="isPending(skill)"
-            :aria-label="isPending(skill) ? '处理中' : (skill.enabled ? '禁用' : (skill.installed ? '启用' : '安装并启用'))"
-            @click="toggleSkill(skill)">
+            :aria-label="isPending(skill) ? '处理中' : skill.enabled ? '禁用' : skill.installed ? '启用' : '安装并启用'"
+            @click="toggleSkill(skill)"
+          >
             <LoaderCircle v-if="isPending(skill)" class="spin" :size="12" /><span v-else />
           </button>
         </div>
@@ -218,7 +227,7 @@ onMounted(() => { void loadCatalog() })
 .official-skills-empty svg {
   margin-bottom: 6px;
   color: var(--text-muted);
-  opacity: .7;
+  opacity: 0.7;
 }
 
 .official-skills-empty strong {
@@ -264,7 +273,7 @@ onMounted(() => { void loadCatalog() })
   flex: 1;
 }
 
-.official-skill-row .list-main>div {
+.official-skill-row .list-main > div {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -281,7 +290,7 @@ onMounted(() => { void loadCatalog() })
 }
 
 .spinning {
-  animation: official-skills-spin .8s linear infinite;
+  animation: official-skills-spin 0.8s linear infinite;
 }
 
 @keyframes official-skills-spin {

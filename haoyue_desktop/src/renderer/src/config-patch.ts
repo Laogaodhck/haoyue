@@ -58,8 +58,9 @@ function deepEqual(left: unknown, right: unknown): boolean {
   if (isPlainObject(left) && isPlainObject(right)) {
     const leftKeys = Object.keys(left)
     const rightKeys = Object.keys(right)
-    return leftKeys.length === rightKeys.length
-      && leftKeys.every((key) => key in right && deepEqual(left[key], right[key]))
+    return (
+      leftKeys.length === rightKeys.length && leftKeys.every((key) => key in right && deepEqual(left[key], right[key]))
+    )
   }
   return false
 }

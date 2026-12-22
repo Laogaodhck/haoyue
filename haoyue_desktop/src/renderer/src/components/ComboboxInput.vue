@@ -8,17 +8,20 @@ export interface ComboboxOption {
   description?: string
 }
 
-const props = withDefaults(defineProps<{
-  modelValue: number
-  options: ComboboxOption[]
-  placeholder?: string
-  disabled?: boolean
-  menuMinWidth?: number
-}>(), {
-  placeholder: '',
-  disabled: false,
-  menuMinWidth: 240
-})
+const props = withDefaults(
+  defineProps<{
+    modelValue: number
+    options: ComboboxOption[]
+    placeholder?: string
+    disabled?: boolean
+    menuMinWidth?: number
+  }>(),
+  {
+    placeholder: '',
+    disabled: false,
+    menuMinWidth: 240
+  }
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: number]
@@ -31,9 +34,7 @@ const open = ref(false)
 const highlightedIndex = ref(-1)
 const menuStyle = ref<Record<string, string>>({})
 
-const selectedIndex = computed(() =>
-  props.options.findIndex((opt) => opt.value === props.modelValue)
-)
+const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value === props.modelValue))
 
 function positionMenu(): void {
   if (!wrapperRef.value || !open.value) return
@@ -49,7 +50,12 @@ function positionMenu(): void {
   const left = Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge))
 
   menuStyle.value = placeAbove
-    ? { left: `${left}px`, bottom: `${window.innerHeight - rect.top + gap}px`, width: `${width}px`, maxHeight: `${maxHeight}px` }
+    ? {
+        left: `${left}px`,
+        bottom: `${window.innerHeight - rect.top + gap}px`,
+        width: `${width}px`,
+        maxHeight: `${maxHeight}px`
+      }
     : { left: `${left}px`, top: `${rect.bottom + gap}px`, width: `${width}px`, maxHeight: `${maxHeight}px` }
 }
 
@@ -81,7 +87,9 @@ function select(option: ComboboxOption): void {
 
 function scrollHighlightedIntoView(): void {
   void nextTick(() => {
-    menuRef.value?.querySelector<HTMLElement>(`[data-index="${highlightedIndex.value}"]`)?.scrollIntoView({ block: 'nearest' })
+    menuRef.value
+      ?.querySelector<HTMLElement>(`[data-index="${highlightedIndex.value}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
   })
 }
 
@@ -160,9 +168,12 @@ watch(open, (val) => {
   else removeFloatingListeners()
 })
 
-watch(() => props.disabled, (val) => {
-  if (val) hide()
-})
+watch(
+  () => props.disabled,
+  (val) => {
+    if (val) hide()
+  }
+)
 
 onBeforeUnmount(() => {
   removeFloatingListeners()
@@ -196,13 +207,7 @@ onBeforeUnmount(() => {
 
     <Teleport to="body">
       <Transition name="select-popover">
-        <div
-          v-if="open"
-          ref="menuRef"
-          class="combobox-menu"
-          role="listbox"
-          :style="menuStyle"
-        >
+        <div v-if="open" ref="menuRef" class="combobox-menu" role="listbox" :style="menuStyle">
           <button
             v-for="(opt, idx) in options"
             :key="opt.value"
@@ -247,7 +252,9 @@ onBeforeUnmount(() => {
   outline: none;
   font-size: 13px;
   font-family: inherit;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
   -moz-appearance: textfield;
 }
 
@@ -281,7 +288,9 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 6px;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
 }
 
 .combobox-chevron-btn:hover:not(:disabled) {
@@ -313,7 +322,9 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--surface-raised) 96%, transparent);
   border: 1px solid var(--border);
   border-radius: 9px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.22),
+    0 2px 8px rgba(0, 0, 0, 0.1);
   backdrop-filter: blur(20px) saturate(130%);
 }
 
@@ -334,7 +345,9 @@ onBeforeUnmount(() => {
   cursor: pointer;
   font-family: inherit;
   font-size: 13px;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .combobox-option:hover,

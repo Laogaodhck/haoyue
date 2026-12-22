@@ -37,4 +37,33 @@ public sealed class DatabaseMaintenanceTests : IDisposable
         Assert.Equal("""{"ok":true}""", persisted.Payload);
         Assert.Equal(timestamp.ToString("O"), persisted.Timestamp);
     }
+
+    [Fact]
+    public void RestoreFrom_ReplacesCurrentDatabaseWithBackupContents()
+    {
+        var database = new HaoyueDatabase(Path.Combine(_dir, "live.db"));
+        database.AppendEvent(DateTimeOffset.Parse("2026-12-22T08:00:00Z"), "BeforeBackup", """{"v":1}""");
+        var backupPath = Path.Combine(_dir, "backups", "snapshot.db");
+        database.BackupTo(backupPath);
+
+        database.AppendEvent(DateTimeOffset.Parse("2026-12-22T09:00:00Z"), "AfterBackup", """{"v":2}""");
+        Assert.Contains(database.RecentEvents(), row => row.Type == "AfterBackup");
+
+        database.RestoreFrom(backupPath);
+
+        var restoredEvents = database.RecentEvents();
+        Assert.Contains(restoredEvents, row => row.Type == "BeforeBackup");
+        Assert.DoesNotContain(restoredEvents, row => row.Type == "AfterBackup");
+    }
+
+    [Fact]
+    public void RestoreFrom_RejectsMissingOrCorruptedBackup()
+    {
+        var database = new HaoyueDatabase(Path.Combine(_dir, "live.db"));
+        Assert.Throws<FileNotFoundException>(() => database.RestoreFrom(Path.Combine(_dir, "missing.db")));
+
+        var corruptPath = Path.Combine(_dir, "corrupt.db");
+        File.WriteAllText(corruptPath, "not a sqlite database");
+        Assert.ThrowsAny<Exception>(() => database.RestoreFrom(corruptPath));
+    }
 }

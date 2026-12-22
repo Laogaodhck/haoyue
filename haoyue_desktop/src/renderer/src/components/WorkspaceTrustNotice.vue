@@ -54,10 +54,7 @@ async function apply(nextTrusted: boolean): Promise<void> {
   busy.value = true
   error.value = ''
   try {
-    const response = await daemonRequest(
-      nextTrusted ? 'workspace.trust' : 'workspace.untrust',
-      { path }
-    )
+    const response = await daemonRequest(nextTrusted ? 'workspace.trust' : 'workspace.untrust', { path })
     const snapshot = JSON.parse(response.data) as WorkspaceSnapshot
     trusted.value = snapshot.trusted !== false
     hasWorkspaceConfig.value = snapshot.hasWorkspaceConfig === true
@@ -70,8 +67,15 @@ async function apply(nextTrusted: boolean): Promise<void> {
   }
 }
 
-onMounted(() => { void load() })
-watch(() => props.workspacePath, () => { void load() })
+onMounted(() => {
+  void load()
+})
+watch(
+  () => props.workspacePath,
+  () => {
+    void load()
+  }
+)
 </script>
 
 <template>
@@ -94,13 +98,14 @@ watch(() => props.workspacePath, () => { void load() })
       信任此工作区
     </button>
   </div>
-  <div v-else-if="loaded && showTrusted && trusted && (hasWorkspaceConfig || hasWorkspaceMcp)" class="workspace-trust-notice is-trusted">
+  <div
+    v-else-if="loaded && showTrusted && trusted && (hasWorkspaceConfig || hasWorkspaceMcp)"
+    class="workspace-trust-notice is-trusted"
+  >
     <ShieldCheck :size="14" aria-hidden="true" />
     <div class="workspace-trust-body">
       <span>已受信工作区 · 工作区级配置与 MCP 生效</span>
     </div>
-    <button type="button" class="workspace-trust-action subtle" :disabled="busy" @click="apply(false)">
-      撤销信任
-    </button>
+    <button type="button" class="workspace-trust-action subtle" :disabled="busy" @click="apply(false)">撤销信任</button>
   </div>
 </template>

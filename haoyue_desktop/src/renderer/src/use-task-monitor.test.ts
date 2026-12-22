@@ -25,7 +25,12 @@ describe('useTaskMonitor', () => {
   it('打开时读取配置与后台任务', async () => {
     const { state, requestJson } = setup({
       payloads: {
-        'advanced.get': { taskMonitor: { ...defaultTaskMonitorConfig(), results: { ...defaultTaskMonitorConfig().results, sources: false } } },
+        'advanced.get': {
+          taskMonitor: {
+            ...defaultTaskMonitorConfig(),
+            results: { ...defaultTaskMonitorConfig().results, sources: false }
+          }
+        },
         'task.list': [
           { id: 'a', prompt: '跑测试', status: 'running' },
           { id: 'b', prompt: '打包', status: 'completed', endedAt: new Date().toISOString() }
@@ -58,7 +63,9 @@ describe('useTaskMonitor', () => {
   })
 
   it('任务列表失败时清空而不是保留旧快照', async () => {
-    const { state, payloads } = setup({ payloads: { 'advanced.get': {}, 'task.list': [{ id: 'a', prompt: 'x', status: 'running' }] } })
+    const { state, payloads } = setup({
+      payloads: { 'advanced.get': {}, 'task.list': [{ id: 'a', prompt: 'x', status: 'running' }] }
+    })
     await state.load()
     expect(state.sortedTasks.value).toHaveLength(1)
     delete payloads['task.list']
@@ -101,4 +108,3 @@ describe('useTaskMonitor', () => {
     expect(taskStatusLabel('cancelled')).toBe('已取消')
   })
 })
-

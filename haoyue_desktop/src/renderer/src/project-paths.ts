@@ -13,11 +13,7 @@ export function isForbiddenProjectPath(path: string, homePath: string | undefine
   const haoyueHome = normalizePath(`${home}/.haoyue`)
   if (!home || !haoyueHome) return false
 
-  return (
-    normalized === home ||
-    normalized === haoyueHome ||
-    normalized.startsWith(`${haoyueHome}/`)
-  )
+  return normalized === home || normalized === haoyueHome || normalized.startsWith(`${haoyueHome}/`)
 }
 
 function normalizePath(path: string): string {

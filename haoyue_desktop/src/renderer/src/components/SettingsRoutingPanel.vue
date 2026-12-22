@@ -145,7 +145,13 @@ function removeFallback(index: number): void {
   form.fallback = form.fallback.filter((_, position) => position !== index)
 }
 
-watch(() => props.connected, (connected) => { if (connected) void load() }, { immediate: true })
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
@@ -167,8 +173,10 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
       <label class="provider-enabled-row">
         <span>
           <strong><TriangleAlert :size="13" aria-hidden="true" /> 本地模型失败时回退到云端</strong>
-          <small>开启后本地模型的非可重试失败（模型文件缺失、加载失败、显存不足）也会走云回退链。
-            <b>这可能产生未预期的账单</b>——默认关闭正是为此。请先确认云侧凭据与计费预期再开启。</small>
+          <small
+            >开启后本地模型的非可重试失败（模型文件缺失、加载失败、显存不足）也会走云回退链。
+            <b>这可能产生未预期的账单</b>——默认关闭正是为此。请先确认云侧凭据与计费预期再开启。</small
+          >
         </span>
         <input v-model="form.localFailoverToCloud" class="sr-only" type="checkbox" />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
@@ -186,21 +194,51 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
       <ol v-else class="routing-chain">
         <li v-for="(ref, index) in form.fallback" :key="`${ref}-${index}`" class="routing-chain-row">
           <span class="routing-chain-index">{{ index + 1 }}</span>
-          <span class="routing-chain-ref" :class="{ 'is-stale': !known.has(ref) }"
-            :title="known.has(ref) ? ref : '该模型已不在模型目录中'">
+          <span
+            class="routing-chain-ref"
+            :class="{ 'is-stale': !known.has(ref) }"
+            :title="known.has(ref) ? ref : '该模型已不在模型目录中'"
+          >
             {{ ref }}<em v-if="!known.has(ref)">（已失效）</em>
           </span>
-          <button type="button" class="icon-button compact" title="上移"
-            :disabled="index === 0" @click="moveFallback(index, -1)"><ArrowUp :size="14" /></button>
-          <button type="button" class="icon-button compact" title="下移"
-            :disabled="index === form.fallback.length - 1" @click="moveFallback(index, 1)"><ArrowDown :size="14" /></button>
-          <button type="button" class="icon-button compact danger-icon" title="从回退链移除"
-            @click="removeFallback(index)"><Trash2 :size="14" /></button>
+          <button
+            type="button"
+            class="icon-button compact"
+            title="上移"
+            :disabled="index === 0"
+            @click="moveFallback(index, -1)"
+          >
+            <ArrowUp :size="14" />
+          </button>
+          <button
+            type="button"
+            class="icon-button compact"
+            title="下移"
+            :disabled="index === form.fallback.length - 1"
+            @click="moveFallback(index, 1)"
+          >
+            <ArrowDown :size="14" />
+          </button>
+          <button
+            type="button"
+            class="icon-button compact danger-icon"
+            title="从回退链移除"
+            @click="removeFallback(index)"
+          >
+            <Trash2 :size="14" />
+          </button>
         </li>
       </ol>
       <div class="routing-add">
-        <SelectMenu v-model="pendingAdd" class="settings-select" label="添加回退模型"
-          :options="addOptions" :menu-min-width="320" placeholder="选择要追加的模型…" searchable />
+        <SelectMenu
+          v-model="pendingAdd"
+          class="settings-select"
+          label="添加回退模型"
+          :options="addOptions"
+          :menu-min-width="320"
+          placeholder="选择要追加的模型…"
+          searchable
+        />
         <button type="button" class="secondary-button compact-button" :disabled="!pendingAdd" @click="addFallback">
           <Plus :size="13" /> 加入回退链
         </button>
@@ -209,10 +247,18 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
 
     <div class="routing-section">
       <label class="routing-field">
-        <FieldLabel en="Load Balance" zh="负载均衡策略"
-          help="多个候选模型之间如何挑选。sticky 让同一会话固定命中同一模型，从而命中前缀缓存；其余策略会分散缓存收益。" />
-        <SelectMenu v-model="form.loadBalance" class="settings-select" label="负载均衡策略"
-          :options="loadBalanceOptions" :menu-min-width="360" />
+        <FieldLabel
+          en="Load Balance"
+          zh="负载均衡策略"
+          help="多个候选模型之间如何挑选。sticky 让同一会话固定命中同一模型，从而命中前缀缓存；其余策略会分散缓存收益。"
+        />
+        <SelectMenu
+          v-model="form.loadBalance"
+          class="settings-select"
+          label="负载均衡策略"
+          :options="loadBalanceOptions"
+          :menu-min-width="360"
+        />
       </label>
     </div>
 
@@ -235,13 +281,19 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
           <input v-model.number="form.retry.maxDelaySeconds" type="number" min="0" max="600" step="5" />
         </label>
         <label>
-          <FieldLabel en="Fallback Attempts" zh="回退候选尝试次数"
-            help="每个回退候选的额外尝试次数（0-5，默认 0 = 单次）。回退提供商经常 429 时可调 1-2。" />
+          <FieldLabel
+            en="Fallback Attempts"
+            zh="回退候选尝试次数"
+            help="每个回退候选的额外尝试次数（0-5，默认 0 = 单次）。回退提供商经常 429 时可调 1-2。"
+          />
           <input v-model.number="form.retry.fallbackRetryAttempts" type="number" min="0" max="5" step="1" />
         </label>
         <label>
-          <FieldLabel en="Circuit Threshold" zh="熔断阈值"
-            help="某模型连续失败多少次后熔断（默认 4）。熔断期间不再尝试它，冷却后自动恢复。" />
+          <FieldLabel
+            en="Circuit Threshold"
+            zh="熔断阈值"
+            help="某模型连续失败多少次后熔断（默认 4）。熔断期间不再尝试它，冷却后自动恢复。"
+          />
           <input v-model.number="form.retry.circuitBreakThreshold" type="number" min="0" max="100" step="1" />
         </label>
         <label>
@@ -249,8 +301,11 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
           <input v-model.number="form.retry.circuitCooldownSeconds" type="number" min="0" max="3600" step="10" />
         </label>
         <label>
-          <FieldLabel en="Chain Budget" zh="整条链墙钟预算（秒）"
-            help="所有候选与重试合计的时间上限（默认 120）。超出后不再发起新尝试，直接汇总已收集的错误——否则最坏情况会拖到几十分钟才给用户任何反馈。" />
+          <FieldLabel
+            en="Chain Budget"
+            zh="整条链墙钟预算（秒）"
+            help="所有候选与重试合计的时间上限（默认 120）。超出后不再发起新尝试，直接汇总已收集的错误——否则最坏情况会拖到几十分钟才给用户任何反馈。"
+          />
           <input v-model.number="form.retry.chainBudgetSeconds" type="number" min="1" max="3600" step="10" />
         </label>
       </div>
@@ -259,14 +314,21 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
     <label class="provider-enabled-row">
       <span>
         <strong>优化 DeepSeek 模型</strong>
-        <small>针对 DeepSeek 启用思维链选择性回传、空响应重试与空工具结果兜底。仅在该模型提供商 id/名称/模型名含 deepseek 时生效。</small>
+        <small
+          >针对 DeepSeek 启用思维链选择性回传、空响应重试与空工具结果兜底。仅在该模型提供商 id/名称/模型名含 deepseek
+          时生效。</small
+        >
       </span>
       <input v-model="form.deepSeekOptimizationEnabled" class="sr-only" type="checkbox" />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
     </label>
 
-    <button type="button" class="secondary-button primary-action routing-save"
-      :disabled="saving || !connected" @click="save">
+    <button
+      type="button"
+      class="secondary-button primary-action routing-save"
+      :disabled="saving || !connected"
+      @click="save"
+    >
       <LoaderCircle v-if="saving" class="spin" :size="14" />
       <Save v-else :size="14" />
       {{ saving ? '保存中…' : '保存路由与容灾设置' }}
@@ -290,8 +352,12 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   font-size: 12px;
 }
 
-.routing-note.is-ok { color: var(--accent); }
-.routing-note.is-error { color: var(--danger); }
+.routing-note.is-ok {
+  color: var(--accent);
+}
+.routing-note.is-error {
+  color: var(--danger);
+}
 
 .routing-warning-block {
   background: color-mix(in srgb, var(--danger) 6%, transparent);
@@ -300,7 +366,9 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   padding: 0 12px;
 }
 
-.routing-warning-block b { color: var(--danger); }
+.routing-warning-block b {
+  color: var(--danger);
+}
 
 .routing-section {
   padding: 10px 12px;
@@ -364,8 +432,12 @@ watch(() => props.connected, (connected) => { if (connected) void load() }, { im
   white-space: nowrap;
 }
 
-.routing-chain-ref.is-stale { color: var(--danger); }
-.routing-chain-ref em { font-style: normal; }
+.routing-chain-ref.is-stale {
+  color: var(--danger);
+}
+.routing-chain-ref em {
+  font-style: normal;
+}
 
 .routing-add {
   display: flex;

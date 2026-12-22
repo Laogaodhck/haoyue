@@ -4,12 +4,18 @@ import { dropDraft, loadDrafts, persistDrafts, type ComposerDraft } from './thre
 function memoryStorage(): Storage {
   const entries = new Map<string, string>()
   return {
-    get length() { return entries.size },
+    get length() {
+      return entries.size
+    },
     clear: () => entries.clear(),
     getItem: (key: string) => entries.get(key) ?? null,
     key: (index: number) => [...entries.keys()][index] ?? null,
-    removeItem: (key: string) => { entries.delete(key) },
-    setItem: (key: string, value: string) => { entries.set(key, value) }
+    removeItem: (key: string) => {
+      entries.delete(key)
+    },
+    setItem: (key: string, value: string) => {
+      entries.set(key, value)
+    }
   }
 }
 
@@ -19,7 +25,9 @@ vi.stubGlobal('localStorage', storage)
 function draft(text: string): ComposerDraft {
   return {
     text,
-    images: [{ id: 'img-1', name: 'shot.png', mediaType: 'image/png', sizeBytes: 4, data: 'data:image/png;base64,AAAA' }],
+    images: [
+      { id: 'img-1', name: 'shot.png', mediaType: 'image/png', sizeBytes: 4, data: 'data:image/png;base64,AAAA' }
+    ],
     files: [{ id: 'file-1', path: 'README.md', name: 'README.md', sizeBytes: 10, extension: 'md' }]
   }
 }
@@ -49,7 +57,10 @@ describe('thread-drafts', () => {
   })
 
   it('dropDraft removes the entry and rewrites storage', () => {
-    const drafts = new Map([['t1', draft('a')], ['t2', draft('b')]])
+    const drafts = new Map([
+      ['t1', draft('a')],
+      ['t2', draft('b')]
+    ])
     persistDrafts(drafts)
 
     dropDraft(drafts, 't1')

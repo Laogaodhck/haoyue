@@ -31,13 +31,12 @@ export function readInferencePresets(storage: Storage = localStorage): Inference
   }
 }
 
-export function persistInferencePresets(
-  presets: InferencePreset[],
-  storage: Storage = localStorage
-): void {
+export function persistInferencePresets(presets: InferencePreset[], storage: Storage = localStorage): void {
   try {
     storage.setItem(PRESETS_KEY, JSON.stringify(presets))
-  } catch { /* 隐私模式：仅本次运行有效 */ }
+  } catch {
+    /* 隐私模式：仅本次运行有效 */
+  }
 }
 
 /** 预设名留空时按序号补一个，避免出现空名字的芯片。 */

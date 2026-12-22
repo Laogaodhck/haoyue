@@ -181,22 +181,6 @@
     <span style="opacity: 0.35;">·</span>
     <span style="font-size: 12px; color: #cbd5e1;">按 <span class="pill-esc-chip">Esc</span> 取消</span>
   </div>
-  <script>
-    // 状态由 Rust 侧驱动：每次显示/隐藏都会广播 overlay:active；
-    // 页面刚创建完成时主动向 Rust 查询一次当前状态，避免错过事件。
-    ;(function () {
-      function setActive(active) {
-        document.body.classList.toggle('active', Boolean(active));
-      }
-      window.addEventListener('DOMContentLoaded', function () {
-        var tauri = window.__TAURI__;
-        if (!tauri) return;
-        tauri.event.listen('overlay:active', function (event) {
-          setActive(event.payload);
-        });
-        tauri.core.invoke('overlay_active').then(setActive).catch(function () {});
-      });
-    })();
-  </script>
+  <script type="module" src="/src/overlay.ts"></script>
 </body>
 </html>

@@ -55,15 +55,27 @@ export function useSidebarTasks(options: SidebarTasksOptions) {
   // 只记录用户手动收起的项目；未记录 = 默认展开，新项目也默认展开。
   const collapsedProjects = ref(loadCollapsedProjects())
 
-  watch(collapsedProjects, (value) => {
-    try { localStorage.setItem(COLLAPSED_PROJECTS_KEY, JSON.stringify([...value])) } catch { /* 配额满不影响使用 */ }
-  }, { deep: true })
+  watch(
+    collapsedProjects,
+    (value) => {
+      try {
+        localStorage.setItem(COLLAPSED_PROJECTS_KEY, JSON.stringify([...value]))
+      } catch {
+        /* 配额满不影响使用 */
+      }
+    },
+    { deep: true }
+  )
 
-  const expandedProjects = computed(() => new Set(
-    options.projects()
-      .filter((project) => !collapsedProjects.value.has(project.id))
-      .map((project) => project.id)
-  ))
+  const expandedProjects = computed(
+    () =>
+      new Set(
+        options
+          .projects()
+          .filter((project) => !collapsedProjects.value.has(project.id))
+          .map((project) => project.id)
+      )
+  )
 
   const backgroundTasks = ref<SidebarBackgroundTask[]>([])
 
@@ -72,14 +84,20 @@ export function useSidebarTasks(options: SidebarTasksOptions) {
       const response = await daemonRequest('task.list')
       const parsed = JSON.parse(response.data) as SidebarBackgroundTask[]
       backgroundTasks.value = Array.isArray(parsed) ? parsed : []
-    } catch { /* daemon 未就绪或旧版本：状态回退到会话自身推导 */ }
+    } catch {
+      /* daemon 未就绪或旧版本：状态回退到会话自身推导 */
+    }
   }
 
   /** 行内取消：后台任务用 task.cancel；普通回合交给父级。 */
   async function cancelThreadTask(thread: ThreadItem): Promise<void> {
     const task = backgroundTaskFor(thread, backgroundTasks.value)
     if (task && task.status === 'running') {
-      try { await daemonRequest('task.cancel', { id: task.id }) } catch { /* 终态由事件兜底 */ }
+      try {
+        await daemonRequest('task.cancel', { id: task.id })
+      } catch {
+        /* 终态由事件兜底 */
+      }
       void refreshBackgroundTasks()
       return
     }
@@ -102,21 +120,26 @@ export function useSidebarTasks(options: SidebarTasksOptions) {
   const projectSectionExpanded = ref(true)
   const primaryTaskScopeHint = computed(() => {
     const projectId = options.activeProjectId?.()
-    return projectId
-      ? `在项目「${projectDisplayName(projectId) || projectId}」中新建任务`
-      : '新建任务（不绑定项目）'
+    return projectId ? `在项目「${projectDisplayName(projectId) || projectId}」中新建任务` : '新建任务（不绑定项目）'
   })
 
   // 两种组织轴：按项目（默认）与按时间（今天/昨天/近 7 天/近 30 天/更早）。选择持久化。
-  const viewMode = ref<'projects' | 'time'>(
-    localStorage.getItem(SIDEBAR_VIEW_KEY) === 'time' ? 'time' : 'projects')
+  const viewMode = ref<'projects' | 'time'>(localStorage.getItem(SIDEBAR_VIEW_KEY) === 'time' ? 'time' : 'projects')
 
-  watch(viewMode, (value) => {
-    try { localStorage.setItem(SIDEBAR_VIEW_KEY, value) } catch { /* 配额满不影响使用 */ }
-    // 两种视图都保留项目区展开：时间视图里项目任务只存在于项目文件夹内，
-    // 收起后这些任务会看起来「消失」。
-    projectSectionExpanded.value = true
-  }, { immediate: true })
+  watch(
+    viewMode,
+    (value) => {
+      try {
+        localStorage.setItem(SIDEBAR_VIEW_KEY, value)
+      } catch {
+        /* 配额满不影响使用 */
+      }
+      // 两种视图都保留项目区展开：时间视图里项目任务只存在于项目文件夹内，
+      // 收起后这些任务会看起来「消失」。
+      projectSectionExpanded.value = true
+    },
+    { immediate: true }
+  )
 
   function projectDisplayName(projectId?: string): string {
     if (!projectId) return ''
@@ -147,7 +170,12 @@ export function useSidebarTasks(options: SidebarTasksOptions) {
     openTaskLists.value = next
   }
 
-  const globalTaskList = computed(() => buildTaskList('global', options.threads().filter((thread) => !thread.projectId)))
+  const globalTaskList = computed(() =>
+    buildTaskList(
+      'global',
+      options.threads().filter((thread) => !thread.projectId)
+    )
+  )
   const projectTaskLists = computed(() => {
     const lists = new Map<string, TaskList>()
     for (const project of options.projects()) {
@@ -161,8 +189,9 @@ export function useSidebarTasks(options: SidebarTasksOptions) {
   }
 
   function projectHasRunningTask(projectId: string): boolean {
-    return options.threads().some((thread) => thread.projectId === projectId && !thread.archived
-      && threadStatus(thread) === 'running')
+    return options
+      .threads()
+      .some((thread) => thread.projectId === projectId && !thread.archived && threadStatus(thread) === 'running')
   }
 
   // 时间视图只平铺「不绑定项目」的任务：绑定项目的任务统一收在项目文件夹里。
@@ -250,4 +279,3 @@ export function useSidebarTasks(options: SidebarTasksOptions) {
     taskStatusLabel: sidebarTaskStatusLabel
   }
 }
-

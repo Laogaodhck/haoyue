@@ -2,17 +2,26 @@
 import { daemonRequest } from '../daemon-rpc'
 import { Plus, Trash2, X } from '@lucide/vue'
 import { ref, watch } from 'vue'
+import { useFocusTrap } from '../use-focus-trap'
 import { useEscapeClose } from '../use-escape-close'
 
 const props = defineProps<{
   open: boolean
 }>()
+const dialogEl = ref<HTMLElement | null>(null)
+useFocusTrap(
+  () => props.open,
+  () => dialogEl.value
+)
 
 const emit = defineEmits<{
   close: []
 }>()
 
-useEscapeClose(() => props.open, () => emit('close'))
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
 
 interface WebAccessPayload {
   allowedSites: string[]
@@ -46,9 +55,12 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => props.open, (open) => {
-  if (open) void load()
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (open) void load()
+  }
+)
 
 async function persist(next: string[]): Promise<void> {
   saving.value = true
@@ -85,7 +97,13 @@ function removeSite(entry: string): void {
 <template>
   <Transition name="modal-fade">
     <div v-if="open" class="modal-backdrop allowed-sites-backdrop" @mousedown.self="emit('close')">
-      <section class="allowed-sites-dialog" role="dialog" aria-modal="true" aria-labelledby="allowed-sites-title">
+      <section
+        ref="dialogEl"
+        class="allowed-sites-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="allowed-sites-title"
+      >
         <header class="dialog-header">
           <h2 id="allowed-sites-title">允许的网站</h2>
           <button class="icon-button" title="关闭" aria-label="关闭" @click="emit('close')">
@@ -95,15 +113,20 @@ function removeSite(entry: string): void {
 
         <div class="dialog-body">
           <p class="dialog-desc">
-            Agent 的网页抓取 (web_fetch) 只能访问列表中的网站。使用 https://*.example.com
-            允许访问子域名，并单独添加 https://example.com。localhost / 127.x / ::1
-            始终可以访问。列表为空时 web_fetch 不限制外部访问；右侧「浏览」页签默认只允许本地主机，
-            外部站点需在此显式添加。
+            Agent 的网页抓取 (web_fetch) 只能访问列表中的网站。使用 https://*.example.com 允许访问子域名，并单独添加
+            https://example.com。localhost / 127.x / ::1 始终可以访问。列表为空时 web_fetch
+            不限制外部访问；右侧「浏览」页签默认只允许本地主机， 外部站点需在此显式添加。
           </p>
 
           <form class="allowed-sites-input-row" @submit.prevent="addSite">
-            <input v-model="draft" type="text" class="allowed-sites-input" placeholder="https://example.com"
-              :disabled="saving" spellcheck="false" />
+            <input
+              v-model="draft"
+              type="text"
+              class="allowed-sites-input"
+              placeholder="https://example.com"
+              :disabled="saving"
+              spellcheck="false"
+            />
             <button class="secondary-button" type="submit" :disabled="!draft.trim() || saving">
               <Plus :size="14" /> 添加
             </button>
@@ -114,8 +137,7 @@ function removeSite(entry: string): void {
           <ul v-if="sites.length > 0" class="allowed-sites-list">
             <li v-for="site in sites" :key="site" class="allowed-site-item">
               <span class="allowed-site-name">{{ site }}</span>
-              <button class="icon-button" :disabled="saving" title="移除" aria-label="移除"
-                @click="removeSite(site)">
+              <button class="icon-button" :disabled="saving" title="移除" aria-label="移除" @click="removeSite(site)">
                 <Trash2 :size="14" />
               </button>
             </li>

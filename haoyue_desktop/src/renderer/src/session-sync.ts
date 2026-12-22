@@ -27,12 +27,12 @@ export async function refreshProjectSessions(context: SessionSyncContext, projec
     })
     const savedSessions = JSON.parse(response.data) as RuntimeSessionHeader[]
     const sessionIds = new Set(savedSessions.map((session) => session.id))
-    threads.value = threads.value.filter((thread) =>
-      thread.projectId !== project.id || !thread.sessionId || sessionIds.has(thread.sessionId))
+    threads.value = threads.value.filter(
+      (thread) => thread.projectId !== project.id || !thread.sessionId || sessionIds.has(thread.sessionId)
+    )
 
     for (const saved of savedSessions) {
-      const existing = threads.value.find((thread) =>
-        thread.projectId === project.id && thread.sessionId === saved.id)
+      const existing = threads.value.find((thread) => thread.projectId === project.id && thread.sessionId === saved.id)
       const fallbackTitle = `任务 ${new Date(saved.createdAt).toLocaleString()}`
       if (existing) {
         existing.title = saved.title || existing.title || fallbackTitle
@@ -69,8 +69,9 @@ export async function refreshGlobalSessions(context: SessionSyncContext): Promis
   })
   const savedSessions = JSON.parse(response.data) as RuntimeSessionHeader[]
   const sessionIds = new Set(savedSessions.map((session) => session.id))
-  threads.value = threads.value.filter((thread) =>
-    thread.projectId || !thread.sessionId || sessionIds.has(thread.sessionId))
+  threads.value = threads.value.filter(
+    (thread) => thread.projectId || !thread.sessionId || sessionIds.has(thread.sessionId)
+  )
 
   for (const saved of savedSessions) {
     const existing = threads.value.find((thread) => !thread.projectId && thread.sessionId === saved.id)
@@ -97,10 +98,7 @@ export async function refreshGlobalSessions(context: SessionSyncContext): Promis
   }
 }
 
-export async function refreshAllProjectSessions(
-  context: SessionSyncContext,
-  projects: ProjectItem[]
-): Promise<void> {
+export async function refreshAllProjectSessions(context: SessionSyncContext, projects: ProjectItem[]): Promise<void> {
   await Promise.all([
     refreshGlobalSessions(context).catch(() => undefined),
     ...projects.map((project) => refreshProjectSessions(context, project).catch(() => undefined))
@@ -223,7 +221,7 @@ export function requestSessionImageBytes(
   context: Pick<SessionSyncContext, 'daemonState'>,
   thread: ThreadItem,
   project: ProjectItem | undefined,
-  image: ImageAttachment,
+  image: ImageAttachment
 ): void {
   if (!thread.sessionId || image.data || !context.daemonState.value.connected) return
   const key = imageSourceKey(thread.sessionId, image.id)

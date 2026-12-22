@@ -3,6 +3,7 @@ name: CodeQL
 # 静态安全扫描（GitHub 原生 CodeQL，公开仓库免费）：
 # - javascript-typescript：桌面端（Vue 模板 + TS 主进程/preload）无需编译
 # - csharp：.NET Runtime / CLI / WebServer 需先构建
+# - python：连接器服务、仓库工具脚本与测试
 on:
   push:
     branches: [main]
@@ -32,6 +33,9 @@ jobs:
           - language: csharp
             build-mode: manual
             os: windows-latest
+          - language: python
+            build-mode: none
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

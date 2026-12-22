@@ -21,12 +21,7 @@ import {
 } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { daemonRequest } from '../daemon-rpc'
-import {
-  SCOPE_OPTIONS,
-  SORT_OPTIONS,
-  errorText,
-  type KnowledgeLinks
-} from '../knowledge-types'
+import { SCOPE_OPTIONS, SORT_OPTIONS, errorText, type KnowledgeLinks } from '../knowledge-types'
 import { useKnowledgeEntries } from '../use-knowledge-entries'
 import { useKnowledgeNotebooks } from '../use-knowledge-notebooks'
 import { useKnowledgeSemantic } from '../use-knowledge-semantic'
@@ -59,7 +54,9 @@ async function requestJson<T>(method: string, params: Record<string, unknown> = 
 
 /** 需要放宽单次超时的调用（整批嵌入可能很慢）走这个入口，其余一律用 requestJson。 */
 async function requestJsonWithTimeout<T>(
-  method: string, params: Record<string, unknown>, timeoutMs: number
+  method: string,
+  params: Record<string, unknown>,
+  timeoutMs: number
 ): Promise<T> {
   const response = await daemonRequest(method, params, { timeoutMs })
   return JSON.parse(response.data) as T
@@ -76,8 +73,12 @@ const links: KnowledgeLinks = {
   scopeParams,
   requestJson,
   requestJsonWithTimeout,
-  fail: (reason) => { error.value = reason === '' ? '' : errorText(reason) },
-  say: (message) => { notice.value = message },
+  fail: (reason) => {
+    error.value = reason === '' ? '' : errorText(reason)
+  },
+  say: (message) => {
+    notice.value = message
+  },
   loadEntries: async () => {},
   loadTags: async () => {},
   loadNotebooks: async () => {},
@@ -191,7 +192,9 @@ const {
   open: () => props.open,
   scope,
   activeNotebookId,
-  onSemantic: (next) => { semantic.value = next }
+  onSemantic: (next) => {
+    semantic.value = next
+  }
 })
 
 Object.assign(links, { loadEntries, loadTags, loadNotebooks, loadSources, loadSemantic, reloadAfterWrite })
@@ -232,20 +235,23 @@ watch(scope, (next, previous) => {
 
 // ---------------------------------------------------------------- page lifecycle
 
-watch(() => props.open, (open) => {
-  if (!open) {
-    // 关页面即停掉在跑的建索引循环；daemon 那一批仍会跑完，但不再续下一批。
-    cancelBuild()
-    return
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) {
+      // 关页面即停掉在跑的建索引循环；daemon 那一批仍会跑完，但不再续下一批。
+      cancelBuild()
+      return
+    }
+    scope.value = 'workspace'
+    resetSemantic()
+    resetSynonyms()
+    resetNotebooks()
+    resetSources()
+    resetEntries()
+    void refreshAll()
   }
-  scope.value = 'workspace'
-  resetSemantic()
-  resetSynonyms()
-  resetNotebooks()
-  resetSources()
-  resetEntries()
-  void refreshAll()
-})
+)
 
 function onKeydown(event: KeyboardEvent): void {
   if (!props.open) return
@@ -285,8 +291,6 @@ onMounted(() => document.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 </script>
 
-
-
 <template>
   <section v-if="open" class="knowledge-dialog embedded-page" role="region" aria-labelledby="knowledge-title">
     <header class="knowledge-header">
@@ -296,11 +300,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <span>返回应用</span>
         </button>
         <div class="knowledge-title-copy">
-          <h2 id="knowledge-title">
-            <BookOpen :size="17" /> 知识中心
-          </h2>
+          <h2 id="knowledge-title"><BookOpen :size="17" /> 知识中心</h2>
           <div v-if="workspaceLabel" class="knowledge-stat-chips">
-            <span class="stat-chip" :title="workspaceLabel">{{ scope === 'global' ? '全局范围' : workspaceLabel }}</span>
+            <span class="stat-chip" :title="workspaceLabel">{{
+              scope === 'global' ? '全局范围' : workspaceLabel
+            }}</span>
             <span class="stat-chip">{{ totalEntries }} 条知识</span>
             <span class="stat-chip">{{ notebooks.length }} 个笔记本</span>
           </div>
@@ -322,23 +326,41 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <input v-model="notebookForm.description" class="form-input" placeholder="描述（可选）" autocomplete="off" />
           <div class="kb-notebook-form-actions">
             <button class="secondary-button" type="button" @click="cancelNotebookForm">取消</button>
-            <button class="secondary-button primary-action" type="submit" :disabled="savingNotebook || !notebookForm.name.trim()">
+            <button
+              class="secondary-button primary-action"
+              type="submit"
+              :disabled="savingNotebook || !notebookForm.name.trim()"
+            >
               <LoaderCircle v-if="savingNotebook" class="spin" :size="13" /> 保存
             </button>
           </div>
         </form>
 
         <nav class="kb-notebook-list">
-          <button type="button" class="kb-notebook-item" :class="{ active: activeNotebookId === null }"
-            title="所有笔记本的知识与检索" @click="selectNotebook(null)">
+          <button
+            type="button"
+            class="kb-notebook-item"
+            :class="{ active: activeNotebookId === null }"
+            title="所有笔记本的知识与检索"
+            @click="selectNotebook(null)"
+          >
             <BookOpen :size="14" />
             <span class="kb-notebook-name">全部知识</span>
             <span class="kb-notebook-count">{{ totalEntries }}</span>
           </button>
-          <div v-for="notebook in notebooks" :key="notebook.id" class="kb-notebook-row"
-            :class="{ active: activeNotebookId === notebook.id }">
-            <button type="button" class="kb-notebook-item" :class="{ active: activeNotebookId === notebook.id }"
-              :title="notebook.description || notebook.name" @click="selectNotebook(notebook.id)">
+          <div
+            v-for="notebook in notebooks"
+            :key="notebook.id"
+            class="kb-notebook-row"
+            :class="{ active: activeNotebookId === notebook.id }"
+          >
+            <button
+              type="button"
+              class="kb-notebook-item"
+              :class="{ active: activeNotebookId === notebook.id }"
+              :title="notebook.description || notebook.name"
+              @click="selectNotebook(notebook.id)"
+            >
               <BookMarked :size="14" />
               <span class="kb-notebook-name">
                 {{ notebook.name }}
@@ -350,8 +372,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               <button class="icon-button compact" title="重命名或修改描述" @click="startRenameNotebook(notebook)">
                 <Pencil :size="13" />
               </button>
-              <button v-if="!notebook.isDefault" class="icon-button compact danger-icon" title="删除笔记本"
-                @click="removeNotebook(notebook)">
+              <button
+                v-if="!notebook.isDefault"
+                class="icon-button compact danger-icon"
+                title="删除笔记本"
+                @click="removeNotebook(notebook)"
+              >
                 <Trash2 :size="13" />
               </button>
             </div>
@@ -368,9 +394,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <SelectMenu v-model="scope" :options="SCOPE_OPTIONS" label="知识库范围" class="knowledge-scope" />
           <label class="knowledge-search">
             <Search :size="16" />
-            <input ref="searchInput" v-model="query"
-              :placeholder="activeNotebookId !== null ? `在「${activeNotebook?.name ?? ''}」内检索（输入即搜）` : '跨笔记本检索（输入即搜）'"
-              aria-label="检索知识" @keydown.enter="loadEntries" />
+            <input
+              ref="searchInput"
+              v-model="query"
+              :placeholder="
+                activeNotebookId !== null
+                  ? `在「${activeNotebook?.name ?? ''}」内检索（输入即搜）`
+                  : '跨笔记本检索（输入即搜）'
+              "
+              aria-label="检索知识"
+              @keydown.enter="loadEntries"
+            />
             <button v-if="hasQuery" class="knowledge-search-clear" title="清空检索" @click="clearSearch">
               <X :size="14" />
             </button>
@@ -385,8 +419,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           <button class="icon-button" :class="{ toggled: showSynonyms }" title="搜索同义词表" @click="toggleSynonyms">
             <SlidersHorizontal :size="16" />
           </button>
-          <button class="secondary-button knowledge-push" :disabled="saving || importing"
-            @click="showForm ? cancelEdit() : startCreate()">
+          <button
+            class="secondary-button knowledge-push"
+            :disabled="saving || importing"
+            @click="showForm ? cancelEdit() : startCreate()"
+          >
             <Plus v-if="!showForm" :size="15" /> {{ showForm ? '取消编辑' : '添加知识' }}
           </button>
           <SelectMenu v-model="sort" :options="SORT_OPTIONS" label="排序方式" class="knowledge-sort" />
@@ -394,7 +431,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
         <div v-if="semantic" class="knowledge-semantic" role="status" aria-live="polite">
           <span class="stat-chip" :class="{ warn: !semanticEnabled }">{{ semanticLabel }}</span>
-          <span v-if="semanticEnabled && semantic.model" class="knowledge-semantic-meta" :title="`嵌入模型：${semantic.model}`">
+          <span
+            v-if="semanticEnabled && semantic.model"
+            class="knowledge-semantic-meta"
+            :title="`嵌入模型：${semantic.model}`"
+          >
             {{ semantic.model }}
           </span>
           <span v-if="indexProgress" class="knowledge-semantic-meta">{{ indexProgress }}</span>
@@ -402,24 +443,40 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             本次检索已退回纯词法排序：{{ semantic.error }}
           </span>
           <span v-else-if="semanticDetail" class="knowledge-semantic-reason">{{ semanticDetail }}</span>
-          <button class="secondary-button knowledge-semantic-build" :disabled="semanticBuildBlocked"
-            :title="semanticBuildTitle" @click="buildIndex">
+          <button
+            class="secondary-button knowledge-semantic-build"
+            :disabled="semanticBuildBlocked"
+            :title="semanticBuildTitle"
+            @click="buildIndex"
+          >
             <LoaderCircle v-if="indexing" class="spin" :size="14" />
             {{ indexing ? '建立索引中' : '建立语义索引' }}
           </button>
         </div>
 
         <div v-if="tagCounts.length > 0" class="knowledge-tags" role="group" aria-label="按标签筛选">
-          <button v-for="item in tagCounts" :key="item.tag" type="button" class="knowledge-tag-chip"
+          <button
+            v-for="item in tagCounts"
+            :key="item.tag"
+            type="button"
+            class="knowledge-tag-chip"
             :class="{ active: activeTag === item.tag }"
-            :title="`精确筛选标签「${item.tag}」`" @click="toggleTag(item.tag)">
+            :title="`精确筛选标签「${item.tag}」`"
+            @click="toggleTag(item.tag)"
+          >
             {{ item.tag }}<span class="tag-count">{{ item.count }}</span>
           </button>
         </div>
 
-        <KnowledgeEntryForm v-if="showForm" :draft="draft" :editing-id="editingId"
-          :notebook-name="activeNotebookId !== null ? activeNotebook?.name ?? '' : ''" :saving="saving"
-          @save="saveForm" @cancel="cancelEdit" />
+        <KnowledgeEntryForm
+          v-if="showForm"
+          :draft="draft"
+          :editing-id="editingId"
+          :notebook-name="activeNotebookId !== null ? (activeNotebook?.name ?? '') : ''"
+          :saving="saving"
+          @save="saveForm"
+          @cancel="cancelEdit"
+        />
 
         <section v-if="showSynonyms" class="knowledge-synonyms">
           <div class="synonyms-head">
@@ -429,12 +486,24 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
               <FolderOpen :size="14" />
             </button>
           </div>
-          <textarea v-model="synonymsContent" class="synonyms-input" rows="7" spellcheck="false"
-            placeholder="# 每行一个同义词组，# 开头是注释&#10;部署 = 发布, 上线&#10;密钥: key" />
+          <textarea
+            v-model="synonymsContent"
+            class="synonyms-input"
+            rows="7"
+            spellcheck="false"
+            placeholder="# 每行一个同义词组，# 开头是注释&#10;部署 = 发布, 上线&#10;密钥: key"
+          />
           <div class="synonyms-actions">
-            <span class="synonyms-hint">让检索识别同义说法：每行「关键词 = 同义词1, 同义词2」（也支持冒号分隔），保存后立即生效。</span>
+            <span class="synonyms-hint"
+              >让检索识别同义说法：每行「关键词 = 同义词1, 同义词2」（也支持冒号分隔），保存后立即生效。</span
+            >
             <button class="secondary-button" type="button" @click="closeSynonyms">关闭</button>
-            <button class="secondary-button primary-action" type="button" :disabled="savingSynonyms || !synonymsDirty" @click="saveSynonyms">
+            <button
+              class="secondary-button primary-action"
+              type="button"
+              :disabled="savingSynonyms || !synonymsDirty"
+              @click="saveSynonyms"
+            >
               <LoaderCircle v-if="savingSynonyms" class="spin" :size="14" /> 保存
             </button>
           </div>
@@ -448,36 +517,65 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
             <strong>来源</strong>
             <span class="kb-sources-meta">{{ sources.length }} 个</span>
             <div class="kb-sources-actions">
-              <button class="icon-button compact" title="导入文件（自动分块，重复导入即刷新）" :disabled="importing"
-                @click="importFiles">
+              <button
+                class="icon-button compact"
+                title="导入文件（自动分块，重复导入即刷新）"
+                :disabled="importing"
+                @click="importFiles"
+              >
                 <LoaderCircle v-if="importing" class="spin" :size="14" />
                 <FileUp v-else :size="14" />
               </button>
-              <button class="icon-button compact" title="抓取网页入库" :class="{ toggled: sourceMode === 'url' }"
-                @click="toggleSourceMode('url')">
+              <button
+                class="icon-button compact"
+                title="抓取网页入库"
+                :class="{ toggled: sourceMode === 'url' }"
+                @click="toggleSourceMode('url')"
+              >
                 <Link2 :size="14" />
               </button>
-              <button class="icon-button compact" title="收录文本" :class="{ toggled: sourceMode === 'text' }"
-                @click="toggleSourceMode('text')">
+              <button
+                class="icon-button compact"
+                title="收录文本"
+                :class="{ toggled: sourceMode === 'text' }"
+                @click="toggleSourceMode('text')"
+              >
                 <FileText :size="14" />
               </button>
             </div>
           </div>
 
           <form v-if="sourceMode === 'url'" class="kb-source-url" @submit.prevent="addUrlSource">
-            <input v-model="sourceForm.url" class="form-input" placeholder="https://…（抓取网页正文入库）" autocomplete="off" />
+            <input
+              v-model="sourceForm.url"
+              class="form-input"
+              placeholder="https://…（抓取网页正文入库）"
+              autocomplete="off"
+            />
             <button class="secondary-button" type="submit" :disabled="addingSource || !sourceForm.url.trim()">
               <LoaderCircle v-if="addingSource" class="spin" :size="13" /> 抓取
             </button>
           </form>
           <form v-else-if="sourceMode === 'text'" class="kb-source-text" @submit.prevent="addTextSource">
             <input v-model="sourceForm.title" class="form-input" placeholder="文本来源标题" autocomplete="off" />
-            <textarea v-model="sourceForm.content" class="form-input" rows="3"
-              placeholder="要收录的文本，长文会自动分块入库并可被检索" />
+            <textarea
+              v-model="sourceForm.content"
+              class="form-input"
+              rows="3"
+              placeholder="要收录的文本，长文会自动分块入库并可被检索"
+            />
             <div class="kb-source-text-row">
-              <input v-model="sourceForm.tags" class="form-input" placeholder="标签（可选，逗号分隔）" autocomplete="off" />
-              <button class="secondary-button" type="submit"
-                :disabled="addingSource || !sourceForm.title.trim() || !sourceForm.content.trim()">
+              <input
+                v-model="sourceForm.tags"
+                class="form-input"
+                placeholder="标签（可选，逗号分隔）"
+                autocomplete="off"
+              />
+              <button
+                class="secondary-button"
+                type="submit"
+                :disabled="addingSource || !sourceForm.title.trim() || !sourceForm.content.trim()"
+              >
                 <LoaderCircle v-if="addingSource" class="spin" :size="13" /> 收录
               </button>
             </div>
@@ -485,8 +583,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
 
           <div v-if="sources.length > 0" class="kb-source-items">
             <div v-for="source in sources" :key="source.id" class="kb-source-row">
-              <button class="knowledge-expand" type="button"
-                :aria-label="expandedSourceIds.has(source.id) ? '收起' : '展开'" @click="toggleSource(source.id)">
+              <button
+                class="knowledge-expand"
+                type="button"
+                :aria-label="expandedSourceIds.has(source.id) ? '收起' : '展开'"
+                @click="toggleSource(source.id)"
+              >
                 <ChevronDown v-if="expandedSourceIds.has(source.id)" :size="14" />
                 <ChevronRight v-else :size="14" />
               </button>
@@ -497,7 +599,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
                 <strong>{{ source.title }}</strong>
                 <small>
                   {{ sourceKindLabel(source.kind) }} · {{ source.chunkCount }} 段 · {{ source.charCount }} 字
-                  <span v-if="source.locator" class="kb-source-locator" :title="source.locator">{{ source.locator }}</span>
+                  <span v-if="source.locator" class="kb-source-locator" :title="source.locator">{{
+                    source.locator
+                  }}</span>
                 </small>
                 <p v-if="expandedSourceIds.has(source.id)" class="kb-source-preview">
                   <template v-if="previewLoading.has(source.id)">正在读取…</template>
@@ -519,15 +623,26 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
           </p>
         </section>
 
-        <KnowledgeEntryList :entries="sortedEntries" :loading="loading" :has-query="hasQuery"
-          :expanded-ids="expandedIds" :active-notebook-id="activeNotebookId" :highlight="highlightHtml"
-          :format-time="formatTime" :source-icon="sourceIcon" @toggle="toggleExpanded"
-          @filter-tag="toggleTag" @edit="startEdit" @remove="removeEntry" />
+        <KnowledgeEntryList
+          :entries="sortedEntries"
+          :loading="loading"
+          :has-query="hasQuery"
+          :expanded-ids="expandedIds"
+          :active-notebook-id="activeNotebookId"
+          :highlight="highlightHtml"
+          :format-time="formatTime"
+          :source-icon="sourceIcon"
+          @toggle="toggleExpanded"
+          @filter-tag="toggleTag"
+          @edit="startEdit"
+          @remove="removeEntry"
+        />
       </div>
     </div>
 
     <footer class="knowledge-footer">
-      知识中心：笔记本 → 来源（文件 / 网页 / 文本）→ 条目。Agent 对话中自动沉淀与检索（knowledge_save / knowledge_search），来源内容更新后点「重新抓取」即可重建分块
+      知识中心：笔记本 → 来源（文件 / 网页 / 文本）→ 条目。Agent 对话中自动沉淀与检索（knowledge_save /
+      knowledge_search），来源内容更新后点「重新抓取」即可重建分块
     </footer>
   </section>
 </template>

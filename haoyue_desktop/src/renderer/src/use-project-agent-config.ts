@@ -62,9 +62,7 @@ export function useProjectAgentConfig(options: ProjectAgentConfigOptions) {
     try {
       const patch = diffPatch(original.value, snapshotAgentForm(form))
       const written = await saveConfigPatch(patch, projectPath)
-      notice.value = written
-        ? '已写入项目配置；验证命令在下一个回合生效'
-        : '没有改动需要保存'
+      notice.value = written ? '已写入项目配置；验证命令在下一个回合生效' : '没有改动需要保存'
       if (written) await load()
     } catch (err) {
       options.onError(err instanceof Error ? err.message : String(err))

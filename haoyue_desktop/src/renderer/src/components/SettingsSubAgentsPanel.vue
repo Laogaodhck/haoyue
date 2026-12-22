@@ -49,7 +49,7 @@ const TOOL_OPTIONS = [
   { name: 'capture_screen', label: '截屏' },
   { name: 'image_generate', label: '图像生成' },
   { name: 'doc_render', label: '文档渲染' },
-  { name: 'browser', label: '浏览器' },
+  { name: 'browser', label: '浏览器' }
 ]
 
 const agents = ref<SubAgentRecord[]>([])
@@ -90,9 +90,7 @@ function scopeLabel(scope: Scope): string {
 }
 
 function describeTools(tools: string[]): string {
-  const names = tools
-    .map((tool) => TOOL_OPTIONS.find((option) => option.name === tool)?.label ?? tool)
-    .slice(0, 6)
+  const names = tools.map((tool) => TOOL_OPTIONS.find((option) => option.name === tool)?.label ?? tool).slice(0, 6)
   return tools.length > names.length ? `${names.join('、')} 等 ${tools.length} 个` : names.join('、')
 }
 
@@ -117,9 +115,7 @@ async function loadModels(): Promise<void> {
     const catalog = await requestJson<Array<{ ref: string; providerEnabled: boolean }>>('model.catalog')
     modelOptions.value = [
       { value: '', label: '继承活动模型', description: '使用智能体当前的活动模型' },
-      ...catalog
-        .filter((model) => model.providerEnabled)
-        .map((model) => ({ value: model.ref, label: model.ref }))
+      ...catalog.filter((model) => model.providerEnabled).map((model) => ({ value: model.ref, label: model.ref }))
     ]
   } catch {
     // 模型目录不可用时仍可编辑名称/工具/指令，模型保持继承。
@@ -201,12 +197,15 @@ async function save(): Promise<void> {
 
 async function remove(agent: SubAgentRecord): Promise<void> {
   if (agent.readOnly) return
-  if (!await confirmAction({
-    title: '删除子智能体',
-    message: `删除${scopeLabel(agent.scope)}子智能体「${agent.name}」？对应的 Markdown 文件会被删除，此操作无法撤销。`,
-    confirmLabel: '删除',
-    danger: true
-  })) return
+  if (
+    !(await confirmAction({
+      title: '删除子智能体',
+      message: `删除${scopeLabel(agent.scope)}子智能体「${agent.name}」？对应的 Markdown 文件会被删除，此操作无法撤销。`,
+      confirmLabel: '删除',
+      danger: true
+    }))
+  )
+    return
   busy.value = `delete:${agent.id}`
   error.value = ''
   note.value = ''
@@ -234,13 +233,21 @@ onMounted(() => {
   void loadModels()
 })
 
-watch(() => props.connected, (connected) => {
-  if (connected) {
-    void load()
-    void loadModels()
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) {
+      void load()
+      void loadModels()
+    }
   }
-})
-watch(() => props.workspacePath, () => { void load() })
+)
+watch(
+  () => props.workspacePath,
+  () => {
+    void load()
+  }
+)
 </script>
 
 <template>
@@ -248,8 +255,10 @@ watch(() => props.workspacePath, () => { void load() })
     <div class="settings-group-title subagent-head">
       <div>
         <strong>子智能体</strong>
-        <small>delegate_task / delegate_tasks 可用的角色。自定义条目是 Markdown 文件：frontmatter 声明
-          名称、描述、模型与工具白名单，正文即工作指令；项目级覆盖用户级，自定义同名条目覆盖内置。</small>
+        <small
+          >delegate_task / delegate_tasks 可用的角色。自定义条目是 Markdown 文件：frontmatter 声明
+          名称、描述、模型与工具白名单，正文即工作指令；项目级覆盖用户级，自定义同名条目覆盖内置。</small
+        >
       </div>
       <div class="subagent-head-actions">
         <button type="button" class="secondary-button" :disabled="loading" @click="load">
@@ -279,10 +288,22 @@ watch(() => props.workspacePath, () => { void load() })
           <small v-else class="subagent-tools">工具：不限制（继承默认工具视图）</small>
         </div>
         <div class="row-actions">
-          <button v-if="!agent.readOnly" type="button" class="secondary-button compact-button"
-            :disabled="busy !== ''" @click="startEdit(agent)">编辑</button>
-          <button v-if="!agent.readOnly" type="button" class="secondary-button compact-button danger-button"
-            :disabled="busy !== ''" @click="remove(agent)">
+          <button
+            v-if="!agent.readOnly"
+            type="button"
+            class="secondary-button compact-button"
+            :disabled="busy !== ''"
+            @click="startEdit(agent)"
+          >
+            编辑
+          </button>
+          <button
+            v-if="!agent.readOnly"
+            type="button"
+            class="secondary-button compact-button danger-button"
+            :disabled="busy !== ''"
+            @click="remove(agent)"
+          >
             <LoaderCircle v-if="busy === `delete:${agent.id}`" class="spin" :size="13" />
             <Trash2 v-else :size="13" /> 删除
           </button>
@@ -299,8 +320,10 @@ watch(() => props.workspacePath, () => { void load() })
   <section v-if="showEditor" class="settings-group subagent-editor" aria-label="编辑子智能体">
     <div class="settings-group-title">
       <strong>{{ editing ? `编辑「${editing.name}」` : '新建子智能体' }}</strong>
-      <small>保存后写入 {{ form.scope === 'project' ? '.haoyue/agents' : '~/.haoyue/agents' }}；
-        运行时在下一次 delegate_task 时重新读盘，无需重启。</small>
+      <small
+        >保存后写入 {{ form.scope === 'project' ? '.haoyue/agents' : '~/.haoyue/agents' }}； 运行时在下一次
+        delegate_task 时重新读盘，无需重启。</small
+      >
     </div>
 
     <div class="subagent-fields">
@@ -314,7 +337,13 @@ watch(() => props.workspacePath, () => { void load() })
       </label>
       <label>
         <span>模型</span>
-        <SelectMenu v-model="form.model" :options="modelOptions" label="子智能体模型" :menu-min-width="320" searchable />
+        <SelectMenu
+          v-model="form.model"
+          :options="modelOptions"
+          label="子智能体模型"
+          :menu-min-width="320"
+          searchable
+        />
       </label>
       <label v-if="!editing">
         <span>作用域</span>
@@ -333,7 +362,12 @@ watch(() => props.workspacePath, () => { void load() })
         </label>
       </div>
       <div class="subagent-extra-tool">
-        <input v-model="extraTool" type="text" placeholder="其他工具名（如 MCP 工具）" @keyup.enter.prevent="addExtraTool" />
+        <input
+          v-model="extraTool"
+          type="text"
+          placeholder="其他工具名（如 MCP 工具）"
+          @keyup.enter.prevent="addExtraTool"
+        />
         <button type="button" class="secondary-button compact-button" @click="addExtraTool">
           <Plus :size="13" /> 添加
         </button>
@@ -348,8 +382,11 @@ watch(() => props.workspacePath, () => { void load() })
 
     <label class="subagent-prompt">
       <span class="subagent-field-label">工作指令</span>
-      <textarea v-model="form.prompt" rows="8"
-        placeholder="描述子智能体的视角、方法、纪律与输出要求。子任务描述会追加在这段指令之后。" />
+      <textarea
+        v-model="form.prompt"
+        rows="8"
+        placeholder="描述子智能体的视角、方法、纪律与输出要求。子任务描述会追加在这段指令之后。"
+      />
     </label>
 
     <div class="subagent-actions">
@@ -384,8 +421,12 @@ watch(() => props.workspacePath, () => { void load() })
   color: var(--text-muted);
   font-size: 12px;
 }
-.subagent-note.is-error { color: var(--danger); }
-.subagent-note.is-ok { color: var(--success, var(--accent)); }
+.subagent-note.is-error {
+  color: var(--danger);
+}
+.subagent-note.is-ok {
+  color: var(--success, var(--accent));
+}
 .subagent-list {
   display: flex;
   flex-direction: column;
@@ -424,9 +465,17 @@ watch(() => props.workspacePath, () => { void load() })
   font-size: 11px;
   color: var(--text-muted);
 }
-.scope-builtin { opacity: 0.75; }
-.scope-user { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
-.scope-project { color: var(--warning, #d97706); border-color: color-mix(in srgb, var(--warning, #d97706) 35%, transparent); }
+.scope-builtin {
+  opacity: 0.75;
+}
+.scope-user {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.scope-project {
+  color: var(--warning, #d97706);
+  border-color: color-mix(in srgb, var(--warning, #d97706) 35%, transparent);
+}
 .subagent-readonly {
   font-size: 12px;
   color: var(--text-muted);
@@ -504,7 +553,9 @@ watch(() => props.workspacePath, () => { void load() })
   gap: 8px;
   margin-top: 4px;
 }
-.subagent-extra-tool input { flex: 1; }
+.subagent-extra-tool input {
+  flex: 1;
+}
 .subagent-tool-chips {
   display: flex;
   flex-wrap: wrap;
@@ -539,5 +590,7 @@ watch(() => props.workspacePath, () => { void load() })
   gap: 8px;
   margin-top: 12px;
 }
-.danger-button { color: var(--danger); }
+.danger-button {
+  color: var(--danger);
+}
 </style>

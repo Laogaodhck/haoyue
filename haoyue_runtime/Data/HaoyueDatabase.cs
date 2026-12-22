@@ -60,6 +60,46 @@ public sealed class HaoyueDatabase
             throw new InvalidOperationException($"SQLite 备份完整性校验失败：{result}");
     }
 
+    /// <summary>
+    /// 从 SQLite 备份文件恢复当前数据库：先校验备份文件完整性，再通过 SQLite 在线备份 API
+    /// 覆盖目标库，最后再次校验目标库。恢复前应关闭桌面端 / daemon，恢复后重启生效。
+    /// </summary>
+    public void RestoreFrom(string sourcePath)
+    {
+        var source = Path.GetFullPath(sourcePath);
+        if (!File.Exists(source))
+            throw new FileNotFoundException($"找不到数据库备份文件：{source}", source);
+        if (string.Equals(source, FilePath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("备份文件不能与当前数据库为同一路径。");
+        var sourceConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = source,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString();
+        using var sourceConnection = new SqliteConnection(sourceConnectionString);
+        sourceConnection.Open();
+        EnsureIntegrity(sourceConnection, "备份文件");
+        using var destination = new SqliteConnection(_connectionString);
+        destination.Open();
+        using (var busy = destination.CreateCommand())
+        {
+            busy.CommandText = "PRAGMA busy_timeout=10000;";
+            busy.ExecuteNonQuery();
+        }
+        sourceConnection.BackupDatabase(destination);
+        EnsureIntegrity(destination, "恢复后的数据库");
+    }
+
+    private static void EnsureIntegrity(SqliteConnection connection, string label)
+    {
+        using var check = connection.CreateCommand();
+        check.CommandText = "PRAGMA integrity_check;";
+        var result = check.ExecuteScalar()?.ToString();
+        if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"SQLite {label}完整性校验失败：{result}");
+    }
+
     public SqliteConnection OpenConnection()
     {
         var connection = new SqliteConnection(_connectionString);

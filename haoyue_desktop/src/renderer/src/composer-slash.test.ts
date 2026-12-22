@@ -5,7 +5,7 @@ import {
   looksLikeUnknownCommand,
   parseSlashCommand,
   slashToken,
-  SLASH_COMMANDS,
+  SLASH_COMMANDS
 } from './composer-slash'
 
 describe('slashToken (1.5 命令面板触发)', () => {

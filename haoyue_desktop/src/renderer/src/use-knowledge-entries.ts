@@ -85,9 +85,17 @@ export function useKnowledgeEntries(links: KnowledgeLinks, options: KnowledgeEnt
       const tagParams = activeTag.value ? { tag: activeTag.value } : {}
       const payload = hasQuery.value
         ? await links.requestJson<KnowledgePayload>('knowledge.retrieve', {
-            ...links.scopeParams(), query: query.value.trim(), limit: 50, ...tagParams, ...notebookParams()
+            ...links.scopeParams(),
+            query: query.value.trim(),
+            limit: 50,
+            ...tagParams,
+            ...notebookParams()
           })
-        : await links.requestJson<KnowledgePayload>('knowledge.list', { ...links.scopeParams(), ...tagParams, ...notebookParams() })
+        : await links.requestJson<KnowledgePayload>('knowledge.list', {
+            ...links.scopeParams(),
+            ...tagParams,
+            ...notebookParams()
+          })
       entries.value = payload.entries
       workspaceLabel.value = payload.workspace
       // 检索响应自带的 semantic 节点比状态快照更准（含本次是否降级），有就覆盖。
@@ -102,7 +110,10 @@ export function useKnowledgeEntries(links: KnowledgeLinks, options: KnowledgeEnt
   /** 标签聚合是辅助视图：加载失败静默降级为空，不打断主列表。 */
   async function loadTags(): Promise<void> {
     try {
-      const payload = await links.requestJson<TagsPayload>('knowledge.tags', { ...links.scopeParams(), ...notebookParams() })
+      const payload = await links.requestJson<TagsPayload>('knowledge.tags', {
+        ...links.scopeParams(),
+        ...notebookParams()
+      })
       tagCounts.value = payload.tags
     } catch {
       tagCounts.value = []

@@ -86,7 +86,10 @@ export function text(value: unknown): string {
 /** 表单 → 规范化快照（缺失一律 null，便于与读回的配置做 diff）。 */
 export function snapshotAgentForm(form: AgentConfigForm): Record<string, unknown> {
   const blank = (value: string): string | null => (value.trim() === '' ? null : value.trim())
-  const steps = form.verifyCommands.split('\n').map((line) => line.trim()).filter(Boolean)
+  const steps = form.verifyCommands
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
   const temperature = form.temperature.trim() === '' ? null : Number(form.temperature)
   return {
     provider: blank(form.provider),
@@ -113,7 +116,10 @@ export function applyAgentConfig(form: AgentConfigForm, config: Record<string, u
   form.autoVerify = config.autoVerify === true ? 'on' : config.autoVerify === false ? 'off' : 'inherit'
   form.verifyCommand = text(config.verifyCommand)
   form.verifyCommands = Array.isArray(config.verifyCommands)
-    ? (config.verifyCommands as unknown[]).map((step) => text(step)).filter(Boolean).join('\n')
+    ? (config.verifyCommands as unknown[])
+        .map((step) => text(step))
+        .filter(Boolean)
+        .join('\n')
     : ''
   form.systemPrompt = text(config.systemPrompt)
 }

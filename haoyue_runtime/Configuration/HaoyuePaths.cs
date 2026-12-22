@@ -26,6 +26,8 @@ public static class HaoyuePaths
     public static string DatabaseFile => Path.Combine(Home, "haoyue.db");
     public static string UsageFile => Path.Combine(Home, "usage.jsonl");
     public static string LogsDir => Path.Combine(Home, "logs");
+    /// <summary>手动备份与升级前自动快照目录（仅存放 SQLite 数据库副本）。</summary>
+    public static string BackupsDir => Path.Combine(Home, "backups");
     public static string SkillsDir => Path.Combine(Home, "skills");
     /// <summary>User-level sub-agent definitions (one Markdown file per agent).</summary>
     public static string AgentsDir => Path.Combine(Home, "agents");

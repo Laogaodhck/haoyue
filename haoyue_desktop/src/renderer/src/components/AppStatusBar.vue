@@ -3,24 +3,27 @@ import { Circle, RefreshCw } from '@lucide/vue'
 import { computed } from 'vue'
 import type { ThreadItem } from '../types'
 
-const props = withDefaults(defineProps<{
-  connected: boolean
-  endpoint: string
-  reconnecting?: boolean
-  model?: string
-  /** 当前任务的工作阶段（thinking/tool/verify…），仅运行中由外层传入。 */
-  phase?: string
-  elapsedSeconds?: number
-  threads?: ThreadItem[]
-  version?: string
-}>(), {
-  reconnecting: false,
-  model: '',
-  phase: undefined,
-  elapsedSeconds: 0,
-  threads: () => [],
-  version: ''
-})
+const props = withDefaults(
+  defineProps<{
+    connected: boolean
+    endpoint: string
+    reconnecting?: boolean
+    model?: string
+    /** 当前任务的工作阶段（thinking/tool/verify…），仅运行中由外层传入。 */
+    phase?: string
+    elapsedSeconds?: number
+    threads?: ThreadItem[]
+    version?: string
+  }>(),
+  {
+    reconnecting: false,
+    model: '',
+    phase: undefined,
+    elapsedSeconds: 0,
+    threads: () => [],
+    version: ''
+  }
+)
 
 const emit = defineEmits<{ reconnect: [] }>()
 
@@ -28,10 +31,7 @@ const runningCount = computed(() => props.threads.filter((thread) => thread.runn
 </script>
 
 <template>
-  <footer
-    class="status-bar"
-    :class="{ offline: !connected, 'is-accent': connected && runningCount > 0 }"
-  >
+  <footer class="status-bar" :class="{ offline: !connected, 'is-accent': connected && runningCount > 0 }">
     <button
       v-if="!connected"
       type="button"

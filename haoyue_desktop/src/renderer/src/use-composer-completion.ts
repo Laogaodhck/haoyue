@@ -76,9 +76,10 @@ export function useComposerCompletion(options: ComposerCompletionOptions) {
   function refreshMention(event?: Event): void {
     if (mentionSuppress || (event instanceof KeyboardEvent && event.isComposing)) return
     const el = options.textarea.value
-    const token = el && !options.disabled() && options.suggestFiles()
-      ? mentionToken(el.value, el.selectionStart ?? el.value.length)
-      : null
+    const token =
+      el && !options.disabled() && options.suggestFiles()
+        ? mentionToken(el.value, el.selectionStart ?? el.value.length)
+        : null
     if (!token) {
       closeMention()
       return
@@ -119,7 +120,8 @@ export function useComposerCompletion(options: ComposerCompletionOptions) {
     if (count === 0) return
     mentionIndex.value = (mentionIndex.value + delta + count) % count
     void nextTick(() => {
-      mentionMenu.value?.querySelector<HTMLElement>(`[data-index="${mentionIndex.value}"]`)
+      mentionMenu.value
+        ?.querySelector<HTMLElement>(`[data-index="${mentionIndex.value}"]`)
         ?.scrollIntoView({ block: 'nearest' })
     })
   }
@@ -134,9 +136,7 @@ export function useComposerCompletion(options: ComposerCompletionOptions) {
 
   function refreshSlash(): void {
     const el = options.textarea.value
-    const token = el && !options.disabled()
-      ? slashToken(el.value, el.selectionStart ?? el.value.length)
-      : null
+    const token = el && !options.disabled() ? slashToken(el.value, el.selectionStart ?? el.value.length) : null
     if (!token) {
       closeSlash()
       return
@@ -158,7 +158,8 @@ export function useComposerCompletion(options: ComposerCompletionOptions) {
     if (count === 0) return
     slashIndex.value = (slashIndex.value + delta + count) % count
     void nextTick(() => {
-      slashMenu.value?.querySelector<HTMLElement>(`[data-index="${slashIndex.value}"]`)
+      slashMenu.value
+        ?.querySelector<HTMLElement>(`[data-index="${slashIndex.value}"]`)
         ?.scrollIntoView({ block: 'nearest' })
     })
   }

@@ -151,8 +151,7 @@ describe('useKnowledgeEntries', () => {
   it('高亮先转义再包 mark，标签串支持中英文分隔符', () => {
     const api = setup()
     api.query.value = 'script'
-    expect(api.highlightHtml('<script>'))
-      .toBe('&lt;<mark>script</mark>&gt;')
+    expect(api.highlightHtml('<script>')).toBe('&lt;<mark>script</mark>&gt;')
     expect(splitEntryTags('a, b，c；d')).toEqual(['a', 'b', 'c', 'd'])
   })
 
@@ -164,4 +163,3 @@ describe('useKnowledgeEntries', () => {
     expect(api.links.requestJson).not.toHaveBeenCalled()
   })
 })
-

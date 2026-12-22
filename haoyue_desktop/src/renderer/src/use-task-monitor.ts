@@ -1,5 +1,19 @@
 import { computed, ref } from 'vue'
-import { Blocks, Brain, Database, Eye, FileText, Globe2, Link2, ListChecks, LoaderCircle, MessagesSquare, MonitorPlay, Network, Target } from '@lucide/vue'
+import {
+  Blocks,
+  Brain,
+  Database,
+  Eye,
+  FileText,
+  Globe2,
+  Link2,
+  ListChecks,
+  LoaderCircle,
+  MessagesSquare,
+  MonitorPlay,
+  Network,
+  Target
+} from '@lucide/vue'
 import { collectActivities } from './tools-activity'
 import {
   collectDemo,
@@ -68,19 +82,35 @@ export function useTaskMonitor(options: TaskMonitorOptions) {
 
   const activeGroups = computed(() => {
     const count: Array<{ icon: typeof Eye; label: string; count: number; on: boolean }> = []
-    if (config.value.progress.review) count.push({ icon: Eye, label: '任务回顾', count: review.value ? 1 : 0, on: true })
+    if (config.value.progress.review)
+      count.push({ icon: Eye, label: '任务回顾', count: review.value ? 1 : 0, on: true })
     if (config.value.progress.goal) count.push({ icon: Target, label: '任务目标', count: goal.value ? 1 : 0, on: true })
-    if (config.value.progress.plan) count.push({ icon: ListChecks, label: '计划', count: plan.value?.length ?? 0, on: true })
-    if (config.value.activity.subAgents) count.push({ icon: Network, label: '子智能体', count: subAgents.value.length, on: true })
-    if (config.value.activity.backgroundProcesses) count.push({ icon: LoaderCircle, label: '后台进程', count: tasks.value.length, on: true })
-    if (config.value.activity.sideChat) count.push({ icon: MessagesSquare, label: '侧边聊天', count: sideChat.value.length, on: true })
-    if (config.value.activity.skillMcp) count.push({ icon: Blocks, label: 'Skill 与 MCP', count: skillMcp.value.length, on: true })
-    if (config.value.results.outputs) count.push({ icon: FileText, label: '产出', count: outputs.value.length, on: true })
-    if (config.value.results.webVisits) count.push({ icon: Globe2, label: '网页查阅', count: webVisits.value.length, on: true })
+    if (config.value.progress.plan)
+      count.push({ icon: ListChecks, label: '计划', count: plan.value?.length ?? 0, on: true })
+    if (config.value.activity.subAgents)
+      count.push({ icon: Network, label: '子智能体', count: subAgents.value.length, on: true })
+    if (config.value.activity.backgroundProcesses)
+      count.push({ icon: LoaderCircle, label: '后台进程', count: tasks.value.length, on: true })
+    if (config.value.activity.sideChat)
+      count.push({ icon: MessagesSquare, label: '侧边聊天', count: sideChat.value.length, on: true })
+    if (config.value.activity.skillMcp)
+      count.push({ icon: Blocks, label: 'Skill 与 MCP', count: skillMcp.value.length, on: true })
+    if (config.value.results.outputs)
+      count.push({ icon: FileText, label: '产出', count: outputs.value.length, on: true })
+    if (config.value.results.webVisits)
+      count.push({ icon: Globe2, label: '网页查阅', count: webVisits.value.length, on: true })
     if (config.value.results.sources) count.push({ icon: Link2, label: '来源', count: sources.value.length, on: true })
-    if (config.value.results.knowledge) count.push({ icon: Brain, label: '知识', count: knowledge.value.length, on: true })
-    if (config.value.access.memoryUpdate) count.push({ icon: Database, label: '记忆更新', count: memoryUpdates.value.length, on: true })
-    if (config.value.access.demoScreen) count.push({ icon: MonitorPlay, label: '演示画面', count: demo.value ? demo.value.images.length + demo.value.files.length : 0, on: true })
+    if (config.value.results.knowledge)
+      count.push({ icon: Brain, label: '知识', count: knowledge.value.length, on: true })
+    if (config.value.access.memoryUpdate)
+      count.push({ icon: Database, label: '记忆更新', count: memoryUpdates.value.length, on: true })
+    if (config.value.access.demoScreen)
+      count.push({
+        icon: MonitorPlay,
+        label: '演示画面',
+        count: demo.value ? demo.value.images.length + demo.value.files.length : 0,
+        on: true
+      })
     return count
   })
 
@@ -171,5 +201,3 @@ export function shortIsoTime(iso?: string): string {
 export function taskStatusLabel(status: BackgroundTask['status']): string {
   return { running: '运行中', completed: '已完成', failed: '失败', cancelled: '已取消' }[status]
 }
-
-

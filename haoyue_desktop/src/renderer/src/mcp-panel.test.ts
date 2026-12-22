@@ -138,18 +138,17 @@ describe('mcp panel', () => {
     await wrapper.find('.mcp-remove-button').trigger('click')
     await flushPromises()
 
-    expect(daemonRequest).toHaveBeenCalledWith(
-      'mcp.remove',
-      { name: 'github', scope: 'global' },
-      expect.anything()
-    )
+    expect(daemonRequest).toHaveBeenCalledWith('mcp.remove', { name: 'github', scope: 'global' }, expect.anything())
     expect(wrapper.find('.mcp-detail-header').exists()).toBe(false)
   })
 
   it('adds a custom server and infers the name from the command', async () => {
     const wrapper = await mountPanel()
 
-    await wrapper.findAll('button').find((node) => node.text().includes('添加自定义 MCP'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('添加自定义 MCP'))!
+      .trigger('click')
     await flushPromises()
 
     const connection = wrapper.find('.mcp-form-grid input[placeholder*="server-github"]')

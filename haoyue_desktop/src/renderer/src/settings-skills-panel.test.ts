@@ -23,7 +23,8 @@ vi.mock('./daemon-json', () => ({
     if (method === 'skill.list') return state.list
     if (method === 'skill.toggle') {
       state.list = state.list.map((skill) =>
-        skill.name === params.name ? { ...skill, enabled: !skill.enabled } : skill)
+        skill.name === params.name ? { ...skill, enabled: !skill.enabled } : skill
+      )
       return state.list
     }
     if (method === 'skill.delete') {
@@ -58,7 +59,14 @@ beforeEach(() => {
   vi.mocked(requestJson).mockClear()
   state.imported = []
   state.list = [
-    { name: 'alpha', description: '甲技能', version: '1.2.0', enabled: true, directory: 'C:/skills/alpha', scope: 'global' },
+    {
+      name: 'alpha',
+      description: '甲技能',
+      version: '1.2.0',
+      enabled: true,
+      directory: 'C:/skills/alpha',
+      scope: 'global'
+    },
     { name: 'beta', enabled: false, directory: 'C:/proj/skills/beta', scope: 'workspace' }
   ]
   installHaoyue()
@@ -102,7 +110,10 @@ describe('settings skills panel', () => {
   it('imports each selected path and reports the count', async () => {
     installHaoyue(['C:/a.md', 'C:/b.zip'])
     const wrapper = await mountPanel()
-    await wrapper.findAll('button').find((node) => node.text().includes('导入技能'))!.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((node) => node.text().includes('导入技能'))!
+      .trigger('click')
     await flushPromises()
 
     expect(state.imported).toEqual(['C:/a.md', 'C:/b.zip'])

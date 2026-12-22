@@ -87,8 +87,9 @@ function changeBranchPrefix(event: Event): void {
   if (config.value.git.branchPrefix === value) return
   const previous = config.value.git.branchPrefix
   config.value.git.branchPrefix = value
-  void save({ git: { branchPrefix: value } }, 'branchPrefix', '分支前缀已更新')
-    .catch(() => { config.value.git.branchPrefix = previous })
+  void save({ git: { branchPrefix: value } }, 'branchPrefix', '分支前缀已更新').catch(() => {
+    config.value.git.branchPrefix = previous
+  })
 }
 
 function toggleForcePush(event: Event): void {
@@ -96,8 +97,11 @@ function toggleForcePush(event: Event): void {
   if (config.value.git.forcePushWithLease === checked) return
   const previous = config.value.git.forcePushWithLease
   config.value.git.forcePushWithLease = checked
-  void save({ git: { forcePushWithLease: checked } }, 'forcePush', `始终强制推送已${checked ? '开启' : '关闭'}`)
-    .catch(() => { config.value.git.forcePushWithLease = previous })
+  void save({ git: { forcePushWithLease: checked } }, 'forcePush', `始终强制推送已${checked ? '开启' : '关闭'}`).catch(
+    () => {
+      config.value.git.forcePushWithLease = previous
+    }
+  )
 }
 
 function toggleProgressiveScan(event: Event): void {
@@ -105,8 +109,9 @@ function toggleProgressiveScan(event: Event): void {
   if (config.value.security.progressiveScan === checked) return
   const previous = config.value.security.progressiveScan
   config.value.security.progressiveScan = checked
-  void save({ security: { progressiveScan: checked } }, 'scan', `安全扫描已${checked ? '开启' : '关闭'}`)
-    .catch(() => { config.value.security.progressiveScan = previous })
+  void save({ security: { progressiveScan: checked } }, 'scan', `安全扫描已${checked ? '开启' : '关闭'}`).catch(() => {
+    config.value.security.progressiveScan = previous
+  })
 }
 
 async function refreshWorktrees(): Promise<void> {
@@ -125,8 +130,18 @@ onMounted(() => {
   void load()
   void refreshWorktrees()
 })
-watch(() => props.connected, (connected) => { if (connected) void load() })
-watch(() => props.workspacePath, () => { void refreshWorktrees() })
+watch(
+  () => props.connected,
+  (connected) => {
+    if (connected) void load()
+  }
+)
+watch(
+  () => props.workspacePath,
+  () => {
+    void refreshWorktrees()
+  }
+)
 </script>
 
 <template>
@@ -139,18 +154,31 @@ watch(() => props.workspacePath, () => { void refreshWorktrees() })
           <strong>分支前缀</strong>
           <small class="coding-description">haoyue 新建分支时会预填此前缀。留空则不添加前缀。</small>
         </div>
-        <input class="settings-text-input" type="text" placeholder="如 feature/" maxlength="80"
-          :value="config.git.branchPrefix" :disabled="!connected || busy !== ''"
-          @change="changeBranchPrefix" />
+        <input
+          class="settings-text-input"
+          type="text"
+          placeholder="如 feature/"
+          maxlength="80"
+          :value="config.git.branchPrefix"
+          :disabled="!connected || busy !== ''"
+          @change="changeBranchPrefix"
+        />
       </div>
 
       <label class="settings-row coding-toggle-row">
         <span>
           <strong>始终强制推送</strong>
-          <small class="coding-description">haoyue 推送时将使用 --force-with-lease。它会改写远端分支历史，但会在远端已变化时拒绝覆盖。</small>
+          <small class="coding-description"
+            >haoyue 推送时将使用 --force-with-lease。它会改写远端分支历史，但会在远端已变化时拒绝覆盖。</small
+          >
         </span>
-        <input class="sr-only" type="checkbox" :checked="config.git.forcePushWithLease" :disabled="!connected || busy !== ''"
-          @change="toggleForcePush" />
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="config.git.forcePushWithLease"
+          :disabled="!connected || busy !== ''"
+          @change="toggleForcePush"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </section>
@@ -162,8 +190,7 @@ watch(() => props.workspacePath, () => { void refreshWorktrees() })
           <strong>工作区索引</strong>
           <small class="coding-description">管理 haoyue 中已打开本地工作区的代码索引。</small>
         </div>
-        <button class="coding-refresh" :disabled="!workspacePath || worktreesLoading"
-          @click="refreshWorktrees">
+        <button class="coding-refresh" :disabled="!workspacePath || worktreesLoading" @click="refreshWorktrees">
           <RefreshCw :size="14" :class="{ spin: worktreesLoading }" />刷新索引
         </button>
       </div>
@@ -189,11 +216,20 @@ watch(() => props.workspacePath, () => { void refreshWorktrees() })
       <label class="settings-row coding-toggle-row">
         <span>
           <strong>三层渐进式扫描与自动修复</strong>
-          <small class="coding-description">haoyue将安全能力嵌入开发流程，通过三层渐进式扫描和自动修复，让每次代码提交更安全。</small>
-          <small class="coding-description">开启开关后，haoyue 将会在合适节点，智能推荐对应的安全扫描能力，在你确认后执行扫描并修复。</small>
+          <small class="coding-description"
+            >haoyue将安全能力嵌入开发流程，通过三层渐进式扫描和自动修复，让每次代码提交更安全。</small
+          >
+          <small class="coding-description"
+            >开启开关后，haoyue 将会在合适节点，智能推荐对应的安全扫描能力，在你确认后执行扫描并修复。</small
+          >
         </span>
-        <input class="sr-only" type="checkbox" :checked="config.security.progressiveScan" :disabled="!connected || busy !== ''"
-          @change="toggleProgressiveScan" />
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="config.security.progressiveScan"
+          :disabled="!connected || busy !== ''"
+          @change="toggleProgressiveScan"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
     </section>

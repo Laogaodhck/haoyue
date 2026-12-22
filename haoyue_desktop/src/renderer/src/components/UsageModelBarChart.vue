@@ -73,16 +73,10 @@ const maxModelTotal = computed(() => {
       </div>
     </div>
 
-    <div v-if="sortedModels.length === 0" class="model-bar-empty">
-      暂无模型用量记录
-    </div>
+    <div v-if="sortedModels.length === 0" class="model-bar-empty">暂无模型用量记录</div>
 
     <div v-else class="model-bar-list">
-      <div
-        v-for="item in sortedModels"
-        :key="`${item.provider}/${item.model}`"
-        class="model-bar-row"
-      >
+      <div v-for="item in sortedModels" :key="`${item.provider}/${item.model}`" class="model-bar-row">
         <div class="model-row-meta">
           <div class="model-name-group">
             <strong class="model-id" :title="`${item.provider}/${item.model}`">
@@ -100,7 +94,9 @@ const maxModelTotal = computed(() => {
         <div class="model-progress-track">
           <div
             class="model-progress-bar"
-            :style="{ width: item.total > 0 ? `${Math.max(3, Math.min(100, (item.total / maxModelTotal) * 100))}%` : '0%' }"
+            :style="{
+              width: item.total > 0 ? `${Math.max(3, Math.min(100, (item.total / maxModelTotal) * 100))}%` : '0%'
+            }"
           >
             <!-- Segment: Cached Input -->
             <div
@@ -128,15 +124,9 @@ const maxModelTotal = computed(() => {
 
         <div class="model-row-footer">
           <div class="segment-breakdown">
-            <span v-if="item.cached > 0" class="breakdown-tag">
-              缓存: {{ formatTokenCount(item.cached) }}
-            </span>
-            <span class="breakdown-tag">
-              输入: {{ formatTokenCount(item.regularIn) }}
-            </span>
-            <span class="breakdown-tag">
-              输出: {{ formatTokenCount(item.out) }}
-            </span>
+            <span v-if="item.cached > 0" class="breakdown-tag"> 缓存: {{ formatTokenCount(item.cached) }} </span>
+            <span class="breakdown-tag"> 输入: {{ formatTokenCount(item.regularIn) }} </span>
+            <span class="breakdown-tag"> 输出: {{ formatTokenCount(item.out) }} </span>
           </div>
           <span class="model-latency-tag">均延: {{ Math.round(item.avgLatencyMs) }}ms</span>
         </div>

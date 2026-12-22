@@ -46,16 +46,17 @@ const RISK_TIER_LABELS: Record<string, string> = {
   cost: '费用',
   network: '外发',
   write: '写入',
-  read: '读取',
+  read: '读取'
 }
 
 const consentTierLabels = computed(() =>
-  (policy.value?.toolPolicy.consentRiskTiers ?? []).map((tier) => RISK_TIER_LABELS[tier] ?? tier))
+  (policy.value?.toolPolicy.consentRiskTiers ?? []).map((tier) => RISK_TIER_LABELS[tier] ?? tier)
+)
 
 /** Bash 沙箱 UI 限制：放开 / 限制（Job Object 的剪贴板/系统参数/显示设置/关机/桌面切换约束）。 */
 const UI_RESTRICTION_OPTIONS = [
   { value: 'release', label: '放开', description: '不限制 UI 操作' },
-  { value: 'limit', label: 'UI 限', description: '限制剪贴板 / 系统参数 / 关机等' },
+  { value: 'limit', label: 'UI 限', description: '限制剪贴板 / 系统参数 / 关机等' }
 ]
 
 async function load(): Promise<void> {
@@ -124,9 +125,7 @@ function saveRules(kind: 'allow' | 'deny'): void {
     error.value = '存在没有填写工具名的规则，请补全或删除后再保存。'
     return
   }
-  void save(
-    { toolPolicy: { [kind]: rules } },
-    kind === 'allow' ? '放行规则已保存' : '拒绝规则已保存')
+  void save({ toolPolicy: { [kind]: rules } }, kind === 'allow' ? '放行规则已保存' : '拒绝规则已保存')
 }
 
 onMounted(load)
@@ -144,8 +143,13 @@ onMounted(load)
           <strong>工具执行策略</strong>
           <small>运行时强制门：关闭后跳过 allow/deny 与内置 bash 守卫（仅保留模式层约束）</small>
         </span>
-        <input class="sr-only" type="checkbox" :checked="policy.toolPolicy.enabled" :disabled="saving"
-          @change="savePolicyFlag('enabled', ($event.target as HTMLInputElement).checked, '工具执行策略')" />
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="policy.toolPolicy.enabled"
+          :disabled="saving"
+          @change="savePolicyFlag('enabled', ($event.target as HTMLInputElement).checked, '工具执行策略')"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="settings-row toolpolicy-toggle">
@@ -153,19 +157,34 @@ onMounted(load)
           <strong>内置高危命令守卫</strong>
           <small>拦截「像破坏性命令」的 shell 调用；命中后弹审批卡（可本次放行）</small>
         </span>
-        <input class="sr-only" type="checkbox" :checked="policy.toolPolicy.builtinBashGuard" :disabled="saving"
-          @change="savePolicyFlag('builtinBashGuard', ($event.target as HTMLInputElement).checked, '内置高危命令守卫')" />
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="policy.toolPolicy.builtinBashGuard"
+          :disabled="saving"
+          @change="savePolicyFlag('builtinBashGuard', ($event.target as HTMLInputElement).checked, '内置高危命令守卫')"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <label class="settings-row toolpolicy-toggle">
         <span class="toolpolicy-toggle-copy">
           <strong>风险分级闸门</strong>
-          <small>高风险操作本回合首次调用前弹审批卡。当前维度：<span
-            v-for="tier in consentTierLabels" :key="tier" class="inline-badge">{{ tier }}</span>
+          <small
+            >高风险操作本回合首次调用前弹审批卡。当前维度：<span
+              v-for="tier in consentTierLabels"
+              :key="tier"
+              class="inline-badge"
+              >{{ tier }}</span
+            >
           </small>
         </span>
-        <input class="sr-only" type="checkbox" :checked="policy.toolPolicy.riskGating" :disabled="saving"
-          @change="savePolicyFlag('riskGating', ($event.target as HTMLInputElement).checked, '风险分级闸门')" />
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="policy.toolPolicy.riskGating"
+          :disabled="saving"
+          @change="savePolicyFlag('riskGating', ($event.target as HTMLInputElement).checked, '风险分级闸门')"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
 
@@ -174,23 +193,43 @@ onMounted(load)
           <strong>Bash 沙箱（Job Object，仅 Windows）</strong>
           <small>启用后 bash 子进程树受内存/进程数/UI 限制并有 kill-on-close 兜底</small>
         </span>
-        <input class="sr-only" type="checkbox" :checked="policy.bashSandbox.enabled" :disabled="saving"
-          @change="saveSandboxFlag('enabled', ($event.target as HTMLInputElement).checked)" />
+        <input
+          class="sr-only"
+          type="checkbox"
+          :checked="policy.bashSandbox.enabled"
+          :disabled="saving"
+          @change="saveSandboxFlag('enabled', ($event.target as HTMLInputElement).checked)"
+        />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
       </label>
       <div v-if="policy.bashSandbox.enabled" class="settings-row">
         <div><strong>沙箱限额</strong><small>内存上限（MB）与活动进程数；0 = 不限制</small></div>
         <div class="toolpolicy-numbers">
-          <label>内存 <input type="number" min="0" max="65536" :value="policy.bashSandbox.memoryLimitMb"
-            @change="saveSandboxNumber('memoryLimitMb', ($event.target as HTMLInputElement).value)" /></label>
-          <label>进程 <input type="number" min="0" max="4096" :value="policy.bashSandbox.maxProcesses"
-            @change="saveSandboxNumber('maxProcesses', ($event.target as HTMLInputElement).value)" /></label>
+          <label
+            >内存
+            <input
+              type="number"
+              min="0"
+              max="65536"
+              :value="policy.bashSandbox.memoryLimitMb"
+              @change="saveSandboxNumber('memoryLimitMb', ($event.target as HTMLInputElement).value)"
+          /></label>
+          <label
+            >进程
+            <input
+              type="number"
+              min="0"
+              max="4096"
+              :value="policy.bashSandbox.maxProcesses"
+              @change="saveSandboxNumber('maxProcesses', ($event.target as HTMLInputElement).value)"
+          /></label>
           <SelectMenu
             :model-value="policy.bashSandbox.uiRestrictions ? 'limit' : 'release'"
             :options="UI_RESTRICTION_OPTIONS"
             label="UI 限制"
             :disabled="saving"
-            @update:model-value="saveUiRestriction" />
+            @update:model-value="saveUiRestriction"
+          />
         </div>
       </div>
 
@@ -240,7 +279,7 @@ onMounted(load)
   outline-offset: 2px;
 }
 .toolpolicy-toggle input:disabled + .toggle-switch {
-  opacity: .55;
+  opacity: 0.55;
 }
 .toolpolicy-hint {
   margin: 4px 0;

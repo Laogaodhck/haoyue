@@ -44,12 +44,8 @@ export function describeGhCli(status: GhCliStatus | null | undefined): GhCliPres
     }
   }
 
-  const installedLine = status.installed
-    ? (status.version ? `已安装 v${status.version}` : '已安装')
-    : '未安装'
-  const loginLine = status.authenticated
-    ? (status.account ? `已登录 ${status.account}` : '已登录')
-    : '未登录'
+  const installedLine = status.installed ? (status.version ? `已安装 v${status.version}` : '已安装') : '未安装'
+  const loginLine = status.authenticated ? (status.account ? `已登录 ${status.account}` : '已登录') : '未登录'
 
   return {
     installedLine,
@@ -58,6 +54,6 @@ export function describeGhCli(status: GhCliStatus | null | undefined): GhCliPres
     available: status.available,
     needsInstall: !status.installed,
     needsLogin: status.installed && !status.authenticated,
-    error: status.available ? '' : (status.error || 'GitHub CLI 当前不可用')
+    error: status.available ? '' : status.error || 'GitHub CLI 当前不可用'
   }
 }

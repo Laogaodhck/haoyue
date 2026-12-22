@@ -11,12 +11,15 @@ import { diffStats, formatDuration, splitTools, toolSummary } from '../conversat
  * 旧版这些全塞在 ConversationMessage 里，气泡本体与工具明细互相干扰；
  * 这里只负责工具展示，Diff 打开仍由消息组件上抛给 App。
  */
-const props = withDefaults(defineProps<{
-  thinking?: string
-  streaming?: boolean
-  state?: ChatMessage['state']
-  tools?: ToolActivity[]
-}>(), { tools: () => [] })
+const props = withDefaults(
+  defineProps<{
+    thinking?: string
+    streaming?: boolean
+    state?: ChatMessage['state']
+    tools?: ToolActivity[]
+  }>(),
+  { tools: () => [] }
+)
 
 const emit = defineEmits<{
   openDiff: [filePath: string, diff: string]
@@ -29,12 +32,17 @@ const split = computed(() => splitTools(props.tools))
 const regularTools = computed(() => split.value.regular)
 const editedTools = computed(() => split.value.edited)
 
-const editStats = computed(() => editedTools.value.reduce((stats, tool) => {
-  const current = diffStats(tool.diff)
-  stats.added += current.added
-  stats.removed += current.removed
-  return stats
-}, { added: 0, removed: 0 }))
+const editStats = computed(() =>
+  editedTools.value.reduce(
+    (stats, tool) => {
+      const current = diffStats(tool.diff)
+      stats.added += current.added
+      stats.removed += current.removed
+      return stats
+    },
+    { added: 0, removed: 0 }
+  )
+)
 
 const thinkingLabel = computed(() => {
   if (props.streaming && props.state === 'thinking') {
@@ -58,8 +66,12 @@ function toggleTool(tool: ToolActivity): void {
 
 <template>
   <div v-if="thinking || regularTools.length || editedTools.length" class="assistant-activity">
-    <button v-if="thinking" class="thinking-toggle"
-      :class="{ active: streaming && state === 'thinking' }" @click="thinkingOpen = !thinkingOpen">
+    <button
+      v-if="thinking"
+      class="thinking-toggle"
+      :class="{ active: streaming && state === 'thinking' }"
+      @click="thinkingOpen = !thinkingOpen"
+    >
       <LoaderCircle v-if="streaming && state === 'thinking'" :size="15" class="spin" />
       <Check v-else :size="15" />
       <span>{{ thinkingLabel }}</span>
@@ -69,17 +81,26 @@ function toggleTool(tool: ToolActivity): void {
 
     <div v-if="regularTools.length" class="tool-list">
       <div v-for="tool in regularTools" :key="tool.id" class="tool-item">
-        <button type="button" class="tool-row" :disabled="!tool.detail && !tool.args"
-          :aria-expanded="isToolOpen(tool.id)" :title="toolSummary(tool) || tool.name"
-          @click="toggleTool(tool)">
+        <button
+          type="button"
+          class="tool-row"
+          :disabled="!tool.detail && !tool.args"
+          :aria-expanded="isToolOpen(tool.id)"
+          :title="toolSummary(tool) || tool.name"
+          @click="toggleTool(tool)"
+        >
           <LoaderCircle v-if="tool.state === 'running'" :size="14" class="spin" />
           <CircleAlert v-else-if="tool.state === 'error'" :size="14" class="tool-error" />
           <Wrench v-else :size="14" class="tool-done" />
           <span>{{ tool.name }}</span>
           <small v-if="toolSummary(tool) && !isToolOpen(tool.id)">{{ toolSummary(tool) }}</small>
           <small v-if="tool.durationMs" class="tool-duration">{{ formatDuration(tool.durationMs) }}</small>
-          <ChevronDown v-if="tool.detail || tool.args" :size="13" class="tool-chevron"
-            :class="{ rotated: isToolOpen(tool.id) }" />
+          <ChevronDown
+            v-if="tool.detail || tool.args"
+            :size="13"
+            class="tool-chevron"
+            :class="{ rotated: isToolOpen(tool.id) }"
+          />
         </button>
         <dl v-if="isToolOpen(tool.id)" class="tool-detail">
           <template v-if="tool.args">
@@ -108,8 +129,14 @@ function toggleTool(tool: ToolActivity): void {
         </span>
         <span class="change-card-state">已完成</span>
       </header>
-      <button v-for="tool in editedTools" :key="tool.id" type="button" class="change-file-row"
-        :title="`查看 ${tool.filePath} 的 Diff`" @click="emit('openDiff', tool.filePath!, tool.diff!)">
+      <button
+        v-for="tool in editedTools"
+        :key="tool.id"
+        type="button"
+        class="change-file-row"
+        :title="`查看 ${tool.filePath} 的 Diff`"
+        @click="emit('openDiff', tool.filePath!, tool.diff!)"
+      >
         <span class="change-file-path">{{ tool.filePath }}</span>
         <span class="change-file-stats">
           <b class="change-added">+{{ diffStats(tool.diff).added }}</b>

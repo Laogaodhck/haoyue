@@ -48,10 +48,7 @@ export function journalCursor(rows: readonly JournalRow[], current = 0): number 
  * 台账行是唯一线索：按会话取最新一条终态行，并用本地回合开始时间挡住上一回合的旧行——
  * 同一会话在崩溃前可能已经成功跑过好几轮，只认时间线之后的那条。
  */
-export function recoverTurns(
-  rows: readonly JournalRow[],
-  openTurns: readonly OpenTurn[]
-): RecoveredTurn[] {
+export function recoverTurns(rows: readonly JournalRow[], openTurns: readonly OpenTurn[]): RecoveredTurn[] {
   if (openTurns.length === 0) return []
   const latest = new Map<string, JournalRow>()
   for (const row of rows) {
@@ -78,9 +75,7 @@ export function recoverTurns(
       journalId: toId(row.id),
       outcome: error ? 'error' : payload.cancelled === true ? 'cancelled' : 'done',
       error,
-      finishReason: typeof payload.finishReason === 'string' && payload.finishReason
-        ? payload.finishReason
-        : undefined,
+      finishReason: typeof payload.finishReason === 'string' && payload.finishReason ? payload.finishReason : undefined,
       undoableFiles: files?.length ? files : undefined
     })
   }
@@ -95,8 +90,9 @@ export function openTurnsOf(threads: readonly ThreadItem[]): OpenTurn[] {
   const opens: OpenTurn[] = []
   for (const thread of threads) {
     if (!thread.running || !thread.sessionId) continue
-    const bubble = thread.messages.find((item) => item.id === thread.assistantId)
-      ?? thread.messages.findLast((item) => item.role === 'assistant')
+    const bubble =
+      thread.messages.find((item) => item.id === thread.assistantId) ??
+      thread.messages.findLast((item) => item.role === 'assistant')
     opens.push({
       threadId: thread.id,
       sessionId: thread.sessionId,

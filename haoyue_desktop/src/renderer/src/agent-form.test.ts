@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  COMPACTION_TAIL_RATIO_DEFAULT,
-  clampCompactionTailRatio
-} from './agent-form'
+import { COMPACTION_TAIL_RATIO_DEFAULT, clampCompactionTailRatio } from './agent-form'
 
 describe('clampCompactionTailRatio', () => {
   it('keeps a valid ratio and rounds to two decimals', () => {

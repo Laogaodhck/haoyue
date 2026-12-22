@@ -41,13 +41,20 @@ async function refresh(): Promise<void> {
   }
 }
 
-onMounted(() => { void refresh() })
+onMounted(() => {
+  void refresh()
+})
 </script>
 
 <template>
   <section class="workspace-overview" aria-label="工作区速览">
-    <button class="workspace-overview-header" type="button" :aria-expanded="open"
-      :title="workspacePath" @click="open = !open">
+    <button
+      class="workspace-overview-header"
+      type="button"
+      :aria-expanded="open"
+      :title="workspacePath"
+      @click="open = !open"
+    >
       <FolderOpen :size="15" aria-hidden="true" />
       <strong>工作区速览</strong>
       <span class="workspace-overview-path">{{ workspacePath }}</span>
@@ -55,8 +62,7 @@ onMounted(() => { void refresh() })
         <span v-if="loading" class="workspace-overview-state">
           <LoaderCircle class="spin" :size="13" aria-hidden="true" /> 正在读取目录…
         </span>
-        <button v-else type="button" class="workspace-overview-refresh" title="重新读取目录"
-          @click.stop="refresh">
+        <button v-else type="button" class="workspace-overview-refresh" title="重新读取目录" @click.stop="refresh">
           <RefreshCw :size="13" aria-hidden="true" />
         </button>
         <ChevronDown :size="14" class="workspace-overview-chevron" :class="{ rotated: open }" aria-hidden="true" />
@@ -65,19 +71,14 @@ onMounted(() => { void refresh() })
     <WorkspaceTrustNotice :workspace-path="workspacePath" @changed="refresh" />
     <p v-if="error" class="workspace-overview-error">目录读取失败：{{ error }}</p>
     <ul v-if="open && entries.length" class="workspace-overview-list">
-      <li v-for="entry in entries" :key="entry.name" class="workspace-overview-row"
-        :class="`is-${entry.kind}`">
+      <li v-for="entry in entries" :key="entry.name" class="workspace-overview-row" :class="`is-${entry.kind}`">
         <Folder v-if="entry.kind === 'dir'" :size="14" class="workspace-overview-row-icon" aria-hidden="true" />
         <FileText v-else :size="14" class="workspace-overview-row-icon" aria-hidden="true" />
         <span class="workspace-overview-name" :title="entry.name">{{ entry.name }}</span>
-        <small v-if="entry.kind === 'dir'" class="workspace-overview-meta">
-          {{ entry.fileCount }} 个文件
-        </small>
+        <small v-if="entry.kind === 'dir'" class="workspace-overview-meta"> {{ entry.fileCount }} 个文件 </small>
         <small v-else class="workspace-overview-meta">文件</small>
       </li>
     </ul>
-    <p v-else-if="open && !loading && !error" class="workspace-overview-empty">
-      暂未发现可展示的文件
-    </p>
+    <p v-else-if="open && !loading && !error" class="workspace-overview-empty">暂未发现可展示的文件</p>
   </section>
 </template>

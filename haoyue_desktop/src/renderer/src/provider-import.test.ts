@@ -17,12 +17,11 @@ describe('parseProviderImport', () => {
   })
 
   it('strips the chat completions path and keeps the version prefix', () => {
-    expect(parseProviderImport('https://api.example.com/v1/chat/completions').baseUrl)
-      .toBe('https://api.example.com/v1')
-    expect(parseProviderImport('https://api.example.com/chat/completions').baseUrl)
-      .toBe('https://api.example.com')
-    expect(parseProviderImport('https://api.anthropic.com/v1/messages').baseUrl)
-      .toBe('https://api.anthropic.com/v1')
+    expect(parseProviderImport('https://api.example.com/v1/chat/completions').baseUrl).toBe(
+      'https://api.example.com/v1'
+    )
+    expect(parseProviderImport('https://api.example.com/chat/completions').baseUrl).toBe('https://api.example.com')
+    expect(parseProviderImport('https://api.anthropic.com/v1/messages').baseUrl).toBe('https://api.anthropic.com/v1')
   })
 
   it('parses an OpenAI python client snippet', () => {
@@ -52,12 +51,11 @@ client.chat.completions.create(model="deepseek/deepseek-flash", messages=[])`)
   })
 
   it('detects vendor presets and the anthropic protocol', () => {
-    expect(parseProviderImport('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions').kind)
-      .toBe('aliyun')
-    expect(parseProviderImport('https://ark.cn-beijing.volces.com/api/v3/chat/completions').kind)
-      .toBe('volcengine')
-    expect(parseProviderImport('https://api.anthropic.com/v1/messages').kind)
-      .toBe('anthropic')
+    expect(parseProviderImport('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions').kind).toBe(
+      'aliyun'
+    )
+    expect(parseProviderImport('https://ark.cn-beijing.volces.com/api/v3/chat/completions').kind).toBe('volcengine')
+    expect(parseProviderImport('https://api.anthropic.com/v1/messages').kind).toBe('anthropic')
   })
 
   it('collects and de-duplicates models from keyword, JSON and array forms', () => {
@@ -68,7 +66,8 @@ client.chat.completions.create(model="deepseek/deepseek-flash", messages=[])`)
   })
 
   it('leaves environment-variable keys unset and reports the missing fields', () => {
-    const result = parseProviderImport(`client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url="https://api.example.com/v1")
+    const result =
+      parseProviderImport(`client = OpenAI(api_key=os.environ["OPENAI_API_KEY"], base_url="https://api.example.com/v1")
 client.chat.completions.create(model=os.environ["MODEL"])`)
 
     expect(result.baseUrl).toBe('https://api.example.com/v1')

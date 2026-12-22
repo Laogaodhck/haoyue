@@ -22,7 +22,7 @@ function deps(thread: ThreadItem | null, overrides: Partial<ChatActionDeps> = {}
     depths: [] as string[],
     cleared: [] as string[],
     saved: [] as Array<{ name: string; content: string }>,
-    notified: [] as string[],
+    notified: [] as string[]
   }
   const deps: ChatActionDeps = {
     getThread: () => thread,
@@ -31,10 +31,13 @@ function deps(thread: ThreadItem | null, overrides: Partial<ChatActionDeps> = {}
     switchMode: (mode) => calls.modes.push(mode),
     switchDepth: (level) => calls.depths.push(level),
     clearDraft: (t) => calls.cleared.push(t.id),
-    saveTextFile: async (name, content) => { calls.saved.push({ name, content }); return `/tmp/${name}` },
+    saveTextFile: async (name, content) => {
+      calls.saved.push({ name, content })
+      return `/tmp/${name}`
+    },
     notify: (title) => calls.notified.push(title),
     models: () => ['openai/gpt-4o', 'local/qwen3'],
-    ...overrides,
+    ...overrides
   }
   return { actions: createChatActions(deps), calls }
 }
@@ -115,7 +118,7 @@ describe('createChatActions (1.2 删除撤销 / 版本恢复)', () => {
     const prompt = user('u1', '原问题')
     prompt.versions = [
       { role: 'assistant', content: '旧答案 A', createdAt: 1, reason: 'regenerate' },
-      { role: 'assistant', content: '旧答案 B', createdAt: 2, reason: 'regenerate' },
+      { role: 'assistant', content: '旧答案 B', createdAt: 2, reason: 'regenerate' }
     ]
     const thread = threadOf([prompt, assistant('a1', '当前答案')])
     const { actions, calls } = deps(thread)

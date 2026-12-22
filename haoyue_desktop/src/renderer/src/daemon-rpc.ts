@@ -11,8 +11,9 @@ export async function daemonRequest(
   params?: Record<string, unknown>,
   options?: DaemonRequestOptions
 ): Promise<DaemonMessage> {
-  const result = options === undefined
-    ? await window.haoyue.daemon.request(method, params)
-    : await window.haoyue.daemon.request(method, params, options)
+  const result =
+    options === undefined
+      ? await window.haoyue.daemon.request(method, params)
+      : await window.haoyue.daemon.request(method, params, options)
   return unwrapDaemonResult(result)
 }

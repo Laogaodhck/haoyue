@@ -30,7 +30,10 @@ function close(): void {
 
 const dialogEl = ref<HTMLElement | null>(null)
 useEscapeClose(() => Boolean(props.asset), close)
-useFocusTrap(() => Boolean(props.asset), () => dialogEl.value)
+useFocusTrap(
+  () => Boolean(props.asset),
+  () => dialogEl.value
+)
 
 async function openWithSystem(): Promise<void> {
   if (!props.asset) return
@@ -54,7 +57,12 @@ async function loadPreview(asset: AssetItem | null): Promise<void> {
       }
     } catch (error) {
       if (token === requestToken) {
-        result.value = { ok: false, kind: 'text', content: '', error: error instanceof Error ? error.message : String(error) }
+        result.value = {
+          ok: false,
+          kind: 'text',
+          content: '',
+          error: error instanceof Error ? error.message : String(error)
+        }
       }
     } finally {
       if (token === requestToken) loading.value = false
@@ -67,20 +75,38 @@ async function loadPreview(asset: AssetItem | null): Promise<void> {
     if (token === requestToken) result.value = preview
   } catch (error) {
     if (token === requestToken) {
-      result.value = { ok: false, kind: 'text', content: '', error: error instanceof Error ? error.message : String(error) }
+      result.value = {
+        ok: false,
+        kind: 'text',
+        content: '',
+        error: error instanceof Error ? error.message : String(error)
+      }
     }
   } finally {
     if (token === requestToken) loading.value = false
   }
 }
 
-watch(() => props.asset, (asset) => { void loadPreview(asset) }, { immediate: true })
+watch(
+  () => props.asset,
+  (asset) => {
+    void loadPreview(asset)
+  },
+  { immediate: true }
+)
 </script>
 
 <template>
   <Transition name="modal-fade">
     <div v-if="asset" class="modal-backdrop asset-preview-backdrop" @mousedown.self="close">
-      <section ref="dialogEl" class="asset-preview-dialog" role="dialog" aria-modal="true" aria-label="产物预览" tabindex="-1">
+      <section
+        ref="dialogEl"
+        class="asset-preview-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label="产物预览"
+        tabindex="-1"
+      >
         <header class="asset-preview-header">
           <div class="asset-preview-title">
             <FileText :size="16" />

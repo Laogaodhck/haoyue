@@ -52,9 +52,37 @@ public class DocsFactsTests
             if (!f.EndsWith(".test.ts", StringComparison.Ordinal) && !f.EndsWith(".test.tsx", StringComparison.Ordinal)) continue;
             files++;
             var src = File.ReadAllText(f);
-            cases += Regex.Matches(src, @"(?m)^\s*(?:it|test)\(").Count;
-            foreach (Match m in Regex.Matches(src, @"it\.each\(\[(.*?)\]\)", RegexOptions.Singleline))
-                cases += Regex.Matches(m.Groups[1].Value, @"(?m)^\s*\[").Count;
+            cases += Regex.Matches(src, @"(?m)^\s*(?:it|test)\s*\(").Count;
+            // 参数化用例：定位 it.each([ 后做括号配对，统计外层数组的元素个数，
+            // 兼容 Prettier 将单行数组重排成多行（此前按行首 "[" 计数会漏掉单行写法）。
+            foreach (Match m in Regex.Matches(src, @"\.each\(\s*\["))
+            {
+                var depth = 0;
+                var inString = '\0';
+                var escaped = false;
+                for (var i = m.Index + m.Length - 1; i < src.Length; i++)
+                {
+                    var ch = src[i];
+                    if (inString != '\0')
+                    {
+                        if (escaped) { escaped = false; continue; }
+                        if (ch == '\\') { escaped = true; continue; }
+                        if (ch == inString) inString = '\0';
+                        continue;
+                    }
+                    if (ch == '\'' || ch == '"' || ch == '`') { inString = ch; continue; }
+                    if (ch == '[')
+                    {
+                        if (depth == 1) cases++;
+                        depth++;
+                    }
+                    else if (ch == ']')
+                    {
+                        depth--;
+                        if (depth == 0) break;
+                    }
+                }
+            }
         }
         return (files, cases);
     }

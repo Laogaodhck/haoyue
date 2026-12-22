@@ -66,9 +66,7 @@ export function createThreadActions(context: ThreadActionsContext) {
   function guardNotRunning(targets: ThreadItem[], action: string): boolean {
     const running = targets.filter((thread) => thread.running)
     if (running.length === 0) return true
-    const subject = running.length === 1
-      ? `“${running[0]!.title}”`
-      : `${running.length} 个运行中的任务`
+    const subject = running.length === 1 ? `“${running[0]!.title}”` : `${running.length} 个运行中的任务`
     void window.haoyue?.notify?.('操作无法执行', `${subject}正在运行中，请先停止后再${action}。`)
     return false
   }
@@ -107,30 +105,33 @@ export function createThreadActions(context: ThreadActionsContext) {
   }
 
   // 批量会话操作的逐项保护：单条失败不中断整批，结束后汇总提示失败数量。
-async function applyBatch(targets: ThreadItem[], apply: (thread: ThreadItem) => Promise<void>): Promise<void> {
-  let failed = 0
-  for (const thread of targets) {
-    try {
-      await apply(thread)
-    } catch (error) {
-      failed++
-      console.error('Batch session action failed:', thread.title, error)
+  async function applyBatch(targets: ThreadItem[], apply: (thread: ThreadItem) => Promise<void>): Promise<void> {
+    let failed = 0
+    for (const thread of targets) {
+      try {
+        await apply(thread)
+      } catch (error) {
+        failed++
+        console.error('Batch session action failed:', thread.title, error)
+      }
+    }
+    if (failed > 0) {
+      void window.haoyue?.notify?.('批量操作未全部完成', `${failed} 个任务处理失败，请检查 Runtime 连接后重试。`)
     }
   }
-  if (failed > 0) {
-    void window.haoyue?.notify?.('批量操作未全部完成', `${failed} 个任务处理失败，请检查 Runtime 连接后重试。`)
-  }
-}
 
-async function archiveProjectTasks(project: ProjectItem): Promise<void> {
+  async function archiveProjectTasks(project: ProjectItem): Promise<void> {
     if (!project.loaded) await refreshProjectSessions(project).catch(() => undefined)
     const targets = threads.value.filter((thread) => thread.projectId === project.id && !thread.archived)
     if (targets.length === 0 || !guardNotRunning(targets, '批量归档')) return
-    if (!await confirmAction({
-      title: '归档项目任务',
-      message: `归档项目“${project.name}”的全部 ${targets.length} 个任务？`,
-      confirmLabel: '全部归档'
-    })) return
+    if (
+      !(await confirmAction({
+        title: '归档项目任务',
+        message: `归档项目“${project.name}”的全部 ${targets.length} 个任务？`,
+        confirmLabel: '全部归档'
+      }))
+    )
+      return
 
     const activeAffected = targets.some((thread) => thread.id === activeThreadId.value)
     await applyBatch(targets, async (thread) => {
@@ -152,11 +153,14 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
   async function archiveGlobalTasks(): Promise<void> {
     const targets = threads.value.filter((thread) => !thread.projectId && !thread.archived)
     if (targets.length === 0 || !guardNotRunning(targets, '批量归档')) return
-    if (!await confirmAction({
-      title: '归档任务',
-      message: `归档全部 ${targets.length} 个任务？`,
-      confirmLabel: '全部归档'
-    })) return
+    if (
+      !(await confirmAction({
+        title: '归档任务',
+        message: `归档全部 ${targets.length} 个任务？`,
+        confirmLabel: '全部归档'
+      }))
+    )
+      return
 
     const activeAffected = targets.some((thread) => thread.id === activeThreadId.value)
     await applyBatch(targets, async (thread) => {
@@ -179,12 +183,15 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
     const project = projects.value.find((item) => item.id === thread.projectId)
     if (thread.projectId && !project) return
     if (!guardNotRunning([thread], '删除')) return
-    if (!await confirmAction({
-      title: '删除任务',
-      message: `永久删除任务“${thread.title}”？此操作无法撤销。`,
-      confirmLabel: '永久删除',
-      danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '删除任务',
+        message: `永久删除任务“${thread.title}”？此操作无法撤销。`,
+        confirmLabel: '永久删除',
+        danger: true
+      }))
+    )
+      return
     if (thread.sessionId) {
       await daemonRequest('session.delete', {
         id: thread.sessionId,
@@ -200,12 +207,15 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
   async function deleteGlobalTasks(): Promise<void> {
     const targets = threads.value.filter((thread) => !thread.projectId)
     if (targets.length === 0 || !guardNotRunning(targets, '批量删除')) return
-    if (!await confirmAction({
-      title: '删除全部任务',
-      message: `永久删除全部 ${targets.length} 个任务？此操作无法撤销。`,
-      confirmLabel: '全部删除',
-      danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '删除全部任务',
+        message: `永久删除全部 ${targets.length} 个任务？此操作无法撤销。`,
+        confirmLabel: '全部删除',
+        danger: true
+      }))
+    )
+      return
 
     const activeAffected = targets.some((thread) => thread.id === activeThreadId.value)
     await applyBatch(targets, async (thread) => {
@@ -223,12 +233,15 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
     if (!project.loaded) await refreshProjectSessions(project).catch(() => undefined)
     const targets = threads.value.filter((thread) => thread.projectId === project.id)
     if (targets.length === 0 || !guardNotRunning(targets, '批量删除')) return
-    if (!await confirmAction({
-      title: '删除项目全部任务',
-      message: `永久删除项目“${project.name}”的全部 ${targets.length} 个任务？此操作无法撤销。`,
-      confirmLabel: '全部删除',
-      danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '删除项目全部任务',
+        message: `永久删除项目“${project.name}”的全部 ${targets.length} 个任务？此操作无法撤销。`,
+        confirmLabel: '全部删除',
+        danger: true
+      }))
+    )
+      return
 
     const activeAffected = targets.some((thread) => thread.id === activeThreadId.value)
     await applyBatch(targets, async (thread) => {
@@ -248,12 +261,15 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
   async function deleteArchivedTasks(): Promise<void> {
     const targets = threads.value.filter((thread) => thread.archived)
     if (targets.length === 0 || !guardNotRunning(targets, '批量删除')) return
-    if (!await confirmAction({
-      title: '清空已归档任务',
-      message: `永久删除全部 ${targets.length} 个已归档任务？此操作无法撤销。`,
-      confirmLabel: '全部删除',
-      danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '清空已归档任务',
+        message: `永久删除全部 ${targets.length} 个已归档任务？此操作无法撤销。`,
+        confirmLabel: '全部删除',
+        danger: true
+      }))
+    )
+      return
 
     const activeAffected = targets.some((thread) => thread.id === activeThreadId.value)
     await applyBatch(targets, async (thread) => {
@@ -276,7 +292,13 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
   }
 
   async function deleteProject(project: ProjectItem): Promise<void> {
-    if (!guardNotRunning(threads.value.filter((thread) => thread.projectId === project.id), '删除项目')) return
+    if (
+      !guardNotRunning(
+        threads.value.filter((thread) => thread.projectId === project.id),
+        '删除项目'
+      )
+    )
+      return
     if (!daemonState.value.connected) {
       await reconnectDaemon()
       if (!daemonState.value.connected) return
@@ -289,12 +311,15 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
     }
     const targets = threads.value.filter((thread) => thread.projectId === project.id)
     if (!guardNotRunning(targets, '删除项目')) return
-    if (!await confirmAction({
-      title: '删除项目',
-      message: `删除项目“${project.name}”并永久删除其下全部 ${targets.length} 个会话？本地项目文件不会删除，此操作无法撤销。`,
-      confirmLabel: '删除项目和会话',
-      danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '删除项目',
+        message: `删除项目“${project.name}”并永久删除其下全部 ${targets.length} 个会话？本地项目文件不会删除，此操作无法撤销。`,
+        confirmLabel: '删除项目和会话',
+        danger: true
+      }))
+    )
+      return
 
     try {
       await daemonRequest('project.remove', { id: project.id })
@@ -323,11 +348,14 @@ async function archiveProjectTasks(project: ProjectItem): Promise<void> {
   async function restoreArchivedTasks(): Promise<void> {
     const targets = threads.value.filter((thread) => thread.archived)
     if (targets.length === 0 || !guardNotRunning(targets, '批量恢复')) return
-    if (!await confirmAction({
-      title: '恢复全部已归档任务',
-      message: `把 ${targets.length} 个已归档任务全部恢复到任务列表？`,
-      confirmLabel: '全部恢复'
-    })) return
+    if (
+      !(await confirmAction({
+        title: '恢复全部已归档任务',
+        message: `把 ${targets.length} 个已归档任务全部恢复到任务列表？`,
+        confirmLabel: '全部恢复'
+      }))
+    )
+      return
 
     await applyBatch(targets, async (thread) => {
       if (!thread.sessionId) return

@@ -41,7 +41,10 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
     const normalized = detail.trim() || 'Unknown model error'
     message.errorDetail = normalized
     if (!message.content.includes(normalized)) {
-      const indentedDetail = normalized.split(/\r?\n/).map((line) => `    ${line}`).join('\n')
+      const indentedDetail = normalized
+        .split(/\r?\n/)
+        .map((line) => `    ${line}`)
+        .join('\n')
       message.content += `${message.content ? '\n\n' : ''}模型调用失败：\n\`\`\`text\n${indentedDetail}\n\`\`\``
     }
     message.state = 'error'
@@ -138,17 +141,16 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
         // 没有运行回合：这是 daemon 启动预热（默认开启）。进度写进全局 ref，
         // 输入区展示「预热中 x%」；Ready/Failed 收尾，断连时由 App 侧清掉。
         if (modelPreload) {
-          modelPreload.value = phase === 'Ready'
-            ? null
-            : { phase, percent: phase === 'Failed' ? 1 : percent }
+          modelPreload.value = phase === 'Ready' ? null : { phase, percent: phase === 'Failed' ? 1 : percent }
         }
         return
       }
-      loading.phase = phase === 'Ready'
-        ? '思考中'
-        : phase === 'Failed'
-          ? '本地模型加载失败'
-          : `加载本地模型 ${Math.round(percent * 100)}%`
+      loading.phase =
+        phase === 'Ready'
+          ? '思考中'
+          : phase === 'Failed'
+            ? '本地模型加载失败'
+            : `加载本地模型 ${Math.round(percent * 100)}%`
       return
     }
     if (event.event === 'turn.interrupted') {
@@ -178,11 +180,12 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
       const promoted = Number(event.details?.memoryPromoted) || 0
       if (factsAdded === 0 && promoted === 0) return
       const note = typeof event.details?.memoryNote === 'string' ? event.details.memoryNote.trim() : ''
-      void window.haoyue?.notify?.('记忆固化完成', [
-        `新增 ${factsAdded} 条事实`,
-        promoted > 0 ? `提升 ${promoted} 条到长期记忆` : '',
-        note
-      ].filter(Boolean).join(' · '))
+      void window.haoyue?.notify?.(
+        '记忆固化完成',
+        [`新增 ${factsAdded} 条事实`, promoted > 0 ? `提升 ${promoted} 条到长期记忆` : '', note]
+          .filter(Boolean)
+          .join(' · ')
+      )
       return
     }
     if (event.event === 'schedule.updated') {
@@ -198,19 +201,21 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
       }
       return
     }
-    const isChatRequest = event.requestMethod === 'chat'
-      || event.requestMethod === 'agent.runTurn'
-      || event.requestMethod === 'agent/runTurn'
+    const isChatRequest =
+      event.requestMethod === 'chat' ||
+      event.requestMethod === 'agent.runTurn' ||
+      event.requestMethod === 'agent/runTurn'
     // The steer request only acknowledges enqueueing (or reports that the turn
     // just finished). Its error/result must never be interpreted as the active
     // chat turn's terminal state.
     if (event.requestMethod === 'agent.steer') return
     if (!isChatRequest && !event.sessionId) return
-    const thread = (event.sessionId
-      ? threads.value.find((item) => item.sessionId === event.sessionId)
-      : undefined)
-      ?? threads.value.find((item) => item.requestId === event.id)
-      ?? (!event.sessionId && activeThreadId.value && threads.value.find((item) => item.id === activeThreadId.value)?.running
+    const thread =
+      (event.sessionId ? threads.value.find((item) => item.sessionId === event.sessionId) : undefined) ??
+      threads.value.find((item) => item.requestId === event.id) ??
+      (!event.sessionId &&
+      activeThreadId.value &&
+      threads.value.find((item) => item.id === activeThreadId.value)?.running
         ? threads.value.find((item) => item.id === activeThreadId.value)
         : undefined)
     if (!thread) return
@@ -237,7 +242,10 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
         thread.assistantId = nextAssistant.id
         if (thread.id === activeThreadId.value) void scrollToBottom(true, true)
       } else if (!thread.running && thread.sessionId) {
-        void reloadThreadSession(thread, projects.value.find((project) => project.id === thread.projectId))
+        void reloadThreadSession(
+          thread,
+          projects.value.find((project) => project.id === thread.projectId)
+        )
       }
       if (isChatRequest) thread.requestId ??= event.id
       return
@@ -249,10 +257,8 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
     // leftover "..." placeholder bubbles, otherwise a dropped terminal event
     // leaves them on screen forever.
     if (isChatRequest && isFinishedRequest(thread, event.id)) {
-      if (event.event === 'done' || event.event === 'cancelled')
-        finalizeAssistantBubbles(thread.messages, 'done')
-      else if (event.event === 'error')
-        finalizeAssistantBubbles(thread.messages, 'error')
+      if (event.event === 'done' || event.event === 'cancelled') finalizeAssistantBubbles(thread.messages, 'done')
+      else if (event.event === 'error') finalizeAssistantBubbles(thread.messages, 'error')
       return
     }
     if (isChatRequest && thread.requestId !== undefined && thread.requestId !== event.id) return
@@ -274,19 +280,25 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
           }
         }
       }
-      return message?.tools?.findLast((tool) => tool.state === 'running')
-        ?? thread.messages.findLast((m) => m.role === 'assistant')?.tools?.findLast((tool) => tool.state === 'running')
+      return (
+        message?.tools?.findLast((tool) => tool.state === 'running') ??
+        thread.messages.findLast((m) => m.role === 'assistant')?.tools?.findLast((tool) => tool.state === 'running')
+      )
     }
 
     switch (event.event) {
       case 'thinking':
         if (!message) break
-        streamInto(message, (pending) => { pending.thinking += event.data })
+        streamInto(message, (pending) => {
+          pending.thinking += event.data
+        })
         message.state = 'thinking'
         break
       case 'delta':
         if (!message) break
-        streamInto(message, (pending) => { pending.content += event.data })
+        streamInto(message, (pending) => {
+          pending.content += event.data
+        })
         message.state = 'streaming'
         break
       case 'approval_request': {
@@ -353,7 +365,9 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
           tool.filePath = event.data
           tool.diff = diff
           tool.addedLines = diff.split(/\r?\n/).filter((line) => line.startsWith('+') && !line.startsWith('+++')).length
-          tool.removedLines = diff.split(/\r?\n/).filter((line) => line.startsWith('-') && !line.startsWith('---')).length
+          tool.removedLines = diff
+            .split(/\r?\n/)
+            .filter((line) => line.startsWith('-') && !line.startsWith('---')).length
         }
         break
       }
@@ -361,10 +375,13 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
         thread.stats ??= {}
         thread.stats.llmRounds = (thread.stats.llmRounds ?? 0) + 1
         const step = Number(event.details?.step) || 0
-        const modelRef = event.data || (event.details?.provider && event.details?.model ? `${event.details.provider}/${event.details.model}` : undefined)
+        const modelRef =
+          event.data ||
+          (event.details?.provider && event.details?.model
+            ? `${event.details.provider}/${event.details.model}`
+            : undefined)
         if (message && modelRef && !message.modelRef) message.modelRef = modelRef
-        const previousHasOutput = Boolean(
-          message?.content || message?.thinking || (message?.tools?.length ?? 0))
+        const previousHasOutput = Boolean(message?.content || message?.thinking || (message?.tools?.length ?? 0))
         if (message && step > 1 && previousHasOutput) {
           flushStream(message)
           message.state = 'done'
@@ -401,18 +418,26 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
         // 本地推理遥测（仅本地 provider 下发）：覆盖式记录最近一次调用，
         // 输入框脚注据此展示 TTFT / 解码速率 / 缓存命中。
         const inference = event.details?.inference as
-          | { ttftMs?: number; loadWaitMs?: number; prefillTokensPerSecond?: number; decodeTokensPerSecond?: number; cacheHitRate?: number; prefixReuse?: boolean }
-          | undefined
-        thread.stats.lastInference = inference && typeof inference.ttftMs === 'number'
-          ? {
-              ttftMs: inference.ttftMs,
-              loadWaitMs: inference.loadWaitMs ?? 0,
-              prefillTokensPerSecond: inference.prefillTokensPerSecond ?? 0,
-              decodeTokensPerSecond: inference.decodeTokensPerSecond ?? 0,
-              cacheHitRate: inference.cacheHitRate ?? 0,
-              prefixReuse: inference.prefixReuse === true
+          | {
+              ttftMs?: number
+              loadWaitMs?: number
+              prefillTokensPerSecond?: number
+              decodeTokensPerSecond?: number
+              cacheHitRate?: number
+              prefixReuse?: boolean
             }
-          : null
+          | undefined
+        thread.stats.lastInference =
+          inference && typeof inference.ttftMs === 'number'
+            ? {
+                ttftMs: inference.ttftMs,
+                loadWaitMs: inference.loadWaitMs ?? 0,
+                prefillTokensPerSecond: inference.prefillTokensPerSecond ?? 0,
+                decodeTokensPerSecond: inference.decodeTokensPerSecond ?? 0,
+                cacheHitRate: inference.cacheHitRate ?? 0,
+                prefixReuse: inference.prefixReuse === true
+              }
+            : null
         break
       }
       case 'workflow': {
@@ -423,13 +448,10 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
           thread.turnStepHighWater = 0
         } else if (step > (thread.turnStepHighWater ?? 0)) {
           thread.stats ??= {}
-          thread.stats.executionSteps = (thread.stats.executionSteps ?? 0)
-            + step - (thread.turnStepHighWater ?? 0)
+          thread.stats.executionSteps = (thread.stats.executionSteps ?? 0) + step - (thread.turnStepHighWater ?? 0)
           thread.turnStepHighWater = step
         }
-        if (kind === 'verify'
-          && message?.content
-          && (message.state === 'thinking' || message.state === 'streaming')) {
+        if (kind === 'verify' && message?.content && (message.state === 'thinking' || message.state === 'streaming')) {
           flushStream(message)
           message.state = 'done'
         }
@@ -440,11 +462,12 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
         if (Array.isArray(rawSteps) && rawSteps.length > 0) {
           thread.customPlan = rawSteps.map((s, index) => {
             const rawStatus = (s.status || '').toLowerCase()
-            const state = (rawStatus === 'completed' || rawStatus === 'done')
-              ? 'done'
-              : (rawStatus === 'in_progress' || rawStatus === 'running')
-                ? 'running'
-                : 'pending'
+            const state =
+              rawStatus === 'completed' || rawStatus === 'done'
+                ? 'done'
+                : rawStatus === 'in_progress' || rawStatus === 'running'
+                  ? 'running'
+                  : 'pending'
             return {
               id: `plan-step-${index + 1}`,
               step: index + 1,
@@ -487,7 +510,7 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
         // MCP 服务器状态变更由 McpPanel 自行订阅处理（面板打开时才关心）。
         break
       case 'done':
-        // falls through — done and cancelled share terminal handling
+      // falls through — done and cancelled share terminal handling
       case 'cancelled':
         if (message) {
           flushStream(message)
@@ -514,7 +537,10 @@ export function createDaemonEventHandler(context: DaemonEventContext): (event: D
           void window.haoyue.notify('后台任务完成', `「${thread.title}」已完成`)
           reloadBackgroundThreadIfIdle(thread)
         } else if (thread.sessionId) {
-          void reloadThreadSession(thread, projects.value.find((project) => project.id === thread.projectId))
+          void reloadThreadSession(
+            thread,
+            projects.value.find((project) => project.id === thread.projectId)
+          )
         }
         break
       case 'error':

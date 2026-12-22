@@ -2,19 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { journalCursor, openTurnsOf, recoverTurns, type JournalRow } from './turn-recovery'
 import type { ThreadItem } from './types'
 
-function terminal(
-  id: number,
-  sessionId: string,
-  timestamp: string,
-  payload: Record<string, unknown> = {}
-): JournalRow {
+function terminal(id: number, sessionId: string, timestamp: string, payload: Record<string, unknown> = {}): JournalRow {
   return { id, timestamp, type: 'TurnCompletedEvent', event: 'turn_completed', sessionId, payload }
 }
 
 describe('journalCursor', () => {
   it('takes the highest id of the batch', () => {
-    expect(journalCursor([terminal(3, 's1', '2026-10-14T01:00:00Z'), terminal(9, 's1', '2026-10-14T01:05:00Z')], 4))
-      .toBe(9)
+    expect(
+      journalCursor([terminal(3, 's1', '2026-10-14T01:00:00Z'), terminal(9, 's1', '2026-10-14T01:05:00Z')], 4)
+    ).toBe(9)
   })
 
   it('never rewinds below the current cursor', () => {
@@ -92,10 +88,15 @@ describe('openTurnsOf', () => {
 
   it('starts from the in-flight assistant bubble timestamp', () => {
     const threads = [
-      thread({ running: true, sessionId: 's1', assistantId: 'm2', messages: [
-        { id: 'm1', role: 'user', content: '问题', createdAt: 1_000 } as never,
-        { id: 'm2', role: 'assistant', content: '', createdAt: 2_500, state: 'streaming' } as never
-      ] }),
+      thread({
+        running: true,
+        sessionId: 's1',
+        assistantId: 'm2',
+        messages: [
+          { id: 'm1', role: 'user', content: '问题', createdAt: 1_000 } as never,
+          { id: 'm2', role: 'assistant', content: '', createdAt: 2_500, state: 'streaming' } as never
+        ]
+      }),
       thread({ running: false, sessionId: 's2' })
     ]
     expect(openTurnsOf(threads)).toEqual([{ threadId: 't1', sessionId: 's1', startedAt: 2_500 }])

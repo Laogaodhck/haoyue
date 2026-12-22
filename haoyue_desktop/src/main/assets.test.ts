@@ -28,7 +28,12 @@ describe('assets 产物中心扫描与预览', () => {
       expect(items).toHaveLength(2)
       expect(items.map((item) => item.name).sort()).toEqual(['a.png', 'report.docx'])
       const png = items.find((item) => item.name === 'a.png')
-      expect(png).toMatchObject({ kind: 'image', workspace: project, workspaceName: 'demo', relativePath: join('images', 'a.png') })
+      expect(png).toMatchObject({
+        kind: 'image',
+        workspace: project,
+        workspaceName: 'demo',
+        relativePath: join('images', 'a.png')
+      })
       expect(png?.sizeBytes).toBe(3)
     } finally {
       rmSync(root, { recursive: true, force: true })
@@ -70,7 +75,9 @@ describe('assets 产物中心扫描与预览', () => {
     try {
       const file = join(dir, 'demo.docx')
       const buffer = zipSync({
-        'word/document.xml': strToU8('<w:document><w:body><w:p><w:r><w:t>Hello 浩玥</w:t></w:r></w:p></w:body></w:document>')
+        'word/document.xml': strToU8(
+          '<w:document><w:body><w:p><w:r><w:t>Hello 浩玥</w:t></w:r></w:p></w:body></w:document>'
+        )
       })
       writeFileSync(file, Buffer.from(buffer))
       const result = await previewDocumentFile(file)

@@ -85,8 +85,14 @@ export function useManagedRules(hooks: ManagedRulesHooks) {
   function beginRuleCreate(): void {
     ruleError.value = ''
     ruleEditing.value = {
-      id: '', title: '', content: '', enabled: true, priority: 50,
-      scope: 'workspace', createdAt: '', updatedAt: ''
+      id: '',
+      title: '',
+      content: '',
+      enabled: true,
+      priority: 50,
+      scope: 'workspace',
+      createdAt: '',
+      updatedAt: ''
     }
   }
 
@@ -133,8 +139,13 @@ export function useManagedRules(hooks: ManagedRulesHooks) {
     ruleError.value = ''
     try {
       await requestJson('rules.save', {
-        kind: 'managed', id: rule.id, title: rule.title, content: rule.content,
-        enabled: !rule.enabled, priority: rule.priority, scope: rule.scope
+        kind: 'managed',
+        id: rule.id,
+        title: rule.title,
+        content: rule.content,
+        enabled: !rule.enabled,
+        priority: rule.priority,
+        scope: rule.scope
       })
       await hooks.reload()
     } catch (reason) {
@@ -142,19 +153,14 @@ export function useManagedRules(hooks: ManagedRulesHooks) {
     }
   }
 
-  async function resolveRuleConflict(
-    conflict: RuleConflict,
-    mode: 'workspace' | 'global' | 'merge'
-  ): Promise<void> {
+  async function resolveRuleConflict(conflict: RuleConflict, mode: 'workspace' | 'global' | 'merge'): Promise<void> {
     if (ruleSaving.value) return
     ruleSaving.value = true
     ruleError.value = ''
     try {
       await requestJson('rules.resolve', { title: conflict.title, mode })
       await hooks.reload()
-      hooks.saved(
-        mode === 'merge' ? '已合并到项目规则' : mode === 'workspace' ? '已选择项目版本' : '已选择全局版本'
-      )
+      hooks.saved(mode === 'merge' ? '已合并到项目规则' : mode === 'workspace' ? '已选择项目版本' : '已选择全局版本')
     } catch (reason) {
       ruleError.value = reason instanceof Error ? reason.message : String(reason)
     } finally {

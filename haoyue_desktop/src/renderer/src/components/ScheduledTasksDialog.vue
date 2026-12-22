@@ -1,15 +1,5 @@
 <script setup lang="ts">
-import {
-  ArrowLeft,
-  CalendarClock,
-  LoaderCircle,
-  Pencil,
-  Play,
-  Plus,
-  Save,
-  Trash2,
-  X
-} from '@lucide/vue'
+import { ArrowLeft, CalendarClock, LoaderCircle, Pencil, Play, Plus, Save, Trash2, X } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { daemonRequest } from '../daemon-rpc'
 import {
@@ -34,7 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: []
   /** 打开上次运行所在的会话（已持久化 LastSessionId）。 */
-  openSession: [payload: { sessionId: string, workspace?: string }]
+  openSession: [payload: { sessionId: string; workspace?: string }]
 }>()
 
 async function requestJson<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -82,11 +72,14 @@ function closeOnEscape(event: KeyboardEvent): void {
   if (props.open && event.key === 'Escape') emit('close')
 }
 
-watch(() => props.open, (open) => {
-  if (!open) return
-  reset()
-  void loadTasks()
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return
+    reset()
+    void loadTasks()
+  }
+)
 
 onMounted(() => {
   document.addEventListener('keydown', closeOnEscape)
@@ -114,9 +107,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="scheduled-tasks-actions">
-        <button class="secondary-button" :disabled="loading" @click="newTask">
-          <Plus :size="15" /> 新建
-        </button>
+        <button class="secondary-button" :disabled="loading" @click="newTask"><Plus :size="15" /> 新建</button>
       </div>
     </header>
 
@@ -124,9 +115,7 @@ onBeforeUnmount(() => {
       <div v-if="notice" class="scheduled-tasks-notice">{{ notice }}</div>
       <div v-if="error" class="scheduled-tasks-error">{{ error }}</div>
 
-      <div v-if="loading" class="scheduled-tasks-loading">
-        <LoaderCircle class="spin" :size="18" /> 正在加载
-      </div>
+      <div v-if="loading" class="scheduled-tasks-loading"><LoaderCircle class="spin" :size="18" /> 正在加载</div>
 
       <template v-else-if="!editorOpen">
         <p class="scheduled-tasks-hint">
@@ -152,12 +141,21 @@ onBeforeUnmount(() => {
             <div class="scheduled-task-controls">
               <span class="scheduled-task-status" :class="statusClass(task)">{{ statusLabel(task) }}</span>
               <label class="scheduled-task-toggle" :title="task.enabled ? '暂停' : '启用'">
-                <input class="sr-only" type="checkbox" :checked="task.enabled"
-                  :disabled="action === `schedule.toggle:${task.id}`" @change="toggleTask(task)" />
+                <input
+                  class="sr-only"
+                  type="checkbox"
+                  :checked="task.enabled"
+                  :disabled="action === `schedule.toggle:${task.id}`"
+                  @change="toggleTask(task)"
+                />
                 <span class="toggle-switch" aria-hidden="true"><span /></span>
               </label>
-              <button class="icon-button compact" title="立即运行" :disabled="action === `schedule.run:${task.id}`"
-                @click="runTask(task)">
+              <button
+                class="icon-button compact"
+                title="立即运行"
+                :disabled="action === `schedule.run:${task.id}`"
+                @click="runTask(task)"
+              >
                 <LoaderCircle v-if="action === `schedule.run:${task.id}`" class="spin" :size="14" />
                 <Play v-else :size="14" />
               </button>
@@ -174,8 +172,12 @@ onBeforeUnmount(() => {
               <div class="scheduled-task-result-head">
                 <span class="scheduled-task-status" :class="statusClass(task)">{{ statusLabel(task) }}</span>
                 <small>{{ formatTime(task.lastRunAt) }}</small>
-                <button v-if="task.lastSessionId" type="button" class="link-button"
-                  @click="emit('openSession', { sessionId: task.lastSessionId!, workspace: task.workspace })">
+                <button
+                  v-if="task.lastSessionId"
+                  type="button"
+                  class="link-button"
+                  @click="emit('openSession', { sessionId: task.lastSessionId!, workspace: task.workspace })"
+                >
                   打开本次会话
                 </button>
                 <button v-if="task.lastOutput" type="button" class="link-button" @click="toggleResult(task.id)">
@@ -216,8 +218,13 @@ onBeforeUnmount(() => {
             <span>频率</span>
             <div class="scheduled-cron-row">
               <SelectMenu v-model="selectedPreset" :options="cronPresets" label="频率" :menu-min-width="260" />
-              <input v-if="customCron" v-model="form.cron" class="scheduled-cron-input"
-                placeholder="分 时 日 月 周，如 0 9 * * 1" spellcheck="false" />
+              <input
+                v-if="customCron"
+                v-model="form.cron"
+                class="scheduled-cron-input"
+                placeholder="分 时 日 月 周，如 0 9 * * 1"
+                spellcheck="false"
+              />
             </div>
           </label>
           <label class="scheduled-enabled-row span-2">
@@ -240,4 +247,3 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped src="./scheduled-tasks.css"></style>
-

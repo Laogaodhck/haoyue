@@ -1,12 +1,35 @@
 // @vitest-environment jsdom
 /**
  * Tauri 兼容桥（tauri-bridge.ts）单测：
- * - Electron 环境（无 window.__TAURI__）必须完全直通，不覆盖既有 window.haoyue；
+ * - Electron 环境（isTauri() 为 false）必须完全直通，不覆盖既有 window.haoyue；
  * - Tauri 环境下把 DesktopApi 每个方法映射到约定的 Tauri 命令名与 camelCase 参数；
  * - 事件订阅、取消订阅（含 listen 尚未 resolve 前就取消）、拖放回调与样式注入行为。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonMessage, DesktopApi } from '../../../shared/ipc'
+
+type AnyFn = (...args: unknown[]) => unknown
+const tauriModules = vi.hoisted(() => ({
+  isTauri: false,
+  invoke: vi.fn() as unknown as AnyFn,
+  listen: vi.fn() as unknown as AnyFn,
+  onDragDropEvent: undefined as AnyFn | undefined
+}))
+
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: () => tauriModules.isTauri,
+  invoke: (...args: unknown[]) => tauriModules.invoke(...args)
+}))
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: (...args: unknown[]) => tauriModules.listen(...args)
+}))
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: tauriModules.onDragDropEvent
+      ? (...args: unknown[]) => tauriModules.onDragDropEvent!(...args)
+      : undefined
+  })
+}))
 
 interface FakeTauriOptions {
   withWebview?: boolean
@@ -23,7 +46,6 @@ interface FakeTauri {
 }
 
 type TestWindow = Window & {
-  __TAURI__?: unknown
   haoyue?: DesktopApi & { onDropFiles?: (listener: (paths: string[]) => void) => Promise<() => void> }
 }
 
@@ -45,11 +67,10 @@ function installFakeTauri(options: FakeTauriOptions = {}): FakeTauri {
       })
   )
   const onDragDropEvent = vi.fn(async () => vi.fn())
-  testWindow.__TAURI__ = {
-    core: { invoke },
-    event: { listen },
-    ...(options.withWebview === false ? {} : { webview: { getCurrentWebview: () => ({ onDragDropEvent }) } })
-  }
+  tauriModules.isTauri = true
+  tauriModules.invoke = invoke as unknown as AnyFn
+  tauriModules.listen = listen as unknown as AnyFn
+  tauriModules.onDragDropEvent = options.withWebview === false ? undefined : (onDragDropEvent as unknown as AnyFn)
   return { invoke, listen, onDragDropEvent, handlers, unlisten }
 }
 
@@ -59,7 +80,7 @@ async function loadBridge(): Promise<NonNullable<TestWindow['haoyue']> | undefin
   return testWindow.haoyue
 }
 
-/** 读取桥注入的 window.haoyue（桥在模块加载时捕获 window.__TAURI__）。 */
+/** 读取桥注入的 window.haoyue（桥在模块加载时按 isTauri() 判定运行时）。 */
 function apiOf(): NonNullable<TestWindow['haoyue']> {
   expect(testWindow.haoyue).toBeDefined()
   return testWindow.haoyue!
@@ -69,7 +90,8 @@ beforeEach(() => {
   document.head.innerHTML = ''
   delete document.documentElement.dataset.runtime
   Reflect.deleteProperty(window, 'haoyue')
-  Reflect.deleteProperty(window, '__TAURI__')
+  tauriModules.isTauri = false
+  tauriModules.onDragDropEvent = undefined
 })
 
 afterEach(() => {
@@ -77,7 +99,7 @@ afterEach(() => {
 })
 
 describe('tauri-bridge：Electron 运行时直通', () => {
-  it('没有 __TAURI__ 时不覆盖既有 window.haoyue，也不标记 Tauri 运行时', async () => {
+  it('isTauri() 为 false 时不覆盖既有 window.haoyue，也不标记 Tauri 运行时', async () => {
     const sentinel = { getAppInfo: vi.fn() } as unknown as DesktopApi
     testWindow.haoyue = sentinel
 
@@ -128,8 +150,8 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     await api.daemon.request('session.list', { limit: 20 })
 
     // getPathForFile 在 WebView2 下不调用任何命令，固定返回空串（拖放走 onDropFiles）。
-    expect(tauri.invoke.mock.calls[0]).toEqual(['app_info', undefined])
-    expect(tauri.invoke.mock.calls[1]).toEqual(['select_files', undefined])
+    expect(tauri.invoke.mock.calls[0]).toEqual(['app_info'])
+    expect(tauri.invoke.mock.calls[1]).toEqual(['select_files'])
     expect(tauri.invoke.mock.calls[2]).toEqual(['show_item', { path: 'C:\\a\\b.txt' }])
     expect(tauri.invoke.mock.calls[3]).toEqual(['save_text_file', { defaultName: '方案.md', content: '# 内容' }])
     expect(tauri.invoke.mock.calls[4]).toEqual(['daemon_log_tail', { lines: 120 }])
@@ -137,7 +159,7 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     expect(tauri.invoke.mock.calls[6]).toEqual(['check_update', { force: false }])
     expect(tauri.invoke.mock.calls[7]).toEqual(['updates_skip', { version: '1.3.50' }])
     expect(tauri.invoke.mock.calls[8]).toEqual(['updates_set_channel', { channel: 'beta' }])
-    expect(tauri.invoke.mock.calls[9]).toEqual(['updates_install', undefined])
+    expect(tauri.invoke.mock.calls[9]).toEqual(['updates_install'])
     expect(tauri.invoke.mock.calls[10]).toEqual(['startup_set', { enabled: true }])
     expect(tauri.invoke.mock.calls[11]).toEqual(['shortcuts_set', { bindings: { screenshot: 'Ctrl+Shift+A' } }])
     expect(tauri.invoke.mock.calls[12]).toEqual(['assets_thumbnail', { path: 'C:\\img.png' }])
@@ -151,7 +173,7 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     const lan = { mode: 'lan', host: '127.0.0.1', port: 8765 }
     expect(tauri.invoke.mock.calls[17]).toEqual(['connection_set', { update: lan }])
     expect(tauri.invoke.mock.calls[18]).toEqual(['connection_test', { update: lan }])
-    expect(tauri.invoke.mock.calls[19]).toEqual(['daemon_connect', undefined])
+    expect(tauri.invoke.mock.calls[19]).toEqual(['daemon_connect'])
     // params/options 经 toIpcPayload 归一化（保证可结构化克隆）；缺省 options 传 null。
     expect(tauri.invoke.mock.calls[20]).toEqual([
       'daemon_request',
@@ -185,7 +207,17 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     ] as const) {
       expect(typeof api[key], key).toBe('function')
     }
-    for (const group of ['updates', 'accel', 'app', 'system', 'assets', 'project', 'web', 'daemon', 'connection'] as const) {
+    for (const group of [
+      'updates',
+      'accel',
+      'app',
+      'system',
+      'assets',
+      'project',
+      'web',
+      'daemon',
+      'connection'
+    ] as const) {
       expect(typeof api[group], group).toBe('object')
     }
   })
@@ -328,12 +360,12 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     expect(tauri.invoke.mock.calls).toEqual([
       ['browser_open', { url: 'https://example.com/' }],
       ['browser_set_bounds', { x: 12, y: 34, width: 560, height: 420 }],
-      ['browser_hide', undefined],
-      ['browser_close', undefined],
-      ['browser_reload', undefined],
-      ['browser_stop', undefined],
-      ['browser_back', undefined],
-      ['browser_forward', undefined]
+      ['browser_hide'],
+      ['browser_close'],
+      ['browser_reload'],
+      ['browser_stop'],
+      ['browser_back'],
+      ['browser_forward']
     ])
 
     const onState = vi.fn()
@@ -357,12 +389,7 @@ describe('tauri-bridge：Tauri 运行时适配', () => {
     await accel.install()
     await accel.importLocal()
     await accel.remove()
-    expect(tauri.invoke.mock.calls).toEqual([
-      ['accel_status', undefined],
-      ['accel_install', undefined],
-      ['accel_import', undefined],
-      ['accel_remove', undefined]
-    ])
+    expect(tauri.invoke.mock.calls).toEqual([['accel_status'], ['accel_install'], ['accel_import'], ['accel_remove']])
 
     const onStatus = vi.fn()
     accel.onStatus(onStatus)

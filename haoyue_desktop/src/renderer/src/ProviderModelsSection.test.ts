@@ -87,4 +87,3 @@ describe('ProviderModelsSection', () => {
     expect(wrapper.emitted('registerAll')).toHaveLength(1)
   })
 })
-

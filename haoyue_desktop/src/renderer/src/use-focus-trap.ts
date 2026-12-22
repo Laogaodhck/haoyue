@@ -1,8 +1,12 @@
 import { nextTick, onBeforeUnmount, watch } from 'vue'
 
 const FOCUSABLE_SELECTOR = [
-  'a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]:not([tabindex="-1"])'
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])'
 ].join(',')
 
 /**
@@ -15,8 +19,9 @@ export function useFocusTrap(isOpen: () => boolean, container: () => HTMLElement
   function focusables(): HTMLElement[] {
     const root = container()
     if (!root) return []
-    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-      .filter((element) => !element.hasAttribute('hidden') && element.getClientRects().length > 0)
+    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (element) => !element.hasAttribute('hidden') && element.getClientRects().length > 0
+    )
   }
 
   function onKeydown(event: KeyboardEvent): void {
@@ -46,19 +51,23 @@ export function useFocusTrap(isOpen: () => boolean, container: () => HTMLElement
     previousFocus = null
   }
 
-  watch(isOpen, (open) => {
-    if (open) {
-      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      document.addEventListener('keydown', onKeydown)
-      void nextTick(() => {
-        const items = focusables()
-        const root = container()
-        ;(items[0] ?? root)?.focus?.({ preventScroll: true })
-      })
-    } else {
-      release()
-    }
-  }, { immediate: true })
+  watch(
+    isOpen,
+    (open) => {
+      if (open) {
+        previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        document.addEventListener('keydown', onKeydown)
+        void nextTick(() => {
+          const items = focusables()
+          const root = container()
+          ;(items[0] ?? root)?.focus?.({ preventScroll: true })
+        })
+      } else {
+        release()
+      }
+    },
+    { immediate: true }
+  )
 
   onBeforeUnmount(release)
 }

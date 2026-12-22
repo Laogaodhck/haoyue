@@ -48,9 +48,14 @@ export function createEmptyThread(projectId?: string): ThreadItem {
     }
   }
 }
-export const pathName = (path: string): string => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path
+export const pathName = (path: string): string =>
+  path
+    .replace(/[\\/]+$/, '')
+    .split(/[\\/]/)
+    .pop() || path
 export const normalizePath = (path: string): string => path.replace(/\\/g, '/').replace(/\/$/, '').toLocaleLowerCase()
-export const samePath = (left?: string, right?: string): boolean => Boolean(left && right && normalizePath(left) === normalizePath(right))
+export const samePath = (left?: string, right?: string): boolean =>
+  Boolean(left && right && normalizePath(left) === normalizePath(right))
 
 export interface RuntimeSessionHeader {
   id: string
@@ -121,16 +126,14 @@ export interface RuntimeModelCatalogItem {
 export function normalizeReasoningLevel(value?: string): ReasoningLevel {
   const normalized = value?.toLocaleLowerCase()
   return Object.values(ReasoningLevel).includes(normalized as ReasoningLevel)
-    ? normalized as ReasoningLevel
+    ? (normalized as ReasoningLevel)
     : ReasoningLevel.High
 }
 
 export function formatPromptWithFiles(content: string, files?: FileAttachment[]): string {
   if (!files || files.length === 0) return content
 
-  const fileLines = files
-    .map((file) => `- 文件名: "${file.name}" | 绝对路径: "${file.path}"`)
-    .join('\n')
+  const fileLines = files.map((file) => `- 文件名: "${file.name}" | 绝对路径: "${file.path}"`).join('\n')
 
   const header = `[用户已附加以下本地文件。请直接根据任务需求调用相应的工具（如 read_file、bash 等）读取和处理这些文件，无需让用户手动提供文件路径]：\n${fileLines}`
 
@@ -192,7 +195,29 @@ export function fileBadgeText(ext?: string): string {
 export function fileExtClass(ext?: string): string {
   const e = (ext || '').toLowerCase()
   if (e === 'pdf') return 'badge-pdf'
-  if (['ts', 'js', 'py', 'cs', 'cpp', 'c', 'go', 'rs', 'java', 'vue', 'json', 'html', 'css', 'sql', 'sh', 'bat', 'ps1', 'dart'].includes(e)) return 'badge-code'
+  if (
+    [
+      'ts',
+      'js',
+      'py',
+      'cs',
+      'cpp',
+      'c',
+      'go',
+      'rs',
+      'java',
+      'vue',
+      'json',
+      'html',
+      'css',
+      'sql',
+      'sh',
+      'bat',
+      'ps1',
+      'dart'
+    ].includes(e)
+  )
+    return 'badge-code'
   if (['doc', 'docx', 'txt', 'md', 'rtf', 'odt'].includes(e)) return 'badge-doc'
   if (['xls', 'xlsx', 'csv', 'tsv'].includes(e)) return 'badge-sheet'
   if (['ppt', 'pptx'].includes(e)) return 'badge-slide'
@@ -213,8 +238,10 @@ export function hydrateMessages(saved: RuntimeSession, offset = 0): ChatMessage[
       const assistant = messages.findLast((message) => message.role === 'assistant')
       if (assistant && item.toolName) {
         assistant.tools ??= []
-        const tool = assistant.tools.find((activity) =>
-          Boolean(item.toolCallId) && (activity.callId === item.toolCallId || activity.id === item.toolCallId))
+        const tool = assistant.tools.find(
+          (activity) =>
+            Boolean(item.toolCallId) && (activity.callId === item.toolCallId || activity.id === item.toolCallId)
+        )
         const hydrated: ToolActivity = tool ?? {
           id: item.toolCallId ?? `${saved.id}:tool:${ordinal}`,
           callId: item.toolCallId,
@@ -255,9 +282,10 @@ export function hydrateMessages(saved: RuntimeSession, offset = 0): ChatMessage[
         state: 'done'
       })),
       state: item.role === 'assistant' ? 'done' : undefined,
-      createdAt: typeof item.timestamp === 'number' && item.timestamp > 0
-        ? item.timestamp
-        : new Date(saved.createdAt).getTime() + index
+      createdAt:
+        typeof item.timestamp === 'number' && item.timestamp > 0
+          ? item.timestamp
+          : new Date(saved.createdAt).getTime() + index
     })
   })
   return messages
@@ -323,7 +351,7 @@ export function sessionStats(saved: RuntimeSession): ThreadStats {
  */
 export function formatContextRatio(lastRoundInputTokens?: number, contextWindow?: number): string {
   if (!lastRoundInputTokens || !contextWindow || lastRoundInputTokens <= 0 || contextWindow <= 0) return ''
-  return ` | 上下文 ${Math.min(999, Math.round(lastRoundInputTokens / contextWindow * 100))}%`
+  return ` | 上下文 ${Math.min(999, Math.round((lastRoundInputTokens / contextWindow) * 100))}%`
 }
 
 /**
@@ -390,19 +418,16 @@ export function rememberActiveThreadId(id: string): void {
   try {
     if (id) localStorage.setItem(ACTIVE_THREAD_STORAGE_KEY, id)
     else localStorage.removeItem(ACTIVE_THREAD_STORAGE_KEY)
-  } catch { /* 配额满不影响使用 */ }
+  } catch {
+    /* 配额满不影响使用 */
+  }
 }
 
-export function pickStartupThread(
-  threads: readonly ThreadItem[],
-  storedId: string
-): ThreadItem | undefined {
-  const stored = storedId
-    ? threads.find((thread) => thread.id === storedId && !thread.archived)
-    : undefined
-  return stored ?? threads
-    .filter((thread) => !thread.archived)
-    .sort((left, right) => right.updatedAt - left.updatedAt)[0]
+export function pickStartupThread(threads: readonly ThreadItem[], storedId: string): ThreadItem | undefined {
+  const stored = storedId ? threads.find((thread) => thread.id === storedId && !thread.archived) : undefined
+  return (
+    stored ?? threads.filter((thread) => !thread.archived).sort((left, right) => right.updatedAt - left.updatedAt)[0]
+  )
 }
 
 /** 取消任意会话的运行回合（侧栏行内取消）；终态由 daemon 事件收敛。 */
@@ -413,7 +438,11 @@ export async function cancelThreadTurn(
   if (!thread.running) return
   const params = cancelParams(thread)
   if (!params) return
-  try { await send('agent.cancel', { ...params }) } catch { /* terminal event settles */ }
+  try {
+    await send('agent.cancel', { ...params })
+  } catch {
+    /* terminal event settles */
+  }
 }
 
 export function messageMatches(message: ChatMessage, query: string): boolean {
@@ -423,10 +452,12 @@ export function messageMatches(message: ChatMessage, query: string): boolean {
   // the facts in a coding session; searching the answer text only hides them.
   if (message.content.toLocaleLowerCase().includes(normalized)) return true
   if (message.thinking?.toLocaleLowerCase().includes(normalized)) return true
-  return (message.tools ?? []).some((tool) =>
-    tool.name.toLocaleLowerCase().includes(normalized)
-    || (tool.detail ?? '').toLocaleLowerCase().includes(normalized)
-    || (tool.args ?? '').toLocaleLowerCase().includes(normalized))
+  return (message.tools ?? []).some(
+    (tool) =>
+      tool.name.toLocaleLowerCase().includes(normalized) ||
+      (tool.detail ?? '').toLocaleLowerCase().includes(normalized) ||
+      (tool.args ?? '').toLocaleLowerCase().includes(normalized)
+  )
 }
 
 export function phaseLabel(status: string): string {
@@ -517,16 +548,27 @@ export function classifyModelError(detail: string): ErrorCardMeta {
       suggestion: '模型响应过慢或网络不畅：可直接重试；若持续超时请检查网络或代理设置。'
     }
   }
-  if (d.includes('network') || d.includes('socket') || d.includes('econn')
-    || d.includes('connection') || d.includes('unreachable') || d.includes('dns')
-    || d.includes('getaddrinfo')) {
+  if (
+    d.includes('network') ||
+    d.includes('socket') ||
+    d.includes('econn') ||
+    d.includes('connection') ||
+    d.includes('unreachable') ||
+    d.includes('dns') ||
+    d.includes('getaddrinfo')
+  ) {
     return {
       title: '网络连接失败',
       suggestion: '无法连接到模型服务：检查网络或代理设置后重试。'
     }
   }
-  if (d.includes('no provider') || d.includes('not configured') || d.includes('未配置')
-    || d.includes('no candidates') || d.includes('no enabled')) {
+  if (
+    d.includes('no provider') ||
+    d.includes('not configured') ||
+    d.includes('未配置') ||
+    d.includes('no candidates') ||
+    d.includes('no enabled')
+  ) {
     return {
       title: '模型未配置',
       suggestion: '当前没有可用的模型候选：到设置中添加并启用至少一个服务商。'
@@ -591,18 +633,27 @@ export function classifyTurnFailure(error: unknown): TurnFailureKind {
   // 请求超时由 daemon-client 明确写成「请求超时：Runtime 在 N 秒内未响应」，
   // 它要的是「再等等或看日志」，不是「重连后台」。
   if (detail.includes('请求超时') || text.includes('no response within')) return 'first_event_timeout'
-  if (text.includes('unable to connect') || text.includes('connection failed')
-    || text.includes('connection closed') || text.includes('disconnected')
-    || text.includes('handshake') || text.includes('authentication')
-    || text.includes('econnrefused') || text.includes('enoent') || text.includes('versionmismatch')
-    || text.includes('协议版本不兼容'))
+  if (
+    text.includes('unable to connect') ||
+    text.includes('connection failed') ||
+    text.includes('connection closed') ||
+    text.includes('disconnected') ||
+    text.includes('handshake') ||
+    text.includes('authentication') ||
+    text.includes('econnrefused') ||
+    text.includes('enoent') ||
+    text.includes('versionmismatch') ||
+    text.includes('协议版本不兼容')
+  )
     return 'daemon_unreachable'
   return 'request_failed'
 }
 
 const TURN_FAILURE_LEADS: Record<TurnFailureKind, string> = {
-  daemon_unreachable: '浩玥后台（daemon）未运行或连接已断开，消息没有送出。可点击重连；反复失败请到 设置 → 诊断 打开后台日志查看原因。',
-  first_event_timeout: '后台已收到请求，但在期限内没有回第一个字。本地大模型首次加载权重、或显卡不足时这会持续几分钟——可以先看 设置 → 诊断 里的后台日志确认进展。',
+  daemon_unreachable:
+    '浩玥后台（daemon）未运行或连接已断开，消息没有送出。可点击重连；反复失败请到 设置 → 诊断 打开后台日志查看原因。',
+  first_event_timeout:
+    '后台已收到请求，但在期限内没有回第一个字。本地大模型首次加载权重、或显卡不足时这会持续几分钟——可以先看 设置 → 诊断 里的后台日志确认进展。',
   request_failed: '这一回合失败了。可点击重试；若持续失败请展开技术详情定位原因。'
 }
 
@@ -613,7 +664,11 @@ const TURN_FAILURE_LEADS: Record<TurnFailureKind, string> = {
 export function formatTurnFailure(error: unknown): { content: string; detail: string; kind: TurnFailureKind } {
   const kind = classifyTurnFailure(error)
   const detail = error instanceof Error ? error.message : String(error ?? '')
-  return { kind, detail, content: `${TURN_FAILURE_LEADS[kind]}\n\n${ERROR_DETAIL_MARKER}\n\`\`\`text\n${detail}\n\`\`\`` }
+  return {
+    kind,
+    detail,
+    content: `${TURN_FAILURE_LEADS[kind]}\n\n${ERROR_DETAIL_MARKER}\n\`\`\`text\n${detail}\n\`\`\``
+  }
 }
 
 /**
@@ -626,7 +681,7 @@ export function buildConversationMarkdown(thread: ThreadItem, exportedAt = Date.
     '',
     `> 导出时间：${formatMessageTime(exportedAt) || new Date(exportedAt).toISOString()}`,
     `> 消息数：${thread.messages.length}`,
-    '',
+    ''
   ]
   for (const message of thread.messages) {
     const who = message.role === 'user' ? '用户' : '助手'
@@ -674,7 +729,9 @@ export function conversationExportFileName(title: string | undefined, now = new 
 export function resolveModelRef(arg: string, models: readonly string[]): string | null {
   const query = arg.trim().toLocaleLowerCase()
   if (!query) return null
-  return models.find((model) => model.toLocaleLowerCase() === query)
-    ?? models.find((model) => model.toLocaleLowerCase().includes(query))
-    ?? null
+  return (
+    models.find((model) => model.toLocaleLowerCase() === query) ??
+    models.find((model) => model.toLocaleLowerCase().includes(query)) ??
+    null
+  )
 }

@@ -1,9 +1,26 @@
 <script setup lang="ts">
 import { daemonRequest } from './daemon-rpc'
 import {
-  ArrowDown, Check, ChevronDown, ChevronUp, Circle, CornerDownLeft,
-  FolderOpen, History, LoaderCircle, MoreHorizontal, PanelRight,
-  RefreshCw, Search, ShieldAlert, Telescope, TerminalSquare, Trash2, Sparkles, Undo2, X
+  ArrowDown,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  CornerDownLeft,
+  FolderOpen,
+  History,
+  LoaderCircle,
+  MoreHorizontal,
+  PanelRight,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Telescope,
+  TerminalSquare,
+  Trash2,
+  Sparkles,
+  Undo2,
+  X
 } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import type { AppearanceTheme, AppInfo, DaemonState } from '../../shared/ipc'
@@ -32,39 +49,51 @@ import TaskSettingsDialog from './components/TaskSettingsDialog.vue'
 import TaskStepList from './components/TaskStepList.vue'
 import WelcomeEmpty from './components/WelcomeEmpty.vue'
 import type { TaskStep } from './task-planner'
-import { buildConversationItems, buildActiveThreadSteps, buildBranchThread, branchKeepCount, branchTitleOf, type ConversationItem } from './conversation-view'
+import { buildConversationItems, buildActiveThreadSteps, type ConversationItem } from './conversation-view'
 import { createMeasureDirective } from './v-measure'
 import { useGlobalShortcuts } from './use-global-shortcuts'
 import { collectUnrevertibleTools } from './task-monitor'
 import { confirmAction } from './confirmation'
 import { createWorkspaceFileSuggester } from './workspace-files'
-import { finalizeAssistantBubbles, preserveTruncatedVersions } from './conversation-state'
 import { isForbiddenProjectPath } from './project-paths'
 import { RUNTIME_RECONNECT_ATTEMPTS } from './runtime-reconnect'
 import { ReasoningLevel } from './types'
-import type { ChatMessage, FileAttachment, ImageAttachment, ProjectItem, QueuedMessage, SessionSearchHit, ThreadItem, WorkDockTab } from './types'
+import type {
+  ChatMessage,
+  FileAttachment,
+  ImageAttachment,
+  ProjectItem,
+  QueuedMessage,
+  ThreadItem,
+  WorkDockTab
+} from './types'
 import {
-  cancelParams, cancelThreadTurn, createEmptyThread, formatContextRatio, formatInferenceFootnote,
-  formatPreloadLabel, formatPromptWithFiles, formatTurnFailure,
-  hydrateMessages, loadStoredActiveThreadId, makeId, messageMatches, normalizeReasoningLevel,
-  pathName, pickStartupThread, plainImages, queuedImageUrl, queuedMessagePreview,
-  rememberActiveThreadId, samePath, sessionScope, sessionStats, updateThreadTitle,
+  cancelParams,
+  cancelThreadTurn,
+  formatContextRatio,
+  formatInferenceFootnote,
+  formatPreloadLabel,
+  formatPromptWithFiles,
+  makeId,
+  messageMatches,
+  plainImages,
+  queuedImageUrl,
+  queuedMessagePreview,
+  rememberActiveThreadId,
+  sessionScope
 } from './app-helpers'
 import { useDesktopIntegrations } from './use-desktop-integrations'
 import type { SettingsSection } from './settings-sections'
 import { createChatActions } from './app-actions'
+import { createRunMessageTurn, regenerateMessage as regenerateMessageAction } from './app-turn-runner'
+import { createRuntimeStateLoader } from './app-runtime-loader'
 import { readScrollPosition, saveScrollPosition } from './scroll-memory'
 import { dropDraft, loadDrafts, persistDrafts as persistDraftsToStorage } from './thread-drafts'
 import { createViewHistory } from './view-history'
 import { createConversationSearch } from './conversation-search'
 import { useConversationScroll } from './use-conversation-scroll'
-import { openBackgroundTaskSession, openSessionHit, type SessionOpenerDeps } from './session-opener'
-import type { RuntimeModelCatalogItem, RuntimeProject, RuntimeSession, RuntimeWorkspace } from './app-helpers'
-import {
-  imageSourceKey, loadEarlierMessages as loadEarlierMessagesFromStore,
-  reloadThreadSession as reloadThreadSessionFromStore,
-  requestSessionImageBytes, SESSION_PAGE_SIZE, sessionImageSources
-} from './session-sync'
+import type { RuntimeModelCatalogItem } from './app-helpers'
+import { imageSourceKey, requestSessionImageBytes, sessionImageSources } from './session-sync'
 import { createThreadActions } from './thread-actions'
 import { createDaemonEventHandler } from './daemon-event-handler'
 import { createEvolutionController } from './evolution-controller'
@@ -74,6 +103,7 @@ import { createWorkDockController } from './work-dock'
 import { createMonitorPreferences } from './monitor-preferences'
 import { createRuntimeReconnect } from './runtime-reconnect'
 import { createRuntimeRecovery, type ConfigAnomaly } from './runtime-recovery'
+import { createThreadNavigation, type AppPage } from './app-thread-navigation'
 
 // The daemon starts a chat turn within milliseconds of receiving the request,
 // so a request that produces no event at all within this window is stuck (for
@@ -97,7 +127,6 @@ const appInfo = ref<AppInfo>({
   documentsPath: '',
   userProfilePath: ''
 })
-type AppPage = 'main' | 'settings' | 'extensions' | 'archived' | 'scheduled' | 'knowledge' | 'rules-memory' | 'assets'
 
 const sidebarOpen = ref(true)
 const activePage = ref<AppPage>('main')
@@ -113,7 +142,8 @@ const taskSettingsThreadId = ref('')
 const activePropertiesProject = ref<ProjectItem | null>(null)
 const storedTheme = localStorage.getItem('haoyue-theme')
 const theme = ref<AppearanceTheme>(
-  storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'system' ? storedTheme : 'system')
+  storedTheme === 'light' || storedTheme === 'dark' || storedTheme === 'system' ? storedTheme : 'system'
+)
 const daemonState = ref<DaemonState>({ connected: false, endpoint: '' })
 const reconnecting = ref(false)
 const reconnectAttempt = ref(0)
@@ -191,12 +221,13 @@ const conversationSelectionToken = { value: 0 }
 const activeThread = computed(() => threads.value.find((thread) => thread.id === activeThreadId.value))
 
 /** 豆包式空态：会话为空（无任务或任务无消息）且运行时在线时，输入框悬浮居中。 */
-const isComposerHero = computed(() =>
-  activePage.value === 'main' &&
-  !conversationLoading.value &&
-  !conversationLoadError.value &&
-  daemonState.value.connected &&
-  !(activeThread.value && activeThread.value.messages.length > 0)
+const isComposerHero = computed(
+  () =>
+    activePage.value === 'main' &&
+    !conversationLoading.value &&
+    !conversationLoadError.value &&
+    daemonState.value.connected &&
+    !(activeThread.value && activeThread.value.messages.length > 0)
 )
 
 /** H19: long phases (compaction/verify) show elapsed seconds so they don't read as frozen.
@@ -204,15 +235,25 @@ const isComposerHero = computed(() =>
 const phaseStartedAt = ref(0)
 const phaseElapsedSeconds = ref(0)
 let phaseTimer: ReturnType<typeof setInterval> | undefined
-watch(() => activeThread.value?.phase, (phase) => {
-  if (phaseTimer) { clearInterval(phaseTimer); phaseTimer = undefined }
-  if (!phase) { phaseStartedAt.value = 0; phaseElapsedSeconds.value = 0; return }
-  phaseStartedAt.value = Date.now()
-  phaseElapsedSeconds.value = 0
-  phaseTimer = setInterval(() => {
-    phaseElapsedSeconds.value = Math.floor((Date.now() - phaseStartedAt.value) / 1000)
-  }, 1000)
-})
+watch(
+  () => activeThread.value?.phase,
+  (phase) => {
+    if (phaseTimer) {
+      clearInterval(phaseTimer)
+      phaseTimer = undefined
+    }
+    if (!phase) {
+      phaseStartedAt.value = 0
+      phaseElapsedSeconds.value = 0
+      return
+    }
+    phaseStartedAt.value = Date.now()
+    phaseElapsedSeconds.value = 0
+    phaseTimer = setInterval(() => {
+      phaseElapsedSeconds.value = Math.floor((Date.now() - phaseStartedAt.value) / 1000)
+    }, 1000)
+  }
+)
 
 const {
   candidates: evolutionCandidates,
@@ -223,17 +264,13 @@ const {
   feedbackNegative
 } = createEvolutionController(() => activeThread.value?.sessionId)
 
-const {
-  editingUserMessage,
-  editMessageModifiedFiles,
-  editMessageDialogOpen,
-  onEditUserMessage,
-  handleEditConfirm
-} = createMessageEditing({ activeThread, projects, appInfo, composer })
+const { editingUserMessage, editMessageModifiedFiles, editMessageDialogOpen, onEditUserMessage, handleEditConfirm } =
+  createMessageEditing({ activeThread, projects, appInfo, composer })
 
 const activeReasoningLevel = computed(() => activeThread.value?.reasoningLevel ?? ReasoningLevel.High)
-const activeModelSupportsImages = computed(() =>
-  modelCatalog.value.find((model) => model.ref === activeModel.value)?.capabilities?.vision === true)
+const activeModelSupportsImages = computed(
+  () => modelCatalog.value.find((model) => model.ref === activeModel.value)?.capabilities?.vision === true
+)
 const activeImageSources = computed<Record<string, string>>(() => {
   const sources: Record<string, string> = {}
   const thread = activeThread.value
@@ -255,13 +292,13 @@ const activeProject = computed(() => {
 })
 /** 首屏窗口之前还有多少条历史消息（决定「加载更早」按钮的文案与可见性）。 */
 const earlierMessageCount = computed(() => activeThread.value?.sessionFirstIndex ?? 0)
-const globalTaskActive = computed(() => activeThread.value ? !activeThread.value.projectId : !selectedProjectId.value)
+const globalTaskActive = computed(() => (activeThread.value ? !activeThread.value.projectId : !selectedProjectId.value))
 
 const composerCaption = computed(() => {
-
   if (conversationLoading.value) return '正在读取会话历史…'
   // H24: surface the offline state before the user hits send, not after.
-  if (!daemonState.value.connected) return reconnecting.value ? '正在重连 Haoyue Runtime…' : 'Haoyue Runtime 未连接，请点击右上角按钮重连后再发送。'
+  if (!daemonState.value.connected)
+    return reconnecting.value ? '正在重连 Haoyue Runtime…' : 'Haoyue Runtime 未连接，请点击右上角按钮重连后再发送。'
   if (!activeThread.value) return '新任务：直接输入开始对话。'
   if (activeThread.value.archived) return '此任务已归档，发送消息后将自动恢复并继续对话。'
   // H13: an empty task has no stats yet — zero noise instead of "0 轮 · 0 步 | 缓存命中 — |…"。
@@ -271,14 +308,11 @@ const composerCaption = computed(() => {
     typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString() : '—'
   const totalInputTokens = stats?.totalInputTokens ?? 0
   const cachedInputTokens = stats?.cachedInputTokens ?? 0
-  const cacheRate = totalInputTokens > 0
-    ? `${Math.min(100, Math.round(cachedInputTokens / totalInputTokens * 100))}%`
-    : '—'
+  const cacheRate =
+    totalInputTokens > 0 ? `${Math.min(100, Math.round((cachedInputTokens / totalInputTokens) * 100))}%` : '—'
   const outputTokens = stats?.outputTokens ?? 0
   const outputElapsedMs = stats?.outputElapsedMs ?? 0
-  const speed = outputTokens > 0 && outputElapsedMs > 0
-    ? (outputTokens / (outputElapsedMs / 1000)).toFixed(1)
-    : '—'
+  const speed = outputTokens > 0 && outputElapsedMs > 0 ? (outputTokens / (outputElapsedMs / 1000)).toFixed(1) : '—'
   // 上下文占用比例：只按最近一轮单次 prompt 规模 ÷ 模型窗口（累计口径会随轮数虚涨）。
   const contextWindow = modelCatalog.value.find((model) => model.ref === activeModel.value)?.contextWindow ?? 0
   const contextRatio = formatContextRatio(stats?.lastRoundInputTokens, contextWindow)
@@ -290,15 +324,17 @@ const settingsThread = computed(() => threads.value.find((thread) => thread.id =
 const settingsProject = computed(() => projects.value.find((project) => project.id === settingsThread.value?.projectId))
 // 启动预热提示（Failed 时说清「不影响使用」）；断连时进度失去意义——daemon 可能已重启。
 const modelPreloadLabel = computed(() => formatPreloadLabel(modelPreload.value))
-watch(() => daemonState.value.connected, (connected) => {
-  if (connected) return
-  modelPreload.value = null
-  // 断连后审批回传必然失败：留着弹窗会让「拒绝/允许」和 Esc 都变成无效点击。
-  // daemon 侧会按超时拒绝收场，这里直接收掉本地弹窗。
-  for (const thread of threads.value) thread.pendingApproval = undefined
-})
-const conversationTitle = computed(() =>
-  activeThread.value?.title || activeProject.value?.name || '任务')
+watch(
+  () => daemonState.value.connected,
+  (connected) => {
+    if (connected) return
+    modelPreload.value = null
+    // 断连后审批回传必然失败：留着弹窗会让「拒绝/允许」和 Esc 都变成无效点击。
+    // daemon 侧会按超时拒绝收场，这里直接收掉本地弹窗。
+    for (const thread of threads.value) thread.pendingApproval = undefined
+  }
+)
+const conversationTitle = computed(() => activeThread.value?.title || activeProject.value?.name || '任务')
 const runtimeConnectionLabel = computed(() => {
   if (reconnecting.value) return `正在重连 ${reconnectAttempt.value}/${RUNTIME_RECONNECT_ATTEMPTS}`
   return 'Runtime 离线'
@@ -346,7 +382,6 @@ const {
 /** 固定模式默认展示 = 展示：打开右栏时默认选中任务监控页签。 */
 watch(workDockOpen, (open) => applyMonitorDefaultTab(open, workDockTab))
 
-
 // 历史消息的图片只有元数据进入渲染端（session.get 不内联 base64）：这里按当前任务
 // 可见的图片排队按需取回，同一张图并发只会发一次 RPC。
 watchEffect(() => {
@@ -360,108 +395,38 @@ watchEffect(() => {
 let unsubscribeEvent: (() => void) | undefined
 let unsubscribeState: (() => void) | undefined
 
-function applyTheme(value: AppearanceTheme): void {
-  theme.value = value
-  document.documentElement.dataset.theme = value
-  localStorage.setItem('haoyue-theme', value)
-  void window.haoyue.setTheme(value)
-}
-
-async function handleScheduleUpdated(): Promise<void> {
-  if (!daemonState.value.connected) return
-  await refreshAllProjectSessions().catch(() => undefined)
-}
-
-async function loadRuntimeState(): Promise<void> {
-  try {
-    await migrateStoredProjects()
-    void refreshEvolutionCandidates() // restore the candidate banner after reconnect
-    const [projectResponse, modelResponse, workspaceResponse, modeResponse, catalogResponse, configStatusResponse, agentConfigResponse] = await Promise.all([
-      daemonRequest('project.list'),
-      daemonRequest('model.list'),
-      daemonRequest('workspace.get'),
-      daemonRequest('agent.mode.get'),
-      daemonRequest('model.catalog'),
-      daemonRequest('config.status').catch(() => null),
-      daemonRequest('agent.config.get').catch(() => null)
-    ])
-    if (configStatusResponse) {
-      try {
-        const status = JSON.parse(configStatusResponse.data) as {
-          hasAnomaly: boolean
-          detail?: string
-          configFile?: string
-          backupFile?: string
-          secretWarnings?: string[]
-        }
-        secretWarnings.value = status.secretWarnings ?? []
-        if (status.hasAnomaly) {
-          configAnomaly.value = status
-        } else {
-          configAnomaly.value = null
-        }
-      } catch { /* ignore parse error */ }
-    }
-    projects.value = (JSON.parse(projectResponse.data) as RuntimeProject[]).map((project) => ({
-      id: project.id,
-      name: project.name || pathName(project.path),
-      path: project.path,
-      loaded: false
-    }))
-    await removeInvalidProjectRows()
-    const available = JSON.parse(modelResponse.data) as string[]
-    const catalog = JSON.parse(catalogResponse.data) as RuntimeModelCatalogItem[]
-    const workspace = JSON.parse(workspaceResponse.data) as RuntimeWorkspace
-    const currentProject = projects.value.find((project) => samePath(project.path, workspace.path))
-    if (currentProject && workspace.name) currentProject.name = workspace.name
-    runtimeWorkspacePath.value = workspace.path
-    if (!projects.value.some((project) => project.id === selectedProjectId.value))
-      selectedProjectId.value = currentProject?.id ?? ''
-    models.value = available
-    modelCatalog.value = catalog
-    activeModel.value = catalog.find((model) => model.active)?.ref
-      ?? (available.length > 0
-        ? (available.includes(activeModel.value) ? activeModel.value : available[0] ?? '')
-        : '')
-    mode.value = modeResponse.data
-    if (agentConfigResponse) {
-      try {
-        const agentConfig = JSON.parse(agentConfigResponse.data) as { networkEnabled?: boolean }
-        globalNetworkEnabled.value = agentConfig.networkEnabled ?? true
-      } catch { /* 老版本 daemon 不回传该字段时保持默认为开 */ }
-    }
-    await refreshAllProjectSessions()
-    await migrateImplicitDocumentsProject()
-    await replayMissedTerminals()
-    await reconcileInterruptedTurns()
-
-    if (!activeThread.value) {
-      const recent = pickStartupThread(threads.value, loadStoredActiveThreadId())
-      if (recent) {
-        activeThreadId.value = recent.id
-        selectedProjectId.value = recent.projectId ?? ''
-        await selectThread(recent.id)
-      }
-    } else if (activeThread.value && !activeThread.value.sessionLoaded) {
-      await selectThread(activeThread.value.id)
-    }
-  } catch {
-    models.value = []
-    modelCatalog.value = []
-  }
-}
-
-const {
-  reconcileInterruptedTurns,
-  replayMissedTerminals,
-  handleRebuildConfig
-} = createRuntimeRecovery({
+const { applyTheme, handleScheduleUpdated, loadRuntimeState } = createRuntimeStateLoader({
+  theme,
+  daemonState,
+  projects,
+  threads,
+  activeThreadId,
+  selectedProjectId,
+  runtimeWorkspacePath,
+  models,
+  modelCatalog,
+  activeModel,
+  mode,
+  globalNetworkEnabled,
+  configAnomaly,
+  secretWarnings,
+  activeThread,
+  migrateStoredProjects,
+  refreshEvolutionCandidates: () => refreshEvolutionCandidates(),
+  removeInvalidProjectRows,
+  refreshAllProjectSessions,
+  migrateImplicitDocumentsProject,
+  replayMissedTerminals: () => replayMissedTerminals(),
+  reconcileInterruptedTurns: () => reconcileInterruptedTurns(),
+  selectThread: (id, fromHistory) => selectThread(id, fromHistory)
+})
+const { reconcileInterruptedTurns, replayMissedTerminals, handleRebuildConfig } = createRuntimeRecovery({
   daemonState,
   threads,
   activeThread,
   projects,
-  selectThread,
-  reloadThreadSession,
+  selectThread: (id) => selectThread(id),
+  reloadThreadSession: (thread, project) => reloadThreadSession(thread, project),
   scheduleQueuedDrain,
   configAnomaly,
   rebuildingConfig,
@@ -500,7 +465,10 @@ async function openWorkspace(): Promise<void> {
   if (!path) return
   if (isForbiddenProjectPath(path, appInfo.value.userProfilePath)) {
     // H14: window.alert is disabled in this Electron build — use the notification channel.
-    void window.haoyue?.notify?.('无法添加项目', '不能把用户主目录或 Haoyue 数据目录添加为项目，请选择具体的项目文件夹。')
+    void window.haoyue?.notify?.(
+      '无法添加项目',
+      '不能把用户主目录或 Haoyue 数据目录添加为项目，请选择具体的项目文件夹。'
+    )
     return
   }
   const project = await saveProject(ensureProject(path))
@@ -532,7 +500,7 @@ async function expertLabelFor(id: string): Promise<string> {
   if (expertNames.value[id]) return expertNames.value[id]
   try {
     const response = await daemonRequest('expert.list', {})
-    const experts = JSON.parse(response.data) as Array<{ id: string, name: string, avatar: string }>
+    const experts = JSON.parse(response.data) as Array<{ id: string; name: string; avatar: string }>
     const map: Record<string, string> = {}
     for (const expert of experts) map[expert.id] = `${expert.avatar} ${expert.name}`
     expertNames.value = map
@@ -542,7 +510,7 @@ async function expertLabelFor(id: string): Promise<string> {
   return expertNames.value[id] ?? id
 }
 
-function startExpertTask(expert: { id: string, name: string, avatar: string }): void {
+function startExpertTask(expert: { id: string; name: string; avatar: string }): void {
   closePage()
   newTask(selectedProjectId.value || undefined)
   const thread = activeThread.value
@@ -560,7 +528,10 @@ async function removeExpert(thread: ThreadItem): Promise<void> {
     try {
       await daemonRequest('session.update', {
         id: thread.sessionId,
-        ...sessionScope(thread, projects.value.find((item) => item.id === thread.projectId)),
+        ...sessionScope(
+          thread,
+          projects.value.find((item) => item.id === thread.projectId)
+        ),
         expertId: ''
       })
     } catch (error) {
@@ -608,215 +579,6 @@ function selectArchivedThread(id: string): void {
   void selectThread(id)
 }
 
-function newTask(projectId?: string): void {
-  const project = projectId ? projects.value.find((item) => item.id === projectId) : undefined
-  if (projectId && !project) return
-  // 当前任务已是「未开始的新任务」且目标作用域一致时直接复用，避免连点堆积空线程。
-  const current = activeThread.value
-  if (current && !current.sessionId && !current.running && current.messages.length === 0
-    && (current.projectId ?? undefined) === (project?.id ?? undefined)
-    && current.id === activeThreadId.value) {
-    selectedProjectId.value = project?.id ?? ''
-    void nextTick(() => composer.value?.focus())
-    return
-  }
-  // 先把当前输入框内容归档为旧任务草稿，再清空输入框，避免文字归属到新任务。
-  saveComposerDraft(current?.id)
-  composer.value?.setValue('')
-  const thread = createEmptyThread(project?.id)
-  threads.value.unshift(thread)
-  selectedProjectId.value = project?.id ?? ''
-  activeThreadId.value = thread.id
-  // Invalidate an in-flight session read for the previously selected task.
-  conversationSelectionToken.value++
-  conversationLoading.value = false
-  conversationLoadError.value = ''
-  void nextTick(() => composer.value?.focus())
-}
-
-async function branchFromMessage(message: ChatMessage): Promise<void> {
-  const currentThread = activeThread.value
-  if (!currentThread) return
-  const messageIndex = currentThread.messages.findIndex((m) => m.id === message.id)
-  if (messageIndex < 0) return
-
-  const project = projects.value.find((item) => item.id === currentThread.projectId)
-  const branchTitle = branchTitleOf(currentThread.title)
-  let newSessionId: string | undefined
-  if (currentThread.sessionId && daemonState.value.connected) {
-    // 后端按会话原始行序分叉：只有携带持久化行号后缀的消息才能安全分叉。
-    const keepCount = branchKeepCount(message.id)
-    if (keepCount === null) {
-      void window.haoyue?.notify?.('无法分叉', '该消息尚未与后端会话同步，请等待会话加载完成后重试。')
-      return
-    }
-    try {
-      const response = await daemonRequest('session.fork', {
-        id: currentThread.sessionId,
-        ...sessionScope(currentThread, project),
-        keepCount,
-        title: branchTitle
-      })
-      const data = JSON.parse(response.data) as { id: string }
-      newSessionId = data.id
-    } catch (err) {
-      // 分叉失败时不得本地伪造分支（会出现前端有历史、后端无会话的幽灵任务）。
-      void window.haoyue?.notify?.('分叉失败', err instanceof Error ? err.message : String(err))
-      return
-    }
-  }
-
-  const newThread = buildBranchThread({ currentThread, messageIndex, project, newSessionId, branchTitle, nextId: makeId })
-  threads.value.unshift(newThread)
-  await selectThread(newThread.id)
-  void nextTick(() => composer.value?.focus())
-}
-
-async function ensureRuntimeProject(project: ProjectItem): Promise<void> {
-  if (samePath(runtimeWorkspacePath.value, project.path)) return
-  const response = await daemonRequest('workspace.open', { path: project.path })
-  const opened = JSON.parse(response.data) as RuntimeWorkspace
-  project.path = opened.path
-  project.name = opened.name || project.name
-  await saveProject(project)
-  runtimeWorkspacePath.value = opened.path
-  mode.value = opened.mode
-}
-
-async function reloadThreadSession(thread: ThreadItem, project?: ProjectItem): Promise<void> {
-  await reloadThreadSessionFromStore(sessionSyncContext, thread, project)
-}
-
-/** 向前翻页并把视口锚回原来那条消息：前插会让旧内容整体下移。 */
-async function loadEarlier(): Promise<void> {
-  const thread = activeThread.value
-  if (!thread) return
-  const element = scrollArea.value
-  const heightBefore = element?.scrollHeight ?? 0
-  const topBefore = element?.scrollTop ?? 0
-  await loadEarlierMessagesFromStore(sessionSyncContext, thread, activeProject.value)
-  await nextTick()
-  const delta = (element?.scrollHeight ?? 0) - heightBefore
-  if (element && delta > 0) element.scrollTop = topBefore + delta
-}
-
-async function selectThread(id: string, fromHistory = false): Promise<void> {
-  const thread = threads.value.find((item) => item.id === id)
-  if (!thread) return
-  // 记录浏览历史（后退/前进用）。历史内部跳转不再入栈，否则会截断前进分支。
-  if (!fromHistory) viewHistory.record(id)
-  if (activeThread.value) saveComposerDraft(activeThread.value.id)
-  // 1.6 切走前记住阅读位；任务切换同时释放虚拟列表高度缓存（否则内存单调增长）。
-  if (activeThread.value) saveScrollPosition(activeThread.value.id, conversationScrollTop.value)
-  conversationScroll.clearHeights()
-  const project = projects.value.find((item) => item.id === thread.projectId)
-  if (thread.projectId && !project) return
-  const selectionToken = ++conversationSelectionToken.value
-  const needsLoad = Boolean(thread.sessionId && (!thread.sessionLoaded || !thread.running))
-  activeThreadId.value = id
-  activePage.value = 'main'
-  selectedProjectId.value = project?.id ?? ''
-  conversationLoadError.value = ''
-
-  if (needsLoad && !daemonState.value.connected) {
-    conversationLoading.value = false
-    conversationLoadError.value = '未连接到 Haoyue Runtime，请检查运行时状态或点击重试。'
-    return
-  }
-
-  conversationLoading.value = needsLoad
-  try {
-    if (project) await ensureRuntimeProject(project)
-    const scope = sessionScope(thread, project)
-    if (thread.sessionId && (!thread.sessionLoaded || !thread.running)) {
-      const response = await daemonRequest('session.get', {
-        id: thread.sessionId,
-        limit: SESSION_PAGE_SIZE,
-        ...scope
-      })
-      if (selectionToken !== conversationSelectionToken.value) return
-      // 让出事件循环，确保骨架屏平滑渲染、侧栏点击与拖拽无卡顿
-      await new Promise((resolve) => setTimeout(resolve, 0))
-      if (selectionToken !== conversationSelectionToken.value) return
-
-      const saved = JSON.parse(response.data) as RuntimeSession
-      const offset = saved.firstIndex ?? 0
-      thread.messages = hydrateMessages(saved, offset)
-      thread.sessionLoaded = true
-      thread.sessionTotal = saved.total ?? thread.messages.length
-      thread.sessionFirstIndex = offset
-      thread.sessionHasMore = Boolean(saved.hasMore)
-      thread.title = saved.title || thread.title
-      thread.archived = Boolean(saved.archived)
-      thread.reasoningLevel = normalizeReasoningLevel(saved.reasoningLevel)
-      thread.networkEnabled = saved.networkEnabled ?? true
-      thread.expertId = saved.expertId || undefined
-      if (saved.expertId) void expertLabelFor(saved.expertId).then((label) => { thread.expertLabel = label })
-      else thread.expertLabel = undefined
-      thread.stats = sessionStats(saved)
-    }
-  } catch (error) {
-    thread.sessionLoaded = false
-    if (selectionToken === conversationSelectionToken.value) {
-      conversationLoadError.value = error instanceof Error
-        ? error.message
-        : '无法读取此会话，请检查 Runtime 连接后重试。'
-    }
-  } finally {
-    if (selectionToken === conversationSelectionToken.value) {
-      conversationLoading.value = false
-    }
-  }
-  if (selectionToken !== conversationSelectionToken.value) return
-  // 无条件按目标任务的草稿回填（无草稿则清空），附件与文字一起恢复，避免上一个任务
-  // 的输入串扰到当前任务，也不再出现「切个任务附件就没了」的静默丢失（H5）。
-  const draft = composerDrafts.get(thread.id)
-  composer.value?.populate(draft?.text ?? '', draft?.images, draft?.files)
-  // 1.6 阅读位恢复：有记忆时回到原位置（原值直存，偏差 <1px）而不是无条件回底。
-  const restoreTop = readScrollPosition(thread.id)
-  if (restoreTop > 0) {
-    autoFollowConversation.value = false
-    await nextTick()
-    if (scrollArea.value) scrollArea.value.scrollTop = restoreTop
-  } else {
-    autoFollowConversation.value = true
-    await scrollToBottom(false, true)
-  }
-}
-
-async function goBack(): Promise<void> {
-  const target = viewHistory.back()
-  if (target) await selectThread(target, true)
-}
-
-async function goForward(): Promise<void> {
-  const target = viewHistory.forward()
-  if (target) await selectThread(target, true)
-}
-
-const sessionOpenerDeps = (): SessionOpenerDeps => ({
-  threads: threads.value,
-  projects: projects.value,
-  select: (threadId) => selectThread(threadId),
-  notify: (title, body) => { void window.haoyue?.notify?.(title, body) }
-})
-
-/** 后台任务面板「打开对应会话」。 */
-async function openTaskSession(payload: { sessionId: string; workspace?: string }): Promise<void> {
-  await openBackgroundTaskSession(payload, sessionOpenerDeps())
-}
-
-/** 计划任务「打开本次会话」：先退回主视图，再按 sessionId 载入。 */
-async function openScheduledRunSession(payload: { sessionId: string; workspace?: string }): Promise<void> {
-  closePage()
-  await openTaskSession(payload)
-}
-
-// 跨会话检索命中：本地列表没有该会话（未加载项目或已归档）时重建懒加载条目（见 session-opener.ts）。
-async function openSearchSession(hit: SessionSearchHit): Promise<void> {
-  await openSessionHit(hit, sessionOpenerDeps())
-}
-
 const conversationItems = computed<ConversationItem[]>(() =>
   buildConversationItems(activeThread.value?.messages ?? [], activeThread.value?.running === true)
 )
@@ -842,6 +604,48 @@ const scrollToBottom = conversationScroll.scrollToBottom
 const jumpToLatest = conversationScroll.jumpToLatest
 const virtualWindow = conversationScroll.virtualWindow
 
+const {
+  newTask,
+  branchFromMessage,
+  ensureRuntimeProject,
+  reloadThreadSession,
+  loadEarlier,
+  selectThread,
+  goBack,
+  goForward,
+  openTaskSession,
+  openScheduledRunSession,
+  openSearchSession
+} = createThreadNavigation({
+  threads,
+  projects,
+  activeThread,
+  activeThreadId,
+  selectedProjectId,
+  activePage,
+  runtimeWorkspacePath,
+  mode,
+  daemonState,
+  conversationSelectionToken,
+  conversationLoading,
+  conversationLoadError,
+  composerDrafts,
+  composer,
+  viewHistory,
+  conversationScroll,
+  conversationScrollTop,
+  saveScrollPosition,
+  readScrollPosition,
+  autoFollowConversation,
+  scrollArea,
+  scrollToBottom,
+  sessionSyncContext,
+  activeProject,
+  saveComposerDraft,
+  saveProject,
+  expertLabelFor,
+  closePage
+})
 const vMeasure = createMeasureDirective(recordMessageHeight)
 
 function continueAssistant(): void {
@@ -850,60 +654,31 @@ function continueAssistant(): void {
   void sendMessage('继续', [])
 }
 
-async function regenerateMessage(message: ChatMessage): Promise<void> {
-  const thread = activeThread.value
-  if (!thread || thread.running || !thread.sessionId) return
-  if (!await resumeThreadIfArchived(thread)) return
-  const index = thread.messages.findIndex((item) => item.id === message.id)
-  if (index < 0) return
-  // Re-run the turn from its user prompt: keep history through that prompt, then resend it.
-  let promptIndex = -1
-  for (let i = index; i >= 0; i--) {
-    if (thread.messages[i]?.role === 'user') { promptIndex = i; break }
-  }
-  if (promptIndex < 0) return
-  const promptMessage = thread.messages[promptIndex]
-  const prompt = promptMessage?.content ?? ''
-  const project = projects.value.find((item) => item.id === thread.projectId)
-  // 后端 session.truncate 按会话原始行序截断；本地合并视图（tool 行并入 assistant 气泡）
-  // 的索引与原始行号存在偏移，只有持久化消息 id 的后缀才携带权威行号。无法解析时中止，
-  // 绝不用本地猜测值截断，否则会造成会话历史错乱。
-  const match = promptMessage ? /^.*:(\d+)$/.exec(promptMessage.id) : null
-  if (!match?.[1]) {
-    void window.haoyue?.notify?.('无法重新生成', '该消息尚未与后端会话同步，请等待会话加载完成后重试。')
-    return
-  }
-  const keepCount = parseInt(match[1], 10) + 1
-  try {
-    await daemonRequest('session.truncate', {
-      id: thread.sessionId,
-      ...sessionScope(thread, project),
-      keepCount
-    })
-  } catch (err) {
-    void window.haoyue?.notify?.('无法重新生成', `会话截断失败：${err instanceof Error ? err.message : String(err)}`)
-    return
-  }
-  // 1.2 截断视图前保留被替换回复为会话内历史版本（可从 user 气泡「恢复历史回答」取回）。
-  preserveTruncatedVersions(thread, promptIndex + 1, 'regenerate')
-  thread.messages = thread.messages.slice(0, promptIndex + 1)
-  thread.phase = undefined
-  await sendMessage(prompt, [])
-}
-
+const regenerateMessage = (message: ChatMessage): Promise<void> =>
+  regenerateMessageAction(message, {
+    activeThread,
+    projects,
+    resumeThreadIfArchived,
+    sendMessage
+  })
 // 1.2 / 1.5 / 1.6 的会话级动作（删除撤销、版本恢复、slash 命令、会话导出）：
 // 处理逻辑在 app-actions（依赖注入、可单测），这里只装配回调与共享状态。
 const undoBarVisible = ref(false)
 const chatActions = createChatActions({
   getThread: () => activeThread.value ?? null,
-  setUndoVisible: (visible) => { undoBarVisible.value = visible },
+  setUndoVisible: (visible) => {
+    undoBarVisible.value = visible
+  },
   switchModel: (model) => void changeModel(model),
   switchMode: (nextMode) => void changeMode(nextMode),
   switchDepth: changeReasoningLevel,
-  clearDraft: (thread) => { dropDraft(composerDrafts, thread.id); composer.value?.setValue('') },
+  clearDraft: (thread) => {
+    dropDraft(composerDrafts, thread.id)
+    composer.value?.setValue('')
+  },
   saveTextFile: (name, content) => window.haoyue.saveTextFile(name, content),
   notify: (title, body) => void window.haoyue?.notify?.(title, body),
-  models: () => models.value,
+  models: () => models.value
 })
 
 // 归档任务收到新消息时自动恢复会话（等价于手动「恢复任务」），失败时返回 false 并中止发送。
@@ -914,11 +689,15 @@ async function resumeThreadIfArchived(thread: ThreadItem): Promise<boolean> {
   if (!thread.archived) return true
   const project = projects.value.find((item) => item.id === thread.projectId)
   if ((thread.projectId && !project) || !thread.sessionId) return false
-  if (localStorage.getItem(AUTO_RESUME_KEY) !== '1' && !await confirmAction({
-    title: '恢复已归档任务',
-    message: '该任务已归档。发送消息将自动恢复任务并继续对话，是否继续？',
-    confirmLabel: '恢复并继续'
-  })) return false
+  if (
+    localStorage.getItem(AUTO_RESUME_KEY) !== '1' &&
+    !(await confirmAction({
+      title: '恢复已归档任务',
+      message: '该任务已归档。发送消息将自动恢复任务并继续对话，是否继续？',
+      confirmLabel: '恢复并继续'
+    }))
+  )
+    return false
   localStorage.setItem(AUTO_RESUME_KEY, '1')
   try {
     await daemonRequest('session.archive', {
@@ -927,9 +706,8 @@ async function resumeThreadIfArchived(thread: ThreadItem): Promise<boolean> {
       archived: false
     })
   } catch (error) {
-    conversationLoadError.value = error instanceof Error
-      ? `恢复任务失败：${error.message}`
-      : '恢复任务失败，请检查 Runtime 连接后重试。'
+    conversationLoadError.value =
+      error instanceof Error ? `恢复任务失败：${error.message}` : '恢复任务失败，请检查 Runtime 连接后重试。'
     return false
   }
   thread.archived = false
@@ -944,7 +722,7 @@ async function sendMessage(content: string, images: ImageAttachment[], files?: F
   const project = thread ? projects.value.find((item) => item.id === thread.projectId) : undefined
   if (!thread || (thread.projectId && !project)) return
   if (!content.trim() && images.length === 0 && (!files || files.length === 0)) return
-  if (!await resumeThreadIfArchived(thread)) return
+  if (!(await resumeThreadIfArchived(thread))) return
   if (thread.running || thread.queueDraining) {
     thread.queuedMessages ??= []
     thread.queuedMessages.push({ id: makeId(), content, images, files, createdAt: Date.now() })
@@ -1070,13 +848,17 @@ async function steerQueuedMessage(thread: ThreadItem, queued: QueuedMessage): Pr
   thread.pendingGuidance = (thread.pendingGuidance ?? 0) + 1
   if (thread.id === activeThreadId.value) void scrollToBottom(true, true)
   try {
-    await daemonRequest('agent.steer', {
-      message: formatPromptWithFiles(queued.content, queued.files),
-      images: plainImages(queued.images),
-      sessionId: thread.sessionId,
-      requestId: thread.requestId,
-      ...sessionScope(thread, project)
-    }, { timeoutMs: CHAT_FIRST_EVENT_TIMEOUT_MS })
+    await daemonRequest(
+      'agent.steer',
+      {
+        message: formatPromptWithFiles(queued.content, queued.files),
+        images: plainImages(queued.images),
+        sessionId: thread.sessionId,
+        requestId: thread.requestId,
+        ...sessionScope(thread, project)
+      },
+      { timeoutMs: CHAT_FIRST_EVENT_TIMEOUT_MS }
+    )
   } catch {
     // Keep the message queued when the active turn has just finished or the Runtime rejects it.
     const messageIndex = thread.messages.findIndex((item) => item.id === guidanceMessage.id)
@@ -1088,126 +870,30 @@ async function steerQueuedMessage(thread: ThreadItem, queued: QueuedMessage): Pr
   }
 }
 
-async function runMessageTurn(
-  thread: ThreadItem,
-  content: string,
-  images: ImageAttachment[],
-  files?: FileAttachment[]
-): Promise<void> {
-  const project = projects.value.find((item) => item.id === thread.projectId)
-  if ((thread.projectId && !project) || thread.archived || thread.running) return
-  const reasoningLevel = thread.reasoningLevel ?? ReasoningLevel.High
-  const turnToken = makeId()
-
-  const userMessage: ChatMessage = {
-    id: makeId(),
-    role: 'user',
-    content,
-    images,
-    files,
-    createdAt: Date.now()
-  }
-  const assistant: ChatMessage = {
-    id: makeId(), role: 'assistant', content: '', thinking: '', tools: [], state: 'thinking', createdAt: Date.now()
-  }
-  thread.messages.push(userMessage, assistant)
-  thread.updatedAt = Date.now()
-  const titlePrompt = content.trim()
-    || (files?.length ? `处理文件：${files.map((f) => f.name).join('、')}` : '')
-    || `查看图片：${images.map((image) => image.name).join('、')}`
-  const titleChanged = updateThreadTitle(thread, titlePrompt)
-  thread.running = true
-  thread.activeTurnToken = turnToken
-  thread.assistantId = assistant.id
-  thread.requestId = undefined
-  let terminalAssistant = assistant
-  autoFollowConversation.value = true
-  await scrollToBottom(true, true)
-
-  try {
-    if (project) await ensureRuntimeProject(project)
-    const scope = sessionScope(thread, project)
-    let sessionCreated = false
-    if (!thread.sessionId) {
-      const sessionResponse = await daemonRequest('session.new', {
-        ...scope,
-        reasoningLevel,
-        networkEnabled: thread.networkEnabled ?? true,
-        ...(thread.expertId ? { expertId: thread.expertId } : {})
-      })
-      thread.sessionId = sessionResponse.data
-      thread.sessionLoaded = true
-      sessionCreated = true
-    }
-    if (sessionCreated || titleChanged) {
-      await daemonRequest('session.update', {
-        id: thread.sessionId,
-        ...scope,
-        title: thread.title
-      })
-    }
-    const daemonPrompt = formatPromptWithFiles(content, files)
-    const response = await daemonRequest('chat', {
-      message: daemonPrompt,
-      images: plainImages(images),
-      sessionId: thread.sessionId,
-      reasoningLevel,
-      ...(thread.expertId ? { expertId: thread.expertId } : {}),
-      ...scope
-    }, { timeoutMs: CHAT_FIRST_EVENT_TIMEOUT_MS })
-    rememberFinishedRequest(thread, response.id)
-    const finalAssistant = thread.messages.findLast((item) => item.role === 'assistant') ?? assistant
-    terminalAssistant = finalAssistant
-    if (finalAssistant.state !== 'error') {
-      finalAssistant.state = 'done'
-      // Streamed delta events can lose the IPC race to the request's terminal
-      // response, leaving the bubble empty even though the daemon finished.
-      // Fall back to the latest assistant bubble: a mid-turn model step or steer
-      // may have superseded the original placeholder captured above.
-      if (!finalAssistant.content && response.data) finalAssistant.content = response.data
-    }
-  } catch (error) {
-    const failedAssistant = thread.messages.findLast((item) => item.role === 'assistant') ?? assistant
-    terminalAssistant = failedAssistant
-    failedAssistant.state = 'error'
-    // 一条文案不能说清三种事：后台没起来、后台起了但迟迟不回第一个字、请求被拒。
-    // 以前全写成「无法连接 Haoyue Daemon」，用户照着提示去重启后台反而弄坏正在加载的回合。
-    const failure = formatTurnFailure(error)
-    failedAssistant.errorDetail = failure.detail
-    if (!failedAssistant.content) {
-      // 详情同时进 content：重开会话后只剩纯文本，「查看技术详情」靠它复原。
-      failedAssistant.content = failure.content
-    }
-  } finally {
-    // A terminal event may already have started the next queued turn. Do not let
-    // this older request clear that newer turn's state.
-    if (thread.activeTurnToken === turnToken) {
-      // Belt-and-braces: finalize every leftover "..." placeholder when this turn
-      // settles. The captured assistant can be a stale bubble (a mid-turn steer
-      // created a fresh one) and the terminal event itself may have been dropped
-      // by the finished-request guard, so walk all messages instead of one.
-      finalizeAssistantBubbles(thread.messages, terminalAssistant.state === 'error' ? 'error' : 'done')
-      thread.activeTurnToken = undefined
-      thread.running = false
-      thread.requestId = undefined
-      thread.assistantId = undefined
-      if (thread.sessionId && terminalAssistant.state !== 'error') {
-        await reloadThreadSession(thread, project).catch(() => undefined)
-      }
-      if (thread.id === activeThreadId.value) await scrollToBottom(true)
-      scheduleQueuedDrain(thread)
-    }
-  }
-}
-
+const runMessageTurn = createRunMessageTurn({
+  projects,
+  activeThreadId,
+  autoFollowConversation,
+  scrollToBottom,
+  ensureRuntimeProject,
+  rememberFinishedRequest,
+  reloadThreadSession,
+  scheduleQueuedDrain,
+  chatFirstEventTimeoutMs: CHAT_FIRST_EVENT_TIMEOUT_MS
+})
 function reloadBackgroundThreadIfIdle(thread: ThreadItem): void {
-  if (thread.id === activeThreadId.value
-    || thread.running
-    || thread.queueDraining
-    || thread.queuedMessages?.length
-    || thread.pendingGuidance)
+  if (
+    thread.id === activeThreadId.value ||
+    thread.running ||
+    thread.queueDraining ||
+    thread.queuedMessages?.length ||
+    thread.pendingGuidance
+  )
     return
-  void reloadThreadSession(thread, projects.value.find((project) => project.id === thread.projectId))
+  void reloadThreadSession(
+    thread,
+    projects.value.find((project) => project.id === thread.projectId)
+  )
 }
 
 function openTaskSettings(thread: ThreadItem = activeThread.value!): void {
@@ -1323,7 +1009,9 @@ async function stopTurn(): Promise<void> {
   if (!params) return
   try {
     await daemonRequest('agent.cancel', params)
-  } catch { /* sendMessage owns the final state */ }
+  } catch {
+    /* sendMessage owns the final state */
+  }
 }
 
 /** 取消侧栏里任意会话的运行回合；不影响当前打开的对话。 */
@@ -1333,8 +1021,10 @@ async function changeNetwork(enabled: boolean): Promise<void> {
   const thread = activeThread.value
   if (!thread || thread.archived) return
   if (enabled && !globalNetworkEnabled.value) {
-    void window.haoyue.notify?.('全局网络访问已关闭',
-      '本任务的联网开关已打开，但运行时全局网络访问处于关闭状态，网络工具不会生效。请到「设置 → 智能体 → 网页搜索」开启。')
+    void window.haoyue.notify?.(
+      '全局网络访问已关闭',
+      '本任务的联网开关已打开，但运行时全局网络访问处于关闭状态，网络工具不会生效。请到「设置 → 智能体 → 网页搜索」开启。'
+    )
   }
   thread.networkEnabled = enabled
   const project = projects.value.find((item) => item.id === thread.projectId)
@@ -1345,15 +1035,20 @@ async function changeNetwork(enabled: boolean): Promise<void> {
       ...sessionScope(thread, project),
       networkEnabled: enabled
     })
-  } catch { /* The in-memory toggle is still applied to the next turn. */ }
+  } catch {
+    /* The in-memory toggle is still applied to the next turn. */
+  }
 }
 
 async function changeModel(model: string): Promise<void> {
   const previousModel = activeModel.value
   activeModel.value = model
   if (!daemonState.value.connected || !model) return
-  try { await daemonRequest('model.switch', { model }) }
-  catch { activeModel.value = previousModel }
+  try {
+    await daemonRequest('model.switch', { model })
+  } catch {
+    activeModel.value = previousModel
+  }
 }
 
 async function changeMode(nextMode: string): Promise<void> {
@@ -1361,7 +1056,9 @@ async function changeMode(nextMode: string): Promise<void> {
   try {
     const response = await daemonRequest('agent.mode.switch', { mode: nextMode })
     mode.value = response.data
-  } catch { /* Keep showing the active Runtime mode. */ }
+  } catch {
+    /* Keep showing the active Runtime mode. */
+  }
 }
 
 async function changeReasoningLevel(level: ReasoningLevel): Promise<void> {
@@ -1376,7 +1073,9 @@ async function changeReasoningLevel(level: ReasoningLevel): Promise<void> {
       ...sessionScope(thread, project),
       reasoningLevel: level
     })
-  } catch { /* The selected level is still sent with the next turn. */ }
+  } catch {
+    /* The selected level is still sent with the next turn. */
+  }
 }
 
 async function optimizePrompt(text: string): Promise<string> {
@@ -1414,7 +1113,10 @@ onMounted(async () => {
   measureConversationViewport()
   window.addEventListener('resize', measureConversationViewport)
   window.addEventListener('keydown', handleGlobalShortcuts)
-  if (!daemonState.value.connected) projects.value.forEach((project) => { project.loaded = true })
+  if (!daemonState.value.connected)
+    projects.value.forEach((project) => {
+      project.loaded = true
+    })
   if (activeThread.value) composer.value?.focus()
 })
 
@@ -1434,7 +1136,9 @@ const integrations = useDesktopIntegrations({
   newTask: () => newTask(selectedProjectId.value || undefined),
   openSettings: (section) => openSettings(section),
   openAssets,
-  openAbout: () => { aboutOpen.value = true },
+  openAbout: () => {
+    aboutOpen.value = true
+  },
   openApproval: (callId) => {
     const target = callId
       ? threads.value.find((thread) => thread.pendingApproval?.callId === callId)
@@ -1445,7 +1149,9 @@ const integrations = useDesktopIntegrations({
   },
   openTaskSession: (payload) => openTaskSession(payload),
   closePage,
-  notify: (title, message) => { void window.haoyue?.notify?.(title, message) }
+  notify: (title, message) => {
+    void window.haoyue?.notify?.(title, message)
+  }
 })
 
 watch(theme, applyTheme)
@@ -1453,31 +1159,64 @@ watch(theme, applyTheme)
 
 <template>
   <div class="app-shell">
-    <AppTitleBar :sidebar-open="sidebarOpen" :project-path="globalTaskActive ? undefined : activeProject?.path"
-      @toggle-sidebar="sidebarOpen = !sidebarOpen" @new-task="newTask(selectedProjectId || undefined)"
-      @open-workspace="openWorkspace" @show-project="showActiveProject" @open-settings="openSettings('general')"
-      @focus-composer="composer?.focus()" @open-terminal="openProjectTerminal" @open-git-changes="openWorkDock('changes')"
-      @open-git-history="openWorkDock('history')" @open-diagnostics="openSettings('diagnostics')"
-      :can-go-back="viewHistory.canBack.value" :can-go-forward="viewHistory.canForward.value"
-      @back="goBack" @forward="goForward" @export-session="chatActions.exportConversation"
-      @open-dev-tools="openDevTools" @open-about="aboutOpen = true"
-      @export-diagnostics="integrations.exportDiagnostics" @open-feedback="integrations.openFeedbackIssue"
-      @open-onboarding="integrations.openOnboardingManually" />
+    <AppTitleBar
+      :sidebar-open="sidebarOpen"
+      :project-path="globalTaskActive ? undefined : activeProject?.path"
+      @toggle-sidebar="sidebarOpen = !sidebarOpen"
+      @new-task="newTask(selectedProjectId || undefined)"
+      @open-workspace="openWorkspace"
+      @show-project="showActiveProject"
+      @open-settings="openSettings('general')"
+      @focus-composer="composer?.focus()"
+      @open-terminal="openProjectTerminal"
+      @open-git-changes="openWorkDock('changes')"
+      @open-git-history="openWorkDock('history')"
+      @open-diagnostics="openSettings('diagnostics')"
+      :can-go-back="viewHistory.canBack.value"
+      :can-go-forward="viewHistory.canForward.value"
+      @back="goBack"
+      @forward="goForward"
+      @export-session="chatActions.exportConversation"
+      @open-dev-tools="openDevTools"
+      @open-about="aboutOpen = true"
+      @export-diagnostics="integrations.exportDiagnostics"
+      @open-feedback="integrations.openFeedbackIssue"
+      @open-onboarding="integrations.openOnboardingManually"
+    />
 
     <div class="app-body" :class="{ 'sidebar-collapsed': !sidebarOpen }">
       <Transition name="sidebar-slide">
-        <Sidebar v-if="sidebarOpen" ref="sidebarPanel" :projects="projects" :threads="threads" :active-thread-id="activeThreadId"
-          :active-project-id="selectedProjectId" :version="appInfo.version" @new-task="newTask"
-          @open-workspace="openWorkspace" @select-thread="selectThread" @open-session="openSearchSession" @task-settings="openTaskSettings"
+        <Sidebar
+          v-if="sidebarOpen"
+          ref="sidebarPanel"
+          :projects="projects"
+          :threads="threads"
+          :active-thread-id="activeThreadId"
+          :active-project-id="selectedProjectId"
+          :version="appInfo.version"
+          @new-task="newTask"
+          @open-workspace="openWorkspace"
+          @select-thread="selectThread"
+          @open-session="openSearchSession"
+          @task-settings="openTaskSettings"
           @rename-task="renameTaskInline"
-          @archive-task="archiveTask" @delete-task="deleteTask" @cancel-task="cancelTaskTurn"
-          @delete-project="deleteProject" @archive-project-tasks="archiveProjectTasks"
-          @initialize-project-workspace="initializeProjectWorkspace" @open-project-properties="openProjectProperties"
-          @delete-project-tasks="deleteProjectTasks" @archive-global-tasks="archiveGlobalTasks"
-          @delete-global-tasks="deleteGlobalTasks" @open-archived="openArchivedTasks"
-          @open-scheduled-tasks="openScheduledTasks" @open-extensions="openExtensions('mcp')"
-          @open-knowledge="openKnowledge" @open-assets="openAssets"
-          @open-settings="openSettings('general')" />
+          @archive-task="archiveTask"
+          @delete-task="deleteTask"
+          @cancel-task="cancelTaskTurn"
+          @delete-project="deleteProject"
+          @archive-project-tasks="archiveProjectTasks"
+          @initialize-project-workspace="initializeProjectWorkspace"
+          @open-project-properties="openProjectProperties"
+          @delete-project-tasks="deleteProjectTasks"
+          @archive-global-tasks="archiveGlobalTasks"
+          @delete-global-tasks="deleteGlobalTasks"
+          @open-archived="openArchivedTasks"
+          @open-scheduled-tasks="openScheduledTasks"
+          @open-extensions="openExtensions('mcp')"
+          @open-knowledge="openKnowledge"
+          @open-assets="openAssets"
+          @open-settings="openSettings('general')"
+        />
       </Transition>
       <Transition name="scrim-fade">
         <button v-if="sidebarOpen" class="sidebar-scrim" title="关闭侧栏" @click="sidebarOpen = false" />
@@ -1489,50 +1228,90 @@ watch(theme, applyTheme)
             <div class="conversation-title">
               <strong>{{ conversationTitle }}</strong>
               <span v-if="activeThread?.running && activeThread?.phase" class="task-phase-chip">
-                <span class="phase-dot" />{{ activeThread.phase }}<template v-if="phaseElapsedSeconds > 0"> · 已进行 {{ phaseElapsedSeconds }} 秒</template>
+                <span class="phase-dot" />{{ activeThread.phase
+                }}<template v-if="phaseElapsedSeconds > 0"> · 已进行 {{ phaseElapsedSeconds }} 秒</template>
               </span>
             </div>
             <div class="conversation-actions">
               <label class="conversation-search" :class="{ active: Boolean(conversationQuery.trim()) }">
                 <Search :size="15" />
-                <input ref="conversationSearchInput" v-model="conversationQuery"
-                  placeholder="搜索对话（含思考与工具结果）" aria-label="搜索对话" />
+                <input
+                  ref="conversationSearchInput"
+                  v-model="conversationQuery"
+                  placeholder="搜索对话（含思考与工具结果）"
+                  aria-label="搜索对话"
+                />
                 <span v-if="conversationQuery.trim() && searchMatches.length" class="search-count">
                   {{ searchCursor + 1 }}/{{ searchMatches.length }}
                 </span>
-                <button v-if="conversationQuery.trim() && searchMatches.length" type="button"
-                  class="conversation-search-clear" title="上一个匹配（无高亮跳转时请上下滚动）"
-                  @click="jumpSearch(-1)">
+                <button
+                  v-if="conversationQuery.trim() && searchMatches.length"
+                  type="button"
+                  class="conversation-search-clear"
+                  title="上一个匹配（无高亮跳转时请上下滚动）"
+                  @click="jumpSearch(-1)"
+                >
                   <ChevronUp :size="13" />
                 </button>
-                <button v-if="conversationQuery.trim() && searchMatches.length" type="button"
-                  class="conversation-search-clear" title="下一个匹配" @click="jumpSearch(1)">
+                <button
+                  v-if="conversationQuery.trim() && searchMatches.length"
+                  type="button"
+                  class="conversation-search-clear"
+                  title="下一个匹配"
+                  @click="jumpSearch(1)"
+                >
                   <ChevronDown :size="13" />
                 </button>
-                <button v-if="conversationQuery" type="button" class="conversation-search-clear" title="清除搜索"
-                  @click="conversationQuery = ''">
+                <button
+                  v-if="conversationQuery"
+                  type="button"
+                  class="conversation-search-clear"
+                  title="清除搜索"
+                  @click="conversationQuery = ''"
+                >
                   <X :size="13" />
                 </button>
               </label>
-              <button v-if="!daemonState.connected" class="connection-button"
-                :title="daemonState.error || daemonState.endpoint" :disabled="reconnecting" @click="reconnectDaemon">
+              <button
+                v-if="!daemonState.connected"
+                class="connection-button"
+                :title="daemonState.error || daemonState.endpoint"
+                :disabled="reconnecting"
+                @click="reconnectDaemon"
+              >
                 <Circle :size="9" fill="currentColor" />
                 {{ runtimeConnectionLabel }}
                 <RefreshCw :class="{ spin: reconnecting }" :size="14" />
               </button>
-              <button v-if="activeProject" class="open-location-button" title="打开项目所在文件夹" @click="showActiveProject">
+              <button
+                v-if="activeProject"
+                class="open-location-button"
+                title="打开项目所在文件夹"
+                @click="showActiveProject"
+              >
                 <FolderOpen :size="17" />
                 <span>打开位置</span>
               </button>
-              <button v-if="activeProject" class="icon-button project-tool-button" title="在项目目录打开终端"
-                @click="openProjectTerminal">
+              <button
+                v-if="activeProject"
+                class="icon-button project-tool-button"
+                title="在项目目录打开终端"
+                @click="openProjectTerminal"
+              >
                 <TerminalSquare :size="18" />
               </button>
               <!-- 工作区面板只留一个开关：页签由面板自己导航。固定模式打开右栏，
                    浮动模式切换任务监控悬浮窗（monitorConfig.mode 分流）。 -->
-              <button class="icon-button project-tool-button" :class="{ 'is-active': workDockOpen || floatingMonitorOpen }"
-                :title="workDockOpen || floatingMonitorOpen ? '收起工作区面板' : '工作区面板：更改 / 提交记录 / 工具活动 / 浏览 / 后台任务 / 任务监控'"
-                @click="() => toggleMonitorPanel(toggleWorkDock)">
+              <button
+                class="icon-button project-tool-button"
+                :class="{ 'is-active': workDockOpen || floatingMonitorOpen }"
+                :title="
+                  workDockOpen || floatingMonitorOpen
+                    ? '收起工作区面板'
+                    : '工作区面板：更改 / 提交记录 / 工具活动 / 浏览 / 后台任务 / 任务监控'
+                "
+                @click="() => toggleMonitorPanel(toggleWorkDock)"
+              >
                 <PanelRight :size="18" />
               </button>
               <button class="icon-button" title="任务设置" :disabled="!activeThread" @click="openTaskSettings()">
@@ -1541,31 +1320,56 @@ watch(theme, applyTheme)
             </div>
           </header>
 
-          <section ref="scrollArea" class="conversation-scroll" :class="{ 'conversation-scroll--hero': isComposerHero }" @scroll="handleConversationScroll">
-            <div v-if="conversationLoading" class="conversation-content conversation-skeleton" role="status" aria-label="正在加载会话">
-              <div class="skeleton-bubble user" style="width: 130px;" />
-              <div class="skeleton-bubble assistant" style="width: 240px;" />
-              <div class="skeleton-bubble user" style="width: 85px;" />
-              <div class="skeleton-bubble assistant" style="width: 190px;" />
+          <section
+            ref="scrollArea"
+            class="conversation-scroll"
+            :class="{ 'conversation-scroll--hero': isComposerHero }"
+            @scroll="handleConversationScroll"
+          >
+            <div
+              v-if="conversationLoading"
+              class="conversation-content conversation-skeleton"
+              role="status"
+              aria-label="正在加载会话"
+            >
+              <div class="skeleton-bubble user" style="width: 130px" />
+              <div class="skeleton-bubble assistant" style="width: 240px" />
+              <div class="skeleton-bubble user" style="width: 85px" />
+              <div class="skeleton-bubble assistant" style="width: 190px" />
             </div>
             <div v-else-if="conversationLoadError" class="empty-state conversation-load-error">
               <h1>会话加载失败</h1>
               <p>{{ conversationLoadError }}</p>
-              <div style="display: flex; gap: 8px; justify-content: center; margin-top: 12px;">
-                <button v-if="!daemonState.connected" class="primary-button empty-state-action" @click="reconnectDaemon">连接运行时</button>
-                <button class="secondary-button empty-state-action" @click="selectThread(activeThreadId)">重新加载</button>
+              <div style="display: flex; gap: 8px; justify-content: center; margin-top: 12px">
+                <button
+                  v-if="!daemonState.connected"
+                  class="primary-button empty-state-action"
+                  @click="reconnectDaemon"
+                >
+                  连接运行时
+                </button>
+                <button class="secondary-button empty-state-action" @click="selectThread(activeThreadId)">
+                  重新加载
+                </button>
               </div>
             </div>
             <div v-else-if="activeThread && activeThread.messages.length > 0" class="conversation-content">
-              <button v-if="activeThread.sessionHasMore" class="load-earlier-button" type="button"
-                :disabled="activeThread.loadingEarlier" @click="loadEarlier">
+              <button
+                v-if="activeThread.sessionHasMore"
+                class="load-earlier-button"
+                type="button"
+                :disabled="activeThread.loadingEarlier"
+                @click="loadEarlier"
+              >
                 {{ activeThread.loadingEarlier ? '正在加载更早的消息…' : `加载更早的 ${earlierMessageCount} 条消息` }}
               </button>
               <template v-if="virtualWindow.active">
                 <div class="virtual-pad" :style="{ height: `${virtualWindow.topPad}px` }" />
                 <template v-for="item in virtualWindow.items" :key="item.message.id">
                   <div v-measure="item.message.id" class="virtual-message">
-                    <ConversationMessage :message="item.message" :image-sources="activeImageSources"
+                    <ConversationMessage
+                      :message="item.message"
+                      :image-sources="activeImageSources"
                       :streaming="item.message.id === activeThread?.assistantId && activeThread?.running === true"
                       :show-footer="item.showFooter"
                       :dimmed="Boolean(conversationQuery.trim()) && !messageMatches(item.message, conversationQuery)"
@@ -1574,15 +1378,19 @@ watch(theme, applyTheme)
                       @edit="onEditUserMessage"
                       @regenerate="regenerateMessage"
                       @continue-turn="continueAssistant"
-                      @delete="chatActions.deleteMessage" @restore-version="chatActions.restoreVersion"
-                      @thumbs-down="feedbackNegative" />
+                      @delete="chatActions.deleteMessage"
+                      @restore-version="chatActions.restoreVersion"
+                      @thumbs-down="feedbackNegative"
+                    />
                   </div>
                 </template>
                 <div class="virtual-pad" :style="{ height: `${virtualWindow.bottomPad}px` }" />
               </template>
               <template v-else>
                 <template v-for="item in conversationItems" :key="item.message.id">
-                  <ConversationMessage :message="item.message" :image-sources="activeImageSources"
+                  <ConversationMessage
+                    :message="item.message"
+                    :image-sources="activeImageSources"
                     :streaming="item.message.id === activeThread?.assistantId && activeThread?.running === true"
                     :show-footer="item.showFooter"
                     :dimmed="Boolean(conversationQuery.trim()) && !messageMatches(item.message, conversationQuery)"
@@ -1591,8 +1399,10 @@ watch(theme, applyTheme)
                     @edit="onEditUserMessage"
                     @regenerate="regenerateMessage"
                     @continue-turn="continueAssistant"
-                    @delete="chatActions.deleteMessage" @restore-version="chatActions.restoreVersion"
-                    @thumbs-down="feedbackNegative" />
+                    @delete="chatActions.deleteMessage"
+                    @restore-version="chatActions.restoreVersion"
+                    @thumbs-down="feedbackNegative"
+                  />
                 </template>
               </template>
             </div>
@@ -1611,10 +1421,17 @@ watch(theme, applyTheme)
                 </button>
               </template>
               <template v-else>
-                <WelcomeEmpty :project="activeProject" :thread="activeThread" :show-bind-action="globalTaskActive"
-                  :daemon-connected="daemonState.connected" @open-workspace="openWorkspace"
-                  @open-extensions="openExtensions('mcp')" @open-knowledge="openKnowledge"
-                  @open-scheduled-tasks="openScheduledTasks" @open-archived="openArchivedTasks" />
+                <WelcomeEmpty
+                  :project="activeProject"
+                  :thread="activeThread"
+                  :show-bind-action="globalTaskActive"
+                  :daemon-connected="daemonState.connected"
+                  @open-workspace="openWorkspace"
+                  @open-extensions="openExtensions('mcp')"
+                  @open-knowledge="openKnowledge"
+                  @open-scheduled-tasks="openScheduledTasks"
+                  @open-archived="openArchivedTasks"
+                />
               </template>
             </div>
             <div v-else class="empty-state no-task-state">
@@ -1624,8 +1441,7 @@ watch(theme, applyTheme)
                 <button class="secondary-button empty-state-action" @click="newTask(selectedProjectId || undefined)">
                   新建任务
                 </button>
-                <button v-if="projects.length === 0" class="secondary-button empty-state-action"
-                  @click="openWorkspace">
+                <button v-if="projects.length === 0" class="secondary-button empty-state-action" @click="openWorkspace">
                   选择文件夹，添加项目
                 </button>
               </div>
@@ -1633,8 +1449,12 @@ watch(theme, applyTheme)
           </section>
 
           <Transition name="scrim-fade">
-            <button v-if="!autoFollowConversation && activeThread?.messages.length" class="scroll-bottom-button"
-              title="滚动到最新消息" @click="jumpToLatest">
+            <button
+              v-if="!autoFollowConversation && activeThread?.messages.length"
+              class="scroll-bottom-button"
+              title="滚动到最新消息"
+              @click="jumpToLatest"
+            >
               <ArrowDown :size="14" />
               <span>回到最新</span>
             </button>
@@ -1648,12 +1468,20 @@ watch(theme, applyTheme)
               <div class="security-list">
                 <span v-for="(warning, index) in secretWarnings" :key="index" class="security-item">{{ warning }}</span>
               </div>
-              <button type="button" class="pending-message-action" title="前往设置 · 模型服务重设该密钥"
-                @click="openSettings('models')">
+              <button
+                type="button"
+                class="pending-message-action"
+                title="前往设置 · 模型服务重设该密钥"
+                @click="openSettings('models')"
+              >
                 去重设
               </button>
-              <button type="button" class="pending-message-action" title="本次会话不再提示"
-                @click="secretWarnings = []">
+              <button
+                type="button"
+                class="pending-message-action"
+                title="本次会话不再提示"
+                @click="secretWarnings = []"
+              >
                 <X :size="14" />
               </button>
             </div>
@@ -1663,20 +1491,28 @@ watch(theme, applyTheme)
             <div v-if="evolutionCandidates.length" class="evolution-banner" role="status">
               <Telescope :size="14" aria-hidden="true" />
               <div class="evolution-list">
-                <div v-for="candidate in evolutionCandidates" :key="candidate.fingerprint"
-                  class="evolution-candidate">
+                <div v-for="candidate in evolutionCandidates" :key="candidate.fingerprint" class="evolution-candidate">
                   <span class="evolution-skill">{{ candidate.skillName }}</span>
                   <span class="evolution-summary" :title="candidate.summary">{{
-                    candidate.summary || '反思产出候选技能' }}</span>
+                    candidate.summary || '反思产出候选技能'
+                  }}</span>
                   <div class="evolution-actions">
-                    <button type="button" class="undo-button" :disabled="evolutionInFlight"
+                    <button
+                      type="button"
+                      class="undo-button"
+                      :disabled="evolutionInFlight"
                       title="采纳后技能进入正式目录，下一次扫描即生效"
-                      @click="decideEvolution(candidate, true)">
+                      @click="decideEvolution(candidate, true)"
+                    >
                       <Check :size="14" /> 采纳
                     </button>
-                    <button type="button" class="pending-message-action" :disabled="evolutionInFlight"
+                    <button
+                      type="button"
+                      class="pending-message-action"
+                      :disabled="evolutionInFlight"
                       title="丢弃该候选草稿"
-                      @click="decideEvolution(candidate, false)">
+                      @click="decideEvolution(candidate, false)"
+                    >
                       <X :size="14" /> 丢弃
                     </button>
                   </div>
@@ -1685,147 +1521,288 @@ watch(theme, applyTheme)
             </div>
             <!-- TurnScope: one-click revert of the latest turn's builtin file-tool changes.
                  The daemon keeps one undo ledger per session; agent.undo is one-shot. -->
-            <div v-if="activeThread?.undoableFiles?.length && activeThread.sessionId && !activeThread.running"
-              class="undo-banner" role="status">
+            <div
+              v-if="activeThread?.undoableFiles?.length && activeThread.sessionId && !activeThread.running"
+              class="undo-banner"
+              role="status"
+            >
               <History :size="14" aria-hidden="true" />
               <span>
                 本回合修改了 {{ activeThread.undoableFiles.length }} 个文件，可撤销恢复到修改前状态
                 <template v-if="unrevertibleTools.length">
-                  ；但本回合还执行了 {{ unrevertibleTools.slice(0, 3).join('、') }}{{ unrevertibleTools.length > 3 ? ' 等' : '' }}，
-                  这类操作（shell 副作用、生成物、MCP 调用）不在撤销范围内
+                  ；但本回合还执行了 {{ unrevertibleTools.slice(0, 3).join('、')
+                  }}{{ unrevertibleTools.length > 3 ? ' 等' : '' }}， 这类操作（shell 副作用、生成物、MCP
+                  调用）不在撤销范围内
                 </template>
               </span>
-              <button type="button" class="undo-button" :disabled="undoInFlight"
-                :title="unrevertibleTools.length ? '只恢复文件工具写入的内容；shell 与生成物不会回滚' : '按修改的逆序恢复这些文件'"
-                @click="undoLastTurn">
+              <button
+                type="button"
+                class="undo-button"
+                :disabled="undoInFlight"
+                :title="
+                  unrevertibleTools.length
+                    ? '只恢复文件工具写入的内容；shell 与生成物不会回滚'
+                    : '按修改的逆序恢复这些文件'
+                "
+                @click="undoLastTurn"
+              >
                 <Undo2 :size="14" />
                 {{ undoInFlight ? '撤销中…' : '撤销' }}
               </button>
             </div>
             <div v-if="activeThread?.queuedMessages?.length" class="pending-message-stack" aria-label="等待发送的消息">
-              <button v-if="!queuedHintDismissed" type="button" class="pending-message-hint"
-                title="点击不再显示" @click="queuedHintDismissed = true">
+              <button
+                v-if="!queuedHintDismissed"
+                type="button"
+                class="pending-message-hint"
+                title="点击不再显示"
+                @click="queuedHintDismissed = true"
+              >
                 排队中的消息会在当前回合结束后自动发送；想立即让 AI 看到，点消息右侧的「引导」插话。
                 <X :size="12" aria-hidden="true" />
               </button>
               <div v-for="queued in activeThread.queuedMessages" :key="queued.id" class="pending-message-card">
                 <div class="pending-message-main">
                   <CornerDownLeft :size="15" aria-hidden="true" />
-                  <img v-if="queued.images.length" class="pending-message-image" :src="queuedImageUrl(queued.images[0])"
-                    :alt="queued.images[0]?.name || '图片'">
+                  <img
+                    v-if="queued.images.length"
+                    class="pending-message-image"
+                    :src="queuedImageUrl(queued.images[0])"
+                    :alt="queued.images[0]?.name || '图片'"
+                  />
                   <span>{{ queuedMessagePreview(queued) }}</span>
                 </div>
                 <div class="pending-message-actions">
-                  <button type="button" class="pending-message-action"
+                  <button
+                    type="button"
+                    class="pending-message-action"
                     :disabled="!activeThread.running || !activeThread.sessionId || !daemonState.connected"
-                    title="作为附加指导发送，不打断当前 AI 回合" @click="steerQueuedMessage(activeThread, queued)">
+                    title="作为附加指导发送，不打断当前 AI 回合"
+                    @click="steerQueuedMessage(activeThread, queued)"
+                  >
                     <CornerDownLeft :size="14" /> 引导
                   </button>
-                  <button type="button" class="pending-message-action icon-only" title="删除等待中的消息"
-                    @click="removeQueuedMessage(activeThread, queued.id)">
+                  <button
+                    type="button"
+                    class="pending-message-action icon-only"
+                    title="删除等待中的消息"
+                    @click="removeQueuedMessage(activeThread, queued.id)"
+                  >
                     <Trash2 :size="14" />
                   </button>
                 </div>
               </div>
             </div>
 
-            <TaskStepList :steps="activeThreadTurnSteps" :running="activeThread?.running"
-              :phase="activeThread?.phase" />
+            <TaskStepList
+              :steps="activeThreadTurnSteps"
+              :running="activeThread?.running"
+              :phase="activeThread?.phase"
+            />
             <div v-if="activeThread?.expertId" class="expert-badge-row">
-              <span class="expert-badge" :title="`Agent 将以专家「${activeThread.expertLabel || activeThread.expertId}」的角色协作`">
+              <span
+                class="expert-badge"
+                :title="`Agent 将以专家「${activeThread.expertLabel || activeThread.expertId}」的角色协作`"
+              >
                 <Sparkles :size="13" aria-hidden="true" />
                 <span>专家：{{ activeThread.expertLabel || activeThread.expertId }}</span>
-                <button type="button" class="expert-badge-remove" title="解除专家绑定"
-                  @click="activeThread && removeExpert(activeThread)">
+                <button
+                  type="button"
+                  class="expert-badge-remove"
+                  title="解除专家绑定"
+                  @click="activeThread && removeExpert(activeThread)"
+                >
                   <X :size="12" aria-hidden="true" />
                 </button>
               </span>
             </div>
-            <p v-if="modelPreloadLabel" class="preload-chip"><LoaderCircle :size="13" aria-hidden="true" />{{ modelPreloadLabel }}</p>
+            <p v-if="modelPreloadLabel" class="preload-chip">
+              <LoaderCircle :size="13" aria-hidden="true" />{{ modelPreloadLabel }}
+            </p>
             <p v-if="undoBarVisible" class="preload-chip undo-bar">
               已从会话视图移除 1 条消息
               <button type="button" class="action-btn" @click="chatActions.undoDeletion">撤销</button>
             </p>
             <!-- 空状态修复：无任务时输入框保持可用，发送时由 sendMessage 自动创建任务。 -->
-            <Composer ref="composer" :busy="busy"
-              :disabled="conversationLoading" :model="activeModel"
-              :models="models" :mode="mode" :task-id="activeThread?.id" :supports-images="activeModelSupportsImages"
-              :reasoning-level="activeReasoningLevel" :network-enabled="taskNetworkEnabled"
+            <Composer
+              ref="composer"
+              :busy="busy"
+              :disabled="conversationLoading"
+              :model="activeModel"
+              :models="models"
+              :mode="mode"
+              :task-id="activeThread?.id"
+              :supports-images="activeModelSupportsImages"
+              :reasoning-level="activeReasoningLevel"
+              :network-enabled="taskNetworkEnabled"
               :global-network-enabled="globalNetworkEnabled"
-              :optimize-prompt="optimizePrompt" :suggest-files="suggestWorkspaceFiles" @send="sendMessage" @stop="stopTurn" @change-model="changeModel"
+              :optimize-prompt="optimizePrompt"
+              :suggest-files="suggestWorkspaceFiles"
+              @send="sendMessage"
+              @stop="stopTurn"
+              @change-model="changeModel"
               @slash-command="chatActions.slashCommand"
-              @change-mode="changeMode" @change-reasoning-level="changeReasoningLevel"
-              @change-network="changeNetwork" />
+              @change-mode="changeMode"
+              @change-reasoning-level="changeReasoningLevel"
+              @change-network="changeNetwork"
+            />
             <p class="composer-caption">{{ composerCaption }}</p>
           </footer>
         </main>
 
-        <WorkDock v-show="activePage === 'main'" :open="workDockOpen" v-model:tab="workDockTab"
-          :width="workDockWidth" :project="activeProject" :thread="activeThread" :threads="threads"
-          :monitor-as-tab="monitorConfig.mode === 'fixed'" :diff-override="toolDiff"
-          @close="closeWorkDock" @resize="resizeWorkDock" @open-terminal="openProjectTerminal"
-          @open-session="openTaskSession" @select-thread="selectThread" />
+        <WorkDock
+          v-show="activePage === 'main'"
+          :open="workDockOpen"
+          v-model:tab="workDockTab"
+          :width="workDockWidth"
+          :project="activeProject"
+          :thread="activeThread"
+          :threads="threads"
+          :monitor-as-tab="monitorConfig.mode === 'fixed'"
+          :diff-override="toolDiff"
+          @close="closeWorkDock"
+          @resize="resizeWorkDock"
+          @open-terminal="openProjectTerminal"
+          @open-session="openTaskSession"
+          @select-thread="selectThread"
+        />
 
         <!-- 1.4 导航模型统一：这些页面是右栏同级视图，左栏常驻（此前它们直接占满外壳，把左栏盖掉）。 -->
-        <FloatingTaskMonitor :open="floatingMonitorOpen && monitorConfig.mode === 'floating'" :thread="activeThread"
-          :threads="threads" @close="floatingMonitorOpen = false"
-          @open-session="openTaskSession" @select-thread="selectThread" />
-        <SettingsDialog :open="activePage === 'settings' || activePage === 'extensions'"
-          :page="activePage === 'extensions' ? 'extensions' : 'settings'" :theme="theme"
-          :daemon-connected="daemonState.connected" :daemon-endpoint="daemonState.endpoint"
-          :workspace-path="runtimeWorkspacePath" :initial-section="activePage === 'settings' ? settingsSection : extensionsSection"
-          @close="closePage" @change-theme="applyTheme" @reconnect="reconnectDaemon" @open-rules-memory="openRulesMemory"
-          @start-expert="startExpertTask" @runtime-changed="refreshRuntimeState" />
+        <FloatingTaskMonitor
+          :open="floatingMonitorOpen && monitorConfig.mode === 'floating'"
+          :thread="activeThread"
+          :threads="threads"
+          @close="floatingMonitorOpen = false"
+          @open-session="openTaskSession"
+          @select-thread="selectThread"
+        />
+        <SettingsDialog
+          :open="activePage === 'settings' || activePage === 'extensions'"
+          :page="activePage === 'extensions' ? 'extensions' : 'settings'"
+          :theme="theme"
+          :daemon-connected="daemonState.connected"
+          :daemon-endpoint="daemonState.endpoint"
+          :workspace-path="runtimeWorkspacePath"
+          :initial-section="activePage === 'settings' ? settingsSection : extensionsSection"
+          @close="closePage"
+          @change-theme="applyTheme"
+          @reconnect="reconnectDaemon"
+          @open-rules-memory="openRulesMemory"
+          @start-expert="startExpertTask"
+          @runtime-changed="refreshRuntimeState"
+        />
         <KnowledgeBaseDialog :open="activePage === 'knowledge'" @close="closePage" />
-        <AssetHubDialog :open="activePage === 'assets'" :projects="projects" :user-root="appInfo.userProfilePath"
-          @close="closePage" @reference="integrations.referenceAsset" />
+        <AssetHubDialog
+          :open="activePage === 'assets'"
+          :projects="projects"
+          :user-root="appInfo.userProfilePath"
+          @close="closePage"
+          @reference="integrations.referenceAsset"
+        />
         <RulesMemoryDialog :open="activePage === 'rules-memory'" @close="closePage" />
-        <ScheduledTasksDialog :open="activePage === 'scheduled'" :projects="projects" @close="closePage"
-          @open-session="openScheduledRunSession" />
-        <ArchivedTasksDialog :open="activePage === 'archived'" :projects="projects" :threads="threads" @close="closePage"
-          @select-thread="selectArchivedThread" @restore-task="restoreTask" @restore-all="restoreArchivedTasks" @delete-task="deleteTask" @delete-all="deleteArchivedTasks" />
+        <ScheduledTasksDialog
+          :open="activePage === 'scheduled'"
+          :projects="projects"
+          @close="closePage"
+          @open-session="openScheduledRunSession"
+        />
+        <ArchivedTasksDialog
+          :open="activePage === 'archived'"
+          :projects="projects"
+          :threads="threads"
+          @close="closePage"
+          @select-thread="selectArchivedThread"
+          @restore-task="restoreTask"
+          @restore-all="restoreArchivedTasks"
+          @delete-task="deleteTask"
+          @delete-all="deleteArchivedTasks"
+        />
       </div>
     </div>
 
-    <AppStatusBar :connected="daemonState.connected" :endpoint="daemonState.endpoint"
-      :reconnecting="reconnecting" :model="activeModel"
+    <AppStatusBar
+      :connected="daemonState.connected"
+      :endpoint="daemonState.endpoint"
+      :reconnecting="reconnecting"
+      :model="activeModel"
       :phase="activeThread?.running ? activeThread.phase : undefined"
-      :elapsed-seconds="phaseElapsedSeconds" :threads="threads" :version="appInfo.version"
-      @reconnect="reconnectDaemon" />
+      :elapsed-seconds="phaseElapsedSeconds"
+      :threads="threads"
+      :version="appInfo.version"
+      @reconnect="reconnectDaemon"
+    />
 
-    <AboutDialog :open="aboutOpen" :app-info="appInfo" :protocol-version="daemonState.protocolVersion" @close="aboutOpen = false" />
+    <AboutDialog
+      :open="aboutOpen"
+      :app-info="appInfo"
+      :protocol-version="daemonState.protocolVersion"
+      @close="aboutOpen = false"
+    />
 
-    <OnboardingWizard :open="integrations.onboardingOpen.value" :connected="daemonState.connected"
-      @close="integrations.dismissOnboarding(false)" @skip="integrations.dismissOnboarding(true)"
-      @choose="integrations.chooseOnboardingOption" />
+    <OnboardingWizard
+      :open="integrations.onboardingOpen.value"
+      :connected="daemonState.connected"
+      @close="integrations.dismissOnboarding(false)"
+      @skip="integrations.dismissOnboarding(true)"
+      @choose="integrations.chooseOnboardingOption"
+    />
 
     <!-- 「本次允许」审批（P1-2.3）：内置高危守卫挂起执行类工具调用时弹出；
          用户选择经 agent.respondApproval 回传，超时（120s）按拒绝处理。 -->
-    <ApprovalDialog :approval="activeThread?.pendingApproval ?? null" :busy="approvalBusy"
-      @respond="respondApproval" />
+    <ApprovalDialog :approval="activeThread?.pendingApproval ?? null" :busy="approvalBusy" @respond="respondApproval" />
 
+    <TaskSettingsDialog
+      :open="Boolean(taskSettingsThreadId)"
+      :thread="settingsThread"
+      :project="settingsProject"
+      :model="activeModel"
+      :mode="mode"
+      @close="taskSettingsThreadId = ''"
+      @save-title="saveTaskTitle"
+      @change-reasoning-level="changeReasoningLevel"
+      @change-network="changeNetwork"
+      @open-settings="openSettings('agent')"
+      @archive="settingsThread && archiveTask(settingsThread)"
+      @restore="settingsThread && restoreTask(settingsThread)"
+      @delete="settingsThread && deleteTask(settingsThread)"
+    />
 
-    <TaskSettingsDialog :open="Boolean(taskSettingsThreadId)" :thread="settingsThread" :project="settingsProject"
-      :model="activeModel" :mode="mode" @close="taskSettingsThreadId = ''" @save-title="saveTaskTitle"
-      @change-reasoning-level="changeReasoningLevel" @change-network="changeNetwork" @open-settings="openSettings('agent')"
-      @archive="settingsThread && archiveTask(settingsThread)" @restore="settingsThread && restoreTask(settingsThread)"
-      @delete="settingsThread && deleteTask(settingsThread)" />
+    <ProjectPropertiesDialog
+      :open="Boolean(activePropertiesProject)"
+      :project="activePropertiesProject ?? undefined"
+      :threads="threads"
+      @close="activePropertiesProject = null"
+      @initialize-workspace="initializeProjectWorkspace"
+      @open-extensions="openExtensions"
+    />
 
-    <ProjectPropertiesDialog :open="Boolean(activePropertiesProject)" :project="activePropertiesProject ?? undefined"
-      :threads="threads" @close="activePropertiesProject = null" @initialize-workspace="initializeProjectWorkspace"
-      @open-extensions="openExtensions" />
+    <RuntimeReconnectDialog
+      :open="Boolean(reconnectPrompt)"
+      :startup="reconnectPrompt?.startup ?? false"
+      :endpoint="daemonState.endpoint"
+      :error="reconnectPrompt?.error"
+      @retry="continueRuntimeReconnect"
+      @cancel="cancelRuntimeReconnect"
+    />
 
-    <RuntimeReconnectDialog :open="Boolean(reconnectPrompt)" :startup="reconnectPrompt?.startup ?? false"
-      :endpoint="daemonState.endpoint" :error="reconnectPrompt?.error" @retry="continueRuntimeReconnect"
-      @cancel="cancelRuntimeReconnect" />
+    <ConfigAnomalyDialog
+      v-if="configAnomaly && configAnomaly.hasAnomaly"
+      :open="true"
+      :detail="configAnomaly.detail"
+      :config-file="configAnomaly.configFile"
+      :backup-file="configAnomaly.backupFile"
+      :rebuilding="rebuildingConfig"
+      @close="configAnomaly = null"
+      @rebuild="handleRebuildConfig"
+    />
 
-    <ConfigAnomalyDialog v-if="configAnomaly && configAnomaly.hasAnomaly" :open="true" :detail="configAnomaly.detail"
-      :config-file="configAnomaly.configFile" :backup-file="configAnomaly.backupFile" :rebuilding="rebuildingConfig"
-      @close="configAnomaly = null" @rebuild="handleRebuildConfig" />
-
-    <EditMessageDialog :open="editMessageDialogOpen" :message="editingUserMessage"
-      :modified-files="editMessageModifiedFiles" @close="editMessageDialogOpen = false"
-      @confirm="handleEditConfirm" />
+    <EditMessageDialog
+      :open="editMessageDialogOpen"
+      :message="editingUserMessage"
+      :modified-files="editMessageModifiedFiles"
+      @close="editMessageDialogOpen = false"
+      @confirm="handleEditConfirm"
+    />
 
     <ConfirmDialog />
   </div>

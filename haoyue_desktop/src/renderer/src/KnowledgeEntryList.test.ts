@@ -16,7 +16,10 @@ function entry(overrides: Partial<KnowledgeEntry> = {}): KnowledgeEntry {
   }
 }
 
-function mountList(entries: KnowledgeEntry[], options: { loading?: boolean; hasQuery?: boolean; expanded?: number[] } = {}) {
+function mountList(
+  entries: KnowledgeEntry[],
+  options: { loading?: boolean; hasQuery?: boolean; expanded?: number[] } = {}
+) {
   return mount(KnowledgeEntryList, {
     props: {
       entries,

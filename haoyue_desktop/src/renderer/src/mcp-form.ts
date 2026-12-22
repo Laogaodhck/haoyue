@@ -146,7 +146,17 @@ export function createMcpFormValue(): McpFormValue {
 
 /** Interpreters that are already runnable commands, not bare package names. */
 const KNOWN_INTERPRETERS = new Set([
-  'npx', 'uvx', 'pnpm', 'bunx', 'deno', 'node', 'python', 'python3', 'pipx', 'docker', 'cargo'
+  'npx',
+  'uvx',
+  'pnpm',
+  'bunx',
+  'deno',
+  'node',
+  'python',
+  'python3',
+  'pipx',
+  'docker',
+  'cargo'
 ])
 
 /** Quote-aware tokenizer for a single command line (double or single quotes). */
@@ -217,10 +227,11 @@ export function inferMcpName(connection: string): string {
   if (/^https?:\/\//i.test(trimmed)) {
     try {
       const host = new URL(trimmed).hostname
-      const label = host
-        .replace(/^(mcp|api|server)\./i, '')
-        .split('.')
-        .find((part) => part.length > 0) ?? ''
+      const label =
+        host
+          .replace(/^(mcp|api|server)\./i, '')
+          .split('.')
+          .find((part) => part.length > 0) ?? ''
       return sanitizeName(label)
     } catch {
       return ''
@@ -237,7 +248,10 @@ export function inferMcpName(connection: string): string {
 }
 
 function sanitizeName(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 40)
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 40)
 }
 
 /**
@@ -245,9 +259,7 @@ function sanitizeName(value: string): string {
  * both the `{"mcpServers": {…}}` wrapper and a single server object. Returns
  * null when the text is not a recognizable MCP config.
  */
-export function parseMcpJsonConfig(
-  text: string
-): { name: string; server: Record<string, unknown> } | null {
+export function parseMcpJsonConfig(text: string): { name: string; server: Record<string, unknown> } | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(text)
@@ -328,7 +340,10 @@ export const MCP_PRESETS: McpPreset[] = [
     description: '让 Agent 读写工作区目录中的文件；如需其他目录，保存前修改最后一个参数',
     publisher: 'MCP 官方',
     createForm: (context) =>
-      presetForm('filesystem', `npx -y @modelcontextprotocol/server-filesystem "${context?.workspacePath?.trim() || '.'}"`)
+      presetForm(
+        'filesystem',
+        `npx -y @modelcontextprotocol/server-filesystem "${context?.workspacePath?.trim() || '.'}"`
+      )
   },
   {
     id: 'fetch',
@@ -384,14 +399,19 @@ export const MCP_PRESETS: McpPreset[] = [
     label: 'PostgreSQL',
     description: '以只读方式查询 PostgreSQL 的表结构与数据；保存前把连接串替换为你的数据库地址',
     publisher: 'MCP 官方',
-    createForm: () => presetForm('postgres', 'npx -y @modelcontextprotocol/server-postgres postgresql://user:password@localhost:5432/postgres')
+    createForm: () =>
+      presetForm(
+        'postgres',
+        'npx -y @modelcontextprotocol/server-postgres postgresql://user:password@localhost:5432/postgres'
+      )
   },
   {
     id: 'slack',
     label: 'Slack',
     description: '读取频道历史、列成员与发送消息；需 Bot Token（api.slack.com/apps 创建）与 Team ID',
     publisher: 'Slack',
-    createForm: () => presetForm('slack', 'npx -y @modelcontextprotocol/server-slack', 'SLACK_BOT_TOKEN=\nSLACK_TEAM_ID=')
+    createForm: () =>
+      presetForm('slack', 'npx -y @modelcontextprotocol/server-slack', 'SLACK_BOT_TOKEN=\nSLACK_TEAM_ID=')
   },
   {
     id: 'time',
@@ -409,7 +429,7 @@ export function mcpFormFromServer(server: McpServerSummary): McpFormValue {
   // tokenizeCommand without splitting paths like "E:\My Files".
   const quote = (token: string) => (/\s/.test(token) ? `"${token.replace(/"/g, '\\"')}"` : token)
   const connection = remote
-    ? server.url ?? ''
+    ? (server.url ?? '')
     : [server.command ?? '', ...(server.args ?? []).map(quote)].join(' ').trim()
   return {
     name: server.name,
@@ -430,12 +450,17 @@ export function mcpFormFromServer(server: McpServerSummary): McpFormValue {
 
 /** Parses the `KEY=value` textarea into a plain environment map. */
 export function parseEnvText(value: string): Record<string, string> | undefined {
-  const entries = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  const entries = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
   if (entries.length === 0) return undefined
-  return Object.fromEntries(entries.map((line) => {
-    const index = line.indexOf('=')
-    return index < 0 ? [line, ''] : [line.slice(0, index).trim(), line.slice(index + 1)]
-  }))
+  return Object.fromEntries(
+    entries.map((line) => {
+      const index = line.indexOf('=')
+      return index < 0 ? [line, ''] : [line.slice(0, index).trim(), line.slice(index + 1)]
+    })
+  )
 }
 
 export interface CredentialRow {
@@ -448,19 +473,25 @@ export interface CredentialRow {
  *  credential UI edits each value in its own field, verbatim surrounding
  *  whitespace is never meaningful. */
 export function parseCredentialRows(text: string): CredentialRow[] {
-  return text.split(/\r?\n/).map((line) => {
-    const trimmed = line.trim()
-    if (!trimmed) return null
-    const index = trimmed.indexOf('=')
-    return index < 0
-      ? { key: trimmed, value: '' }
-      : { key: trimmed.slice(0, index).trim(), value: trimmed.slice(index + 1).trim() }
-  }).filter((row): row is CredentialRow => row !== null && row.key.length > 0)
+  return text
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return null
+      const index = trimmed.indexOf('=')
+      return index < 0
+        ? { key: trimmed, value: '' }
+        : { key: trimmed.slice(0, index).trim(), value: trimmed.slice(index + 1).trim() }
+    })
+    .filter((row): row is CredentialRow => row !== null && row.key.length > 0)
 }
 
 /** Serializes credential rows back into the KEY=value textarea format. */
 export function credentialRowsToText(rows: CredentialRow[]): string {
-  return rows.filter((row) => row.key.trim()).map((row) => `${row.key}=${row.value}`).join('\n')
+  return rows
+    .filter((row) => row.key.trim())
+    .map((row) => `${row.key}=${row.value}`)
+    .join('\n')
 }
 
 /** True when the env rows declare the GitHub token key but still have no value. */
@@ -478,7 +509,10 @@ export function envNeedsGithubToken(value: string): boolean {
 
 /** Parses one tool name per line into the expert-mode list; empty input means "keep runtime default". */
 export function parseToolNameList(value: string): string[] {
-  return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  return value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
 }
 
 /** Returns a user-facing validation message, or null when the form can be saved. */
@@ -494,7 +528,14 @@ export function mcpFormError(form: McpFormValue): string | null {
   }
   if (!connection) return '请填写连接内容：包名（如 @modelcontextprotocol/server-github）、完整命令或 npx/uvx 启动命令'
   const command = tokenizeCommand(connection)[0]
-  if (command && (KNOWN_INTERPRETERS.has(command.toLowerCase()) || command.includes('/') || command.includes('\\') || command.endsWith('.exe') || command.endsWith('.cmd'))) {
+  if (
+    command &&
+    (KNOWN_INTERPRETERS.has(command.toLowerCase()) ||
+      command.includes('/') ||
+      command.includes('\\') ||
+      command.endsWith('.exe') ||
+      command.endsWith('.cmd'))
+  ) {
     return null
   }
   return '无法识别的命令；请输入 npx/uvx 包名、完整命令或 http(s):// URL'
@@ -551,9 +592,9 @@ export function buildMcpTogglePayload(server: McpServerSummary): Record<string, 
   const remote = isRemoteTransport(server.transport)
   return {
     transport: server.transport,
-    command: remote ? '' : server.command ?? '',
+    command: remote ? '' : (server.command ?? ''),
     args: remote ? [] : [...(server.args ?? [])],
-    url: remote ? server.url ?? '' : '',
+    url: remote ? (server.url ?? '') : '',
     enabled: !server.enabled
   }
 }

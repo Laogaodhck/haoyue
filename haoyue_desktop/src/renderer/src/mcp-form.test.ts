@@ -44,8 +44,7 @@ const remoteServer: McpServerSummary = {
 
 describe('transport naming', () => {
   it('names the remote transports after the MCP specification', () => {
-    expect(MCP_TRANSPORT_OPTIONS.map((option) => option.label))
-      .toEqual(['stdio', 'HTTP SSE', 'Streamable HTTP'])
+    expect(MCP_TRANSPORT_OPTIONS.map((option) => option.label)).toEqual(['stdio', 'HTTP SSE', 'Streamable HTTP'])
   })
 
   it('maps runtime transport ids onto readable labels', () => {
@@ -65,10 +64,17 @@ describe('transport naming', () => {
 
 describe('tokenizeCommand', () => {
   it('splits on whitespace and respects single/double quotes', () => {
-    expect(tokenizeCommand('npx -y @modelcontextprotocol/server-github'))
-      .toEqual(['npx', '-y', '@modelcontextprotocol/server-github'])
-    expect(tokenizeCommand('node "E:\\My Server\\mcp.js" --port 5'))
-      .toEqual(['node', 'E:\\My Server\\mcp.js', '--port', '5'])
+    expect(tokenizeCommand('npx -y @modelcontextprotocol/server-github')).toEqual([
+      'npx',
+      '-y',
+      '@modelcontextprotocol/server-github'
+    ])
+    expect(tokenizeCommand('node "E:\\My Server\\mcp.js" --port 5')).toEqual([
+      'node',
+      'E:\\My Server\\mcp.js',
+      '--port',
+      '5'
+    ])
     expect(tokenizeCommand("uvx 'mcp server'")).toEqual(['uvx', 'mcp server'])
     expect(tokenizeCommand('   ')).toEqual([])
   })
@@ -76,8 +82,9 @@ describe('tokenizeCommand', () => {
 
 describe('normalizeConnection', () => {
   it('expands bare npm package names with npx -y', () => {
-    expect(normalizeConnection('@modelcontextprotocol/server-github'))
-      .toBe('npx -y @modelcontextprotocol/server-github')
+    expect(normalizeConnection('@modelcontextprotocol/server-github')).toBe(
+      'npx -y @modelcontextprotocol/server-github'
+    )
     expect(normalizeConnection('some/mcp-pkg')).toBe('npx -y some/mcp-pkg')
   })
 
@@ -119,15 +126,17 @@ describe('classifyTransport and inferMcpName', () => {
 
 describe('parseMcpJsonConfig', () => {
   it('reads the mcpServers wrapper (Claude/Cursor style)', () => {
-    const parsed = parseMcpJsonConfig(JSON.stringify({
-      mcpServers: {
-        github: {
-          command: 'npx',
-          args: ['-y', '@modelcontextprotocol/server-github'],
-          env: { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_x' }
+    const parsed = parseMcpJsonConfig(
+      JSON.stringify({
+        mcpServers: {
+          github: {
+            command: 'npx',
+            args: ['-y', '@modelcontextprotocol/server-github'],
+            env: { GITHUB_PERSONAL_ACCESS_TOKEN: 'ghp_x' }
+          }
         }
-      }
-    }))
+      })
+    )
 
     expect(parsed?.name).toBe('github')
     expect(parsed?.server.command).toBe('npx')
@@ -148,34 +157,48 @@ describe('mcpFormError', () => {
   })
 
   it('requires a connection string', () => {
-    expect(mcpFormError(makeForm({ name: 'fs' })))
-      .toBe('请填写连接内容：包名（如 @modelcontextprotocol/server-github）、完整命令或 npx/uvx 启动命令')
+    expect(mcpFormError(makeForm({ name: 'fs' }))).toBe(
+      '请填写连接内容：包名（如 @modelcontextprotocol/server-github）、完整命令或 npx/uvx 启动命令'
+    )
   })
 
   it('requires an absolute URL for remote servers', () => {
-    expect(mcpFormError(makeForm({ name: 'StarLife', transport: 'sse' })))
-      .toBe('HTTP SSE 连接需要填写 URL')
-    expect(mcpFormError(makeForm({ name: 'StarLife', transport: 'http', connection: 'localhost:5070/mcp' })))
-      .toBe('URL 需要以 http:// 或 https:// 开头')
+    expect(mcpFormError(makeForm({ name: 'StarLife', transport: 'sse' }))).toBe('HTTP SSE 连接需要填写 URL')
+    expect(mcpFormError(makeForm({ name: 'StarLife', transport: 'http', connection: 'localhost:5070/mcp' }))).toBe(
+      'URL 需要以 http:// 或 https:// 开头'
+    )
   })
 
   it('rejects unrecognizable stdio commands', () => {
-    expect(mcpFormError(makeForm({ name: 'x', connection: 'not-a-command!' })))
-      .toBe('无法识别的命令；请输入 npx/uvx 包名、完整命令或 http(s):// URL')
+    expect(mcpFormError(makeForm({ name: 'x', connection: 'not-a-command!' }))).toBe(
+      '无法识别的命令；请输入 npx/uvx 包名、完整命令或 http(s):// URL'
+    )
   })
 
   it('requires the expert timeout to be a positive integer', () => {
-    expect(mcpFormError(makeForm({ name: 'web', transport: 'http', connection: 'https://example.com/mcp', connectTimeoutSeconds: '30' })))
-      .toBeNull()
-    expect(mcpFormError(makeForm({ name: 'web', transport: 'http', connection: 'https://example.com/mcp', connectTimeoutSeconds: 'abc' })))
-      .toBe('连接超时需要是 1~120 之间的整数（秒），留空使用默认 10 秒')
+    expect(
+      mcpFormError(
+        makeForm({ name: 'web', transport: 'http', connection: 'https://example.com/mcp', connectTimeoutSeconds: '30' })
+      )
+    ).toBeNull()
+    expect(
+      mcpFormError(
+        makeForm({
+          name: 'web',
+          transport: 'http',
+          connection: 'https://example.com/mcp',
+          connectTimeoutSeconds: 'abc'
+        })
+      )
+    ).toBe('连接超时需要是 1~120 之间的整数（秒），留空使用默认 10 秒')
     // stdio servers have no connect timeout to validate.
-    expect(mcpFormError(makeForm({ name: 'fs', connection: 'npx -y pkg', connectTimeoutSeconds: 'abc' })))
-      .toBeNull()
+    expect(mcpFormError(makeForm({ name: 'fs', connection: 'npx -y pkg', connectTimeoutSeconds: 'abc' }))).toBeNull()
   })
 
   it('accepts complete forms', () => {
-    expect(mcpFormError(makeForm({ name: 'fs', connection: 'npx -y @modelcontextprotocol/server-filesystem' }))).toBeNull()
+    expect(
+      mcpFormError(makeForm({ name: 'fs', connection: 'npx -y @modelcontextprotocol/server-filesystem' }))
+    ).toBeNull()
     expect(mcpFormError(makeForm({ name: 'fs', connection: 'C:\\tools\\mcp.exe --port 5' }))).toBeNull()
     expect(mcpFormError(makeForm({ name: 'web', transport: 'http', connection: 'https://example.com/mcp' }))).toBeNull()
   })
@@ -183,11 +206,13 @@ describe('mcpFormError', () => {
 
 describe('buildMcpServerPayload', () => {
   it('tokenizes the connection line and sends parsed env for stdio servers', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'fs',
-      connection: 'npx -y @modelcontextprotocol/server-filesystem',
-      env: 'TOKEN=abc\nEMPTY='
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'fs',
+        connection: 'npx -y @modelcontextprotocol/server-filesystem',
+        env: 'TOKEN=abc\nEMPTY='
+      })
+    )
 
     expect(payload).toEqual({
       transport: 'stdio',
@@ -201,22 +226,26 @@ describe('buildMcpServerPayload', () => {
   })
 
   it('handles quoted arguments with whitespace', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'fs',
-      connection: 'node "E:\\My Server\\mcp.js" --port 5'
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'fs',
+        connection: 'node "E:\\My Server\\mcp.js" --port 5'
+      })
+    )
     expect(payload.command).toBe('node')
     expect(payload.args).toEqual(['E:\\My Server\\mcp.js', '--port', '5'])
   })
 
   it('sends headers for remote servers and drops stdio fields', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'StarLife',
-      transport: 'sse',
-      connection: ' http://localhost:5070/mcp ',
-      env: 'TOKEN=abc',
-      headers: 'Authorization=Bearer tok'
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'StarLife',
+        transport: 'sse',
+        connection: ' http://localhost:5070/mcp ',
+        env: 'TOKEN=abc',
+        headers: 'Authorization=Bearer tok'
+      })
+    )
 
     expect(payload).toEqual({
       transport: 'sse',
@@ -229,23 +258,29 @@ describe('buildMcpServerPayload', () => {
   })
 
   it('omits headers when none are configured', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'web', transport: 'http', connection: 'https://example.com/mcp'
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'web',
+        transport: 'http',
+        connection: 'https://example.com/mcp'
+      })
+    )
     expect(payload).not.toHaveProperty('headers')
     expect(payload).not.toHaveProperty('env')
   })
 
   it('sends expert-mode overrides for remote servers only when non-default', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'web',
-      transport: 'http',
-      connection: 'https://example.com/mcp',
-      connectTimeoutSeconds: ' 45 ',
-      mutatingTools: 'send_email\n\ndeploy\n',
-      readOnlyTools: 'search',
-      trustReadOnly: true
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'web',
+        transport: 'http',
+        connection: 'https://example.com/mcp',
+        connectTimeoutSeconds: ' 45 ',
+        mutatingTools: 'send_email\n\ndeploy\n',
+        readOnlyTools: 'search',
+        trustReadOnly: true
+      })
+    )
 
     expect(payload.connectTimeoutSeconds).toBe(45)
     expect(payload.mutatingTools).toEqual(['send_email', 'deploy'])
@@ -255,22 +290,29 @@ describe('buildMcpServerPayload', () => {
   })
 
   it('clamps the expert timeout into the 1-120 range', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'web', transport: 'http', connection: 'https://example.com/mcp', connectTimeoutSeconds: '999'
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'web',
+        transport: 'http',
+        connection: 'https://example.com/mcp',
+        connectTimeoutSeconds: '999'
+      })
+    )
     expect(payload.connectTimeoutSeconds).toBe(120)
   })
 
   it('never sends expert-mode overrides for stdio servers', () => {
-    const payload = buildMcpServerPayload(makeForm({
-      name: 'fs',
-      connection: 'npx -y pkg',
-      connectTimeoutSeconds: '30',
-      mutatingTools: 'deploy',
-      readOnlyTools: 'search',
-      trustReadOnly: true,
-      oauthDisabled: true
-    }))
+    const payload = buildMcpServerPayload(
+      makeForm({
+        name: 'fs',
+        connection: 'npx -y pkg',
+        connectTimeoutSeconds: '30',
+        mutatingTools: 'deploy',
+        readOnlyTools: 'search',
+        trustReadOnly: true,
+        oauthDisabled: true
+      })
+    )
     expect(payload).not.toHaveProperty('connectTimeoutSeconds')
     expect(payload).not.toHaveProperty('mutatingTools')
     expect(payload).not.toHaveProperty('readOnlyTools')
@@ -279,21 +321,33 @@ describe('buildMcpServerPayload', () => {
   })
 
   it('sends the stdio working directory and clears it when empty', () => {
-    const withCwd = buildMcpServerPayload(makeForm({
-      name: 'git', connection: 'uvx mcp-server-git --repository .', cwd: ' E:\\repo '
-    }))
+    const withCwd = buildMcpServerPayload(
+      makeForm({
+        name: 'git',
+        connection: 'uvx mcp-server-git --repository .',
+        cwd: ' E:\\repo '
+      })
+    )
     expect(withCwd.cwd).toBe('E:\\repo')
 
-    const withoutCwd = buildMcpServerPayload(makeForm({
-      name: 'git', connection: 'uvx mcp-server-git', cwd: ''
-    }))
+    const withoutCwd = buildMcpServerPayload(
+      makeForm({
+        name: 'git',
+        connection: 'uvx mcp-server-git',
+        cwd: ''
+      })
+    )
     expect(withoutCwd.cwd).toBe('')
   })
 
   it('restores the stored working directory into the form', () => {
     const form = mcpFormFromServer({
-      ...remoteServer, transport: 'stdio', command: 'uvx', args: ['mcp-server-git'],
-      url: undefined, cwd: 'E:\\repo'
+      ...remoteServer,
+      transport: 'stdio',
+      command: 'uvx',
+      args: ['mcp-server-git'],
+      url: undefined,
+      cwd: 'E:\\repo'
     })
     expect(form.cwd).toBe('E:\\repo')
   })
@@ -312,11 +366,19 @@ describe('buildMcpTogglePayload', () => {
 
   it('keeps stdio arguments when toggling a local server', () => {
     const stdioServer: McpServerSummary = {
-      ...remoteServer, transport: 'stdio', command: 'npx', args: ['-y', 'server'], url: undefined
+      ...remoteServer,
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', 'server'],
+      url: undefined
     }
 
     expect(buildMcpTogglePayload(stdioServer)).toEqual({
-      transport: 'stdio', command: 'npx', args: ['-y', 'server'], url: '', enabled: false
+      transport: 'stdio',
+      command: 'npx',
+      args: ['-y', 'server'],
+      url: '',
+      enabled: false
     })
   })
 
@@ -333,7 +395,10 @@ describe('buildMcpTogglePayload', () => {
 describe('mcpFormFromServer', () => {
   it('rebuilds the single connection line and never leaks credential values', () => {
     const form = mcpFormFromServer({
-      ...remoteServer, transport: 'streamable-http', envKeys: ['TOKEN'], headerKeys: ['Authorization']
+      ...remoteServer,
+      transport: 'streamable-http',
+      envKeys: ['TOKEN'],
+      headerKeys: ['Authorization']
     })
 
     expect(form).toEqual({
@@ -355,7 +420,11 @@ describe('mcpFormFromServer', () => {
 
   it('quotes stdio arguments containing whitespace when rebuilding the line', () => {
     const form = mcpFormFromServer({
-      ...remoteServer, transport: 'stdio', command: 'node', args: ['E:\\My Server\\mcp.js'], url: undefined
+      ...remoteServer,
+      transport: 'stdio',
+      command: 'node',
+      args: ['E:\\My Server\\mcp.js'],
+      url: undefined
     })
     expect(form.connection).toBe('node "E:\\My Server\\mcp.js"')
   })
@@ -432,8 +501,18 @@ describe('parseToolNameList', () => {
 describe('MCP_PRESETS', () => {
   it('covers the commonly used reference servers', () => {
     expect(MCP_PRESETS.map((item) => item.id)).toEqual([
-      'github', 'filesystem', 'fetch', 'memory', 'sequential-thinking', 'git',
-      'playwright', 'brave-search', 'context7', 'postgres', 'slack', 'time'
+      'github',
+      'filesystem',
+      'fetch',
+      'memory',
+      'sequential-thinking',
+      'git',
+      'playwright',
+      'brave-search',
+      'context7',
+      'postgres',
+      'slack',
+      'time'
     ])
   })
 
@@ -461,8 +540,7 @@ describe('MCP_PRESETS', () => {
 
     expect(mcpFormError(form)).toBeNull()
     expect(parseEnvText(form.env)).toBeUndefined()
-    expect(buildMcpServerPayload(form).args)
-      .toEqual(['-y', '@modelcontextprotocol/server-filesystem', 'E:\\notes'])
+    expect(buildMcpServerPayload(form).args).toEqual(['-y', '@modelcontextprotocol/server-filesystem', 'E:\\notes'])
   })
 
   it('ships zero-configuration presets for fetch, memory, sequential-thinking and git', () => {
@@ -493,7 +571,12 @@ describe('MCP_PRESETS', () => {
   it('ships the extended preset set with explicit names and credential keys', () => {
     const shapes: Record<string, { name: string; command: string; args: string[]; env?: Record<string, string> }> = {
       playwright: { name: 'playwright', command: 'npx', args: ['-y', '@playwright/mcp'] },
-      'brave-search': { name: 'brave-search', command: 'npx', args: ['-y', '@modelcontextprotocol/server-brave-search'], env: { BRAVE_API_KEY: '' } },
+      'brave-search': {
+        name: 'brave-search',
+        command: 'npx',
+        args: ['-y', '@modelcontextprotocol/server-brave-search'],
+        env: { BRAVE_API_KEY: '' }
+      },
       context7: { name: 'context7', command: 'npx', args: ['-y', '@upstash/context7-mcp'] },
       postgres: {
         name: 'postgres',

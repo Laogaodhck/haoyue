@@ -70,7 +70,12 @@ describe('createRuntimeReconnect', () => {
 
   it('runs one cycle for concurrent disconnect signals', async () => {
     let resolveConnect: (state: DaemonState) => void = () => {}
-    const connect = vi.fn(() => new Promise<DaemonState>((resolve) => { resolveConnect = resolve }))
+    const connect = vi.fn(
+      () =>
+        new Promise<DaemonState>((resolve) => {
+          resolveConnect = resolve
+        })
+    )
     const harness = createHarness(connect)
     harness.controller.setAppReady(true)
 

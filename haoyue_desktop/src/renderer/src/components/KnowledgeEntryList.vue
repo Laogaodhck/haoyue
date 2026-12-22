@@ -39,29 +39,50 @@ function tagsOf(entry: KnowledgeEntry): string[] {
     <div v-else-if="entries.length === 0" class="knowledge-empty">
       <BookOpen :size="34" />
       <strong>{{ hasQuery ? '没有匹配的知识' : '暂无知识条目' }}</strong>
-      <span>{{ hasQuery ? '换个关键词试试。' : 'Agent 会在对话中自动沉淀经验（knowledge_save），也可以点「添加知识」手动记录，或在笔记本中导入文件、抓取网页。' }}</span>
+      <span>{{
+        hasQuery
+          ? '换个关键词试试。'
+          : 'Agent 会在对话中自动沉淀经验（knowledge_save），也可以点「添加知识」手动记录，或在笔记本中导入文件、抓取网页。'
+      }}</span>
     </div>
     <div v-else class="knowledge-items">
       <div v-for="entry in entries" :key="entry.id" class="knowledge-row">
-        <button class="knowledge-expand" type="button" :aria-label="expandedIds.has(entry.id) ? '收起' : '展开'"
-          @click="emit('toggle', entry.id)">
+        <button
+          class="knowledge-expand"
+          type="button"
+          :aria-label="expandedIds.has(entry.id) ? '收起' : '展开'"
+          @click="emit('toggle', entry.id)"
+        >
           <ChevronDown v-if="expandedIds.has(entry.id)" :size="15" />
           <ChevronRight v-else :size="15" />
         </button>
         <div class="knowledge-main" @click="emit('toggle', entry.id)">
           <div class="knowledge-row-head">
             <strong v-html="highlight(entry.title)" />
-            <span v-if="activeNotebookId === null && entry.notebookName" class="inline-badge kb-attribution"
-              :title="`来自笔记本「${entry.notebookName}」`">
+            <span
+              v-if="activeNotebookId === null && entry.notebookName"
+              class="inline-badge kb-attribution"
+              :title="`来自笔记本「${entry.notebookName}」`"
+            >
               <BookMarked :size="11" /> {{ entry.notebookName }}
             </span>
-            <span v-if="entry.sourceId && entry.sourceTitle && entry.sourceTitle !== entry.title"
+            <span
+              v-if="entry.sourceId && entry.sourceTitle && entry.sourceTitle !== entry.title"
               class="inline-badge kb-attribution"
-              :title="entry.sourceLocator ? `来源：${entry.sourceLocator}` : '来自收录来源'">
+              :title="entry.sourceLocator ? `来源：${entry.sourceLocator}` : '来自收录来源'"
+            >
               <component :is="sourceIcon(entry.sourceKind ?? '')" :size="11" /> {{ entry.sourceTitle }}
             </span>
-            <button v-for="tag in tagsOf(entry)" :key="tag" class="inline-badge knowledge-tag" type="button"
-              :title="`精确筛选标签「${tag}」`" @click.stop="emit('filterTag', tag)">{{ tag }}</button>
+            <button
+              v-for="tag in tagsOf(entry)"
+              :key="tag"
+              class="inline-badge knowledge-tag"
+              type="button"
+              :title="`精确筛选标签「${tag}」`"
+              @click.stop="emit('filterTag', tag)"
+            >
+              {{ tag }}
+            </button>
           </div>
           <p v-if="!expandedIds.has(entry.id)" class="clamped" v-html="highlight(entry.content)" />
           <p v-else v-html="highlight(entry.content)" />
@@ -84,4 +105,3 @@ function tagsOf(entry: KnowledgeEntry): string[] {
     </div>
   </div>
 </template>
-

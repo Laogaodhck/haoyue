@@ -56,7 +56,9 @@ export function createViewHistory(limit = 60): ViewHistory {
     } finally {
       // 交给调用方的 await 链结束后再解除抑制；同步批处理足够，因为 selectThread 的
       // 首次入栈发生在它自己的 await 之前。
-      queueMicrotask(() => { suppressed = false })
+      queueMicrotask(() => {
+        suppressed = false
+      })
     }
   }
 

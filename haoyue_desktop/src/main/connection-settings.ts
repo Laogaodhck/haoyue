@@ -34,8 +34,7 @@ export function connectionSettingsProblem(value: ConnectionSettings): string | n
   if (value.mode === 'local') return null
   if (!value.host) return '请填写局域网 Runtime 的地址'
   if (value.host.length > 253 || /[\s/\\]/.test(value.host)) return '地址格式无效'
-  if (!Number.isInteger(value.port) || value.port < 1024 || value.port > 65535)
-    return '端口需在 1024–65535 之间'
+  if (!Number.isInteger(value.port) || value.port < 1024 || value.port > 65535) return '端口需在 1024–65535 之间'
   return null
 }
 
@@ -43,10 +42,10 @@ export function connectionSettingsProblem(value: ConnectionSettings): string | n
 export function normalizeConnectionSettings(raw: unknown): ConnectionSettings {
   if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_CONNECTION_SETTINGS }
   const value = raw as Record<string, unknown>
-  const port = typeof value.port === 'number' && Number.isInteger(value.port)
-    && value.port >= 1024 && value.port <= 65535
-    ? value.port
-    : DEFAULT_LAN_PORT
+  const port =
+    typeof value.port === 'number' && Number.isInteger(value.port) && value.port >= 1024 && value.port <= 65535
+      ? value.port
+      : DEFAULT_LAN_PORT
   return {
     mode: value.mode === 'lan' ? 'lan' : 'local',
     host: typeof value.host === 'string' ? value.host.trim() : '',
@@ -69,6 +68,8 @@ export function writeConnectionSettings(file: string, settings: ConnectionSettin
   if (process.platform !== 'win32') {
     try {
       chmodSync(file, 0o600) // 已存在的文件不受 open 模式约束，显式收紧
-    } catch { /* 只读文件系统 / 无权限：保持现状 */ }
+    } catch {
+      /* 只读文件系统 / 无权限：保持现状 */
+    }
   }
 }

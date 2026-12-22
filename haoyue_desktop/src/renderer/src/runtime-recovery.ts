@@ -33,7 +33,11 @@ export interface RuntimeRecoveryDeps {
  * rebuild that invalidates the in-memory anomaly banner.
  */
 export function createRuntimeRecovery(deps: RuntimeRecoveryDeps) {
-  const notify = deps.notify ?? ((title: string, body: string) => { void window.haoyue?.notify?.(title, body) })
+  const notify =
+    deps.notify ??
+    ((title: string, body: string) => {
+      void window.haoyue?.notify?.(title, body)
+    })
   // 断线期间结束的回合收不到实时终态帧：帧带的是请求 id，重连后那条请求已经不存在了。
   // 台账行是唯一线索，于是带上「见过的最大行号」只补播缺的那几行；否则任务会永远卡在运行中，
   // 队列也不会继续下发。
@@ -61,7 +65,8 @@ export function createRuntimeRecovery(deps: RuntimeRecoveryDeps) {
       '回合被中断',
       hits.length === 1
         ? `「${hits[0]!.title}」的回合因 Runtime 重启而中断，可重新发送消息继续。`
-        : `${hits.length} 个任务的回合因 Runtime 重启而中断，可重新发送消息继续。`)
+        : `${hits.length} 个任务的回合因 Runtime 重启而中断，可重新发送消息继续。`
+    )
     const active = deps.activeThread.value
     if (active?.sessionId && interruptedIds.has(active.sessionId)) {
       await deps.selectThread(active.id)
@@ -87,13 +92,15 @@ export function createRuntimeRecovery(deps: RuntimeRecoveryDeps) {
       if (thread) await applyRecoveredTurn(thread, item)
     }
     if (recovered.length === 0) return
-    const titles = recovered
-      .map((item) => deps.threads.value.find((candidate) => candidate.id === item.threadId)?.title ?? '任务')
+    const titles = recovered.map(
+      (item) => deps.threads.value.find((candidate) => candidate.id === item.threadId)?.title ?? '任务'
+    )
     notify(
       '已补回断线期间的结果',
       recovered.length === 1
         ? `「${titles[0]}」在连接中断期间已经结束，结果与失败原因已补回。`
-        : `${recovered.length} 个任务（${titles.join('、')}）在连接中断期间已经结束，结果已补回。`)
+        : `${recovered.length} 个任务（${titles.join('、')}）在连接中断期间已经结束，结果已补回。`
+    )
   }
 
   /** 台账行没有回答正文，先回会话存储整体重载，再补终态标记——顺序反了会被水合覆盖掉。 */
@@ -106,7 +113,10 @@ export function createRuntimeRecovery(deps: RuntimeRecoveryDeps) {
     thread.pendingGuidance = 0
     finalizeAssistantBubbles(thread.messages, recovered.outcome === 'error' ? 'error' : 'done')
     thread.undoableFiles = recovered.undoableFiles
-    await deps.reloadThreadSession(thread, deps.projects.value.find((project) => project.id === thread.projectId))
+    await deps.reloadThreadSession(
+      thread,
+      deps.projects.value.find((project) => project.id === thread.projectId)
+    )
     const bubble = thread.messages.findLast((item) => item.role === 'assistant')
     if (bubble) {
       if (recovered.finishReason) bubble.finishReason = recovered.finishReason

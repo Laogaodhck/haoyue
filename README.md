@@ -164,7 +164,7 @@ Haoyue 是基于 .NET 10 构建的高性能 AI Agent，以事件溯源运行时�
 - **全局快捷键与系统集成**：`Ctrl+Alt+Space` 显示 / 隐藏窗口、`Ctrl+Alt+N` 新建任务、`Ctrl+Alt+Shift+S` 截图提问（主屏截图自动放入输入框）、`Ctrl+Alt+A` 产物中心；托盘菜单含最近 5 个会话、暂停 / 恢复全部计划任务；设置 → 常规提供开机自启开关（后台 `--hidden` 启动不抢前台）；窗口不在前台时审批请求弹出「允许 / 拒绝」可操作通知
 - **产物中心（Asset Hub）**：侧栏「产物」汇总各项目与用户目录 `.haoyue/outputs` 下的图片 / 视频 / Office 文档 / 文本产物，支持类型与工作区筛选、搜索、缩略图画廊；可应用内预览（docx / xlsx / pptx 解析为 HTML，文本类直读，图片原图查看）、一键「引用」回输入框（图片作附件、文档作文件）、资源管理器定位与批量移入回收站
 - **诊断入口**：设置页直达 daemon.log 与诊断包导出，并展示模型用量与工具执行指标表；关于页可查看自动更新状态、上次检查时间并手动「检查更新」
-- **语言范围**：界面文案目前仅提供简体中文（`README_EN.md` 为英文文档）；暂未接入 i18n 字典
+- **语言范围（i18n 边界）**：界面文案目前仅提供简体中文，未接入 i18n 字典或语言切换（`README_EN.md` 与英文文档是文档翻译，不代表界面支持英文）；新增界面文案统一使用简体中文，协议错误码保持语言无关；未来接入多语言时字典落在 Electron / Tauri 共用的渲染层，并同步两套壳的原生菜单、托盘与通知文案（详见 `RELEASING.md`「双壳收敛与 i18n 边界」）
 - **语音输入与朗读**：输入框工具条左侧（附件按钮之后）的录音按钮——点击开始录音、再点停止即转写并追加进输入框（未配置语音服务时提示去「设置 → 外部能力 → 语音服务」填 API Key）；每条助手消息带朗读按钮，点击合成并就地播放、再点停止；消息中的视频 / 音频产物自动以内联播放器展示
 
 ### 💻 现代化终端体验
@@ -210,7 +210,7 @@ dotnet run --project haoyue_cli -- --continue  # 继续上一个会话
 dotnet run --project haoyue_cli -- --model "openai/gpt-5.5"
 ```
 
-桌面应用：进入 `haoyue_desktop`，`pnpm install && pnpm dev`。桌面端当前提供 **Windows x64**（安装包/便携版）与 **Linux x64**（deb/rpm/便携版）构建；macOS 桌面端不支持（macOS 用户请用 CLI + Runtime 的 osx 自包含二进制）。Windows 另有 Rust / Tauri 2 原生壳（`src-tauri`，`pnpm desktop:rust:dev` / `pnpm desktop:rust:dist`，Release 资产名 `Haoyue-Rust-Setup-<版本>-win-x64.exe`，与 Electron 版灰度同发，主推包策略见 [`RELEASING.md`](RELEASING.md)；内置浏览器在 Windows 下使用 WebView2 原生历史栈）；Linux 暂留 Electron 版，详见 [`docs/Rust桌面壳迁移说明-20261220.md`](docs/Rust桌面壳迁移说明-20261220.md)。
+桌面应用：进入 `haoyue_desktop`，`pnpm install && pnpm dev`。桌面端当前提供 **Windows x64**（安装包/便携版）与 **Linux x64**（deb/rpm/便携版）构建；macOS 桌面端不支持（macOS 用户请用 CLI + Runtime 的 osx 自包含二进制）。Windows 另有 Rust / Tauri 2 原生壳（`src-tauri`，`pnpm desktop:rust:dev` / `pnpm desktop:rust:dist`，Release 资产名 `Haoyue-Rust-Setup-<版本>-win-x64.exe`，与 Electron 版共用同一渲染层并灰度同发（差异仅在 preload / Tauri 桥接与原生模块，Tauri 关闭 `withGlobalTauri` 并使用显式 CSP），主推包策略见 [`RELEASING.md`](RELEASING.md)；内置浏览器在 Windows 下使用 WebView2 原生历史栈）；Linux 暂留 Electron 版，详见 [`docs/Rust桌面壳迁移说明-20261220.md`](docs/Rust桌面壳迁移说明-20261220.md)。
 
 ## ⚡ 进化引擎
 
@@ -333,7 +333,7 @@ Haoyue/
 ├── haoyue_webserver/     # 技能市场（Blazor Server + SQLite）
 ├── haoyue_website/       # 文档站源码（VitePress）
 ├── doc_toolkit/          # 模块化文档处理工具包（TXT/MD/PDF/DOCX/XLSX/PPTX 提取、互转与 OCR + 命令行入口，见 doc_toolkit/README.md）
-├── haoyue_tests/         # 运行时单元测试（1435 用例，覆盖率门槛：行 ≥70% / 分支 ≥55%）
+├── haoyue_tests/         # 运行时单元测试（1437 用例，覆盖率门槛：行 ≥70% / 分支 ≥55%）
 ├── haoyue_cli_tests/     # CLI 测试
 ├── haoyue_doc/           # 设计与评审文档（见 haoyue_doc/README.md 索引，含 adr/ 与 runbooks/）
 ├── docs/                 # 审查与核查报告（全链路闭环 2026-11-03、桌面端 UI 功能与按键 2026-12-19、功能改进 P0 落地说明 2026-12-20）
@@ -554,7 +554,7 @@ parameters:          # 提示末尾追加参数收集说明
 ## 🧪 测试
 
 ```bash
-dotnet test Haoyue.slnx -c Release       # 运行时 + CLI 测试（haoyue_tests 1435 / haoyue_cli_tests 27 用例）
+dotnet test Haoyue.slnx -c Release       # 运行时 + CLI 测试（haoyue_tests 1437 / haoyue_cli_tests 27 用例）
 
 # 桌面端（需先 pnpm install）
 cd haoyue_desktop && pnpm lint && pnpm test && pnpm typecheck   # vitest 643 用例（78 个文件）
@@ -631,7 +631,7 @@ kit.parse("扫描件.pdf", ocr_fallback=True)          # 扫描件 PDF 逐页 OC
 - Agent 架构四组件加强方案（H-A~H-E、M-C/M-D、L-D 等 22 项增量加强，已实施项逐条对账）
 - 本地模型加载机制深度优化报告（多模型驻留、启动预热、加载进度、元数据缓存、空闲回收五项能力）
 - 本地GGUF模型加载与量化优化报告（hybrid 架构逐层 KV 头解析修复 + FA 全开 + Q4/Q5/Q8 量化对比实测：nemotron 解码 +22%、长上下文 +45%，requantize 提档买不到质量；含 benchmarks/model-opt 复现方式）
-- 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1435+27+634、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
+- 模块可调用性全面验证报告（「注册 → 加载 → 调用」全链路实证：873+13+153 测试为该报告基线，当前基线 1437+27+643、123 项验证 harness、CLI / daemon 端到端实调，含 http-api 连接器自愈修复对账）
 - 桌面端 UI 审查——三栏布局与按键绑定（布局职责 / 死键 / 重复入口 / 零入口能力面 22 项发现按 P1-P3 排序，附 14 条分批建议与逐条修复对账：后台任务面板、本地推理看板、路由容灾、工作区配置、专家参数、设置搜索与离线只读）
 - 全链路闭环审查报告（2026-11-03：32 内置工具 + ComputerUse 8 / NetworkOps 扩展 + MCP 60+ 工具、图片生成、doc_render、桌面端 54 组件全链路「配置 → 注册 → 门控 → 调用 → 产物 → 交付」闭环核对；4 处断点均为外部资源——本地模型路径与 MCP git 停用两处已按用户授权修复，剩余 ark 账户欠费、语音 Key、视频开通三项待外部资源到位，见 [`docs/审查报告-全链路闭环-20261103.md`](docs/审查报告-全链路闭环-20261103.md)）
 - 桌面端 UI 功能与按键核查报告（2026-12-19：74 个组件 / 467 个按钮 / 643 处事件绑定的静态接线全量核对 + 57 个组件 emit 消费、IPC 通道与 daemon 150 方法契约对账；类型检查、601 条桌面用例（2026-12-19 基线）与组件预算护栏全过，修复 1 条随运行日期失效的单测，见 [`docs/核查报告-UI功能与按键-20261219.md`](docs/核查报告-UI功能与按键-20261219.md)）

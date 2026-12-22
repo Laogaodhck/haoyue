@@ -113,7 +113,8 @@ export function useMemoryFacts() {
       if (superseded.length > 0) {
         factUndoId.value = payload.entry?.id ?? ''
         factNotice.value = `已用新事实取代 ${superseded.length} 条旧事实：${superseded
-          .map(item => item.content).join('；')}`
+          .map((item) => item.content)
+          .join('；')}`
       } else {
         factUndoId.value = ''
         factNotice.value = '事实已保存'
@@ -155,7 +156,7 @@ export function useMemoryFacts() {
   }
 
   async function undoConsolidation(): Promise<void> {
-    const group = factConflicts.value.find(item => item.keptId === factUndoId.value)
+    const group = factConflicts.value.find((item) => item.keptId === factUndoId.value)
     if (!group) {
       factUndoId.value = ''
       factNotice.value = ''

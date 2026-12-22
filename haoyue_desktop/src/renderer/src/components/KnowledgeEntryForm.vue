@@ -22,14 +22,16 @@ const emit = defineEmits<{
 
 const form = reactive<KnowledgeDraft>({ ...props.draft })
 const contentLength = computed(() => form.content.length)
-const invalid = computed(() =>
-  !form.title.trim() || !form.content.trim() || contentLength.value > CONTENT_LIMIT)
+const invalid = computed(() => !form.title.trim() || !form.content.trim() || contentLength.value > CONTENT_LIMIT)
 
-watch(() => props.draft, (next) => {
-  form.title = next.title
-  form.content = next.content
-  form.tags = next.tags
-})
+watch(
+  () => props.draft,
+  (next) => {
+    form.title = next.title
+    form.content = next.content
+    form.tags = next.tags
+  }
+)
 
 function submit(): void {
   if (props.saving || invalid.value) return
@@ -39,13 +41,31 @@ function submit(): void {
 
 <template>
   <form class="knowledge-form" @submit.prevent="submit">
-    <strong>{{ editingId === null ? `新增知识${notebookName ? ` → ${notebookName}` : ''}` : `编辑知识 #${editingId}` }}</strong>
-    <input v-model="form.title" class="form-input" placeholder="标题（保存后同名更新，作为稳定键）" autocomplete="off" />
-    <textarea v-model="form.content" class="form-input" rows="5"
-      placeholder="知识内容：事实、决策、命令、路径、踩坑与修复方式。保持自包含，让下次对话无需上下文即可理解。" />
+    <strong>{{
+      editingId === null ? `新增知识${notebookName ? ` → ${notebookName}` : ''}` : `编辑知识 #${editingId}`
+    }}</strong>
+    <input
+      v-model="form.title"
+      class="form-input"
+      placeholder="标题（保存后同名更新，作为稳定键）"
+      autocomplete="off"
+    />
+    <textarea
+      v-model="form.content"
+      class="form-input"
+      rows="5"
+      placeholder="知识内容：事实、决策、命令、路径、踩坑与修复方式。保持自包含，让下次对话无需上下文即可理解。"
+    />
     <div class="knowledge-form-row">
-      <input v-model="form.tags" class="form-input" placeholder="标签（可选，逗号分隔，如 build,偏好）" autocomplete="off" />
-      <span class="knowledge-counter" :class="{ over: contentLength > CONTENT_LIMIT }">{{ contentLength }} / {{ CONTENT_LIMIT }}</span>
+      <input
+        v-model="form.tags"
+        class="form-input"
+        placeholder="标签（可选，逗号分隔，如 build,偏好）"
+        autocomplete="off"
+      />
+      <span class="knowledge-counter" :class="{ over: contentLength > CONTENT_LIMIT }"
+        >{{ contentLength }} / {{ CONTENT_LIMIT }}</span
+      >
     </div>
     <div class="knowledge-form-actions">
       <button class="secondary-button" type="button" @click="emit('cancel')">取消</button>

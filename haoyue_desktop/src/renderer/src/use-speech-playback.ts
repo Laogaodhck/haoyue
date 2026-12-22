@@ -46,7 +46,9 @@ export function useSpeechPlayback(content: () => string) {
       speaking.value = false
       speakError.value = isSpeechUnavailableError(error)
         ? '未配置语音服务（speech.apiKey）'
-        : (error instanceof Error ? error.message : '朗读失败')
+        : error instanceof Error
+          ? error.message
+          : '朗读失败'
     }
   }
 

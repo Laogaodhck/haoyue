@@ -53,8 +53,9 @@ const lanBind = ref('0.0.0.0')
 const lanPort = ref(DEFAULT_LAN_PORT)
 
 /** 命名管道 / unix socket 说明当前连接的确实是本机 Runtime。 */
-const isLocalEndpoint = computed(() =>
-  /^\\\\\.\\pipe\\/i.test(props.daemonEndpoint) || props.daemonEndpoint.endsWith('daemon.sock'))
+const isLocalEndpoint = computed(
+  () => /^\\\\\.\\pipe\\/i.test(props.daemonEndpoint) || props.daemonEndpoint.endsWith('daemon.sock')
+)
 const showLocalService = computed(() => mode.value === 'local' || isLocalEndpoint.value)
 
 const bindOptions = computed(() => {
@@ -67,10 +68,12 @@ const bindOptions = computed(() => {
 })
 
 const pairingAddresses = computed(() =>
-  (lan.value?.addresses ?? []).map((address) => `${address}:${lan.value?.port ?? lanPort.value}`))
+  (lan.value?.addresses ?? []).map((address) => `${address}:${lan.value?.port ?? lanPort.value}`)
+)
 
-const lanDirty = computed(() =>
-  lan.value !== null && (lanBind.value !== lan.value.bindAddress || lanPort.value !== lan.value.port))
+const lanDirty = computed(
+  () => lan.value !== null && (lanBind.value !== lan.value.bindAddress || lanPort.value !== lan.value.port)
+)
 
 function beginAction(name: string): void {
   action.value = name
@@ -142,9 +145,7 @@ async function saveConnection(): Promise<void> {
     token.value = ''
     revealedToken.value = ''
     await loadConnection()
-    emit('notice', mode.value === 'lan'
-      ? '已切换到局域网 Runtime，正在连接…'
-      : '已切换到本机 Runtime')
+    emit('notice', mode.value === 'lan' ? '已切换到局域网 Runtime，正在连接…' : '已切换到本机 Runtime')
   } catch (reason) {
     fail(reason)
   } finally {
@@ -158,7 +159,10 @@ async function testConnection(): Promise<void> {
   try {
     const result = await window.haoyue.connection.test(connectionUpdate())
     testResult.value = result.ok
-      ? { ok: true, text: `连接成功：${result.endpoint}${result.protocolVersion ? ` · 协议 ${result.protocolVersion}` : ''}` }
+      ? {
+          ok: true,
+          text: `连接成功：${result.endpoint}${result.protocolVersion ? ` · 协议 ${result.protocolVersion}` : ''}`
+        }
       : { ok: false, text: result.error ?? '连接失败' }
   } catch (reason) {
     testResult.value = { ok: false, text: reason instanceof Error ? reason.message : String(reason) }
@@ -236,14 +240,14 @@ async function toggleLan(): Promise<void> {
   if (!lan.value) return
   beginAction('daemon.lan.set')
   try {
-    applyLan(await requestJson<LanStatus>('daemon.lan.set', {
-      enabled: !lan.value.enabled,
-      bindAddress: lanBind.value,
-      port: Number(lanPort.value)
-    }))
-    emit('notice', lan.value.enabled
-      ? '局域网访问已开启，同网段的桌面可用下方地址接入'
-      : '局域网访问已关闭')
+    applyLan(
+      await requestJson<LanStatus>('daemon.lan.set', {
+        enabled: !lan.value.enabled,
+        bindAddress: lanBind.value,
+        port: Number(lanPort.value)
+      })
+    )
+    emit('notice', lan.value.enabled ? '局域网访问已开启，同网段的桌面可用下方地址接入' : '局域网访问已关闭')
   } catch (reason) {
     fail(reason)
     await loadLan()
@@ -255,10 +259,12 @@ async function toggleLan(): Promise<void> {
 async function saveLanBinding(): Promise<void> {
   beginAction('daemon.lan.set')
   try {
-    applyLan(await requestJson<LanStatus>('daemon.lan.set', {
-      bindAddress: lanBind.value,
-      port: Number(lanPort.value)
-    }))
+    applyLan(
+      await requestJson<LanStatus>('daemon.lan.set', {
+        bindAddress: lanBind.value,
+        port: Number(lanPort.value)
+      })
+    )
     emit('notice', '监听地址与端口已更新')
   } catch (reason) {
     fail(reason)
@@ -273,7 +279,12 @@ onMounted(async () => {
   await loadLan()
 })
 
-watch(() => props.daemonConnected, () => { void loadLan() })
+watch(
+  () => props.daemonConnected,
+  () => {
+    void loadLan()
+  }
+)
 </script>
 
 <template>
@@ -291,14 +302,26 @@ watch(() => props.daemonConnected, () => { void loadLan() })
     </div>
 
     <div class="network-mode-grid" role="radiogroup" aria-label="Runtime 连接方式">
-      <button type="button" class="network-mode-card" :class="{ active: mode === 'local' }"
-        role="radio" :aria-checked="mode === 'local'" @click="mode = 'local'">
+      <button
+        type="button"
+        class="network-mode-card"
+        :class="{ active: mode === 'local' }"
+        role="radio"
+        :aria-checked="mode === 'local'"
+        @click="mode = 'local'"
+      >
         <Plug :size="16" />
         <strong>本机 Runtime</strong>
         <small>命名管道 / unix socket，随桌面自动拉起</small>
       </button>
-      <button type="button" class="network-mode-card" :class="{ active: mode === 'lan' }"
-        role="radio" :aria-checked="mode === 'lan'" @click="mode = 'lan'">
+      <button
+        type="button"
+        class="network-mode-card"
+        :class="{ active: mode === 'lan' }"
+        role="radio"
+        :aria-checked="mode === 'lan'"
+        @click="mode = 'lan'"
+      >
         <Wifi :size="16" />
         <strong>局域网 Runtime</strong>
         <small>连接同网段另一台电脑上的 daemon</small>
@@ -316,8 +339,12 @@ watch(() => props.daemonConnected, () => { void loadLan() })
       </label>
       <label class="token-field">
         <span>握手令牌</span>
-        <input v-model="token" type="password" autocomplete="off"
-          :placeholder="hasToken ? '已保存令牌，留空保持不变' : '粘贴对方的握手令牌'" />
+        <input
+          v-model="token"
+          type="password"
+          autocomplete="off"
+          :placeholder="hasToken ? '已保存令牌，留空保持不变' : '粘贴对方的握手令牌'"
+        />
       </label>
     </div>
 
@@ -336,8 +363,14 @@ watch(() => props.daemonConnected, () => { void loadLan() })
         <EyeOff v-else :size="15" />
         {{ revealedToken ? '隐藏令牌' : '显示已保存令牌' }}
       </button>
-      <button v-if="mode === 'lan' && hasToken" class="secondary-button"
-        :disabled="action === 'connection.clearToken'" @click="clearToken">清除令牌</button>
+      <button
+        v-if="mode === 'lan' && hasToken"
+        class="secondary-button"
+        :disabled="action === 'connection.clearToken'"
+        @click="clearToken"
+      >
+        清除令牌
+      </button>
     </div>
 
     <div v-if="revealedToken" class="token-value">
@@ -366,8 +399,13 @@ watch(() => props.daemonConnected, () => { void loadLan() })
         <strong>允许局域网访问</strong>
         <small>只对同网段开放；同一时刻最多 16 个并发连接，认证失败的连接会被延迟断开。</small>
       </span>
-      <input class="sr-only" type="checkbox" :checked="lan?.enabled ?? false"
-        :disabled="!daemonConnected || !lan || action === 'daemon.lan.set'" @change="toggleLan" />
+      <input
+        class="sr-only"
+        type="checkbox"
+        :checked="lan?.enabled ?? false"
+        :disabled="!daemonConnected || !lan || action === 'daemon.lan.set'"
+        @change="toggleLan"
+      />
       <span class="toggle-switch" aria-hidden="true"><span /></span>
     </label>
 
@@ -378,29 +416,32 @@ watch(() => props.daemonConnected, () => { void loadLan() })
       </label>
       <label class="port-field">
         <span>监听端口</span>
-        <input v-model.number="lanPort" type="number" min="1024" max="65535"
-          :disabled="!daemonConnected" />
+        <input v-model.number="lanPort" type="number" min="1024" max="65535" :disabled="!daemonConnected" />
       </label>
-      <button class="secondary-button" type="button" :disabled="!daemonConnected || !lanDirty"
-        @click="saveLanBinding">应用地址与端口</button>
+      <button class="secondary-button" type="button" :disabled="!daemonConnected || !lanDirty" @click="saveLanBinding">
+        应用地址与端口
+      </button>
     </div>
 
     <p v-if="lan" class="network-state">
       监听状态：
-      <strong>{{ lan.running ? '正在监听' : (lan.enabled ? '等待重启生效' : '未开启') }}</strong>
+      <strong>{{ lan.running ? '正在监听' : lan.enabled ? '等待重启生效' : '未开启' }}</strong>
       <code>{{ lan.bindAddress }}:{{ lan.port }}</code>
     </p>
     <p v-if="lan?.error" class="network-result error">最近一次监听失败：{{ lan.error }}</p>
 
     <div v-if="lan?.running && pairingAddresses.length" class="pairing-list">
       <span>在另一台桌面填写：</span>
-      <button v-for="address in pairingAddresses" :key="address" type="button" class="stat-chip"
-        @click="copyText(address, '接入地址')">
+      <button
+        v-for="address in pairingAddresses"
+        :key="address"
+        type="button"
+        class="stat-chip"
+        @click="copyText(address, '接入地址')"
+      >
         <Copy :size="12" /> {{ address }}
       </button>
-      <button type="button" class="secondary-button" @click="copyLocalToken">
-        <Copy :size="14" /> 复制本机令牌
-      </button>
+      <button type="button" class="secondary-button" @click="copyLocalToken"><Copy :size="14" /> 复制本机令牌</button>
     </div>
     <p v-else-if="lan?.running" class="network-state">
       未发现可用的局域网 IPv4 地址：请确认网卡已连接，或手动填写本机地址。
@@ -410,7 +451,10 @@ watch(() => props.daemonConnected, () => { void loadLan() })
   <section class="settings-group">
     <div class="settings-group-title">
       <strong>使用说明</strong>
-      <small>远程模式下，选择工作区、添加本地附件、打开项目终端仍在本机执行；会话与工具运行在远端 Runtime 所在电脑上。</small>
+      <small
+        >远程模式下，选择工作区、添加本地附件、打开项目终端仍在本机执行；会话与工具运行在远端 Runtime
+        所在电脑上。</small
+      >
     </div>
     <p class="network-state">
       配对步骤：在被连接的电脑上开启「允许局域网访问」并复制其令牌；在这台桌面选择「局域网 Runtime」，
@@ -442,7 +486,9 @@ watch(() => props.daemonConnected, () => { void loadLan() })
   border: 1px solid var(--border-strong);
   border-radius: 9px;
   cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease;
 }
 
 .network-mode-card strong {

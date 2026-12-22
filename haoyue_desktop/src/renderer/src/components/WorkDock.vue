@@ -15,21 +15,24 @@ import ToolsPanel from './ToolsPanel.vue'
  * 内容组件以 embedded 模式宿主在此，只渲染主体；外壳（手柄/头部/页签）由本
  * 组件统一提供，宽度与关闭动作也统一收口。
  */
-const props = withDefaults(defineProps<{
-  open: boolean
-  tab: WorkDockTab
-  width?: number
-  project?: ProjectItem
-  thread?: ThreadItem
-  /** 全部会话：任务监控「侧边聊天」区块展示其它运行中的会话。 */
-  threads?: ThreadItem[]
-  /** 任务监控是否作为页签展示（false = 浮动模式，面板由悬浮窗承载）。 */
-  monitorAsTab?: boolean
-  diffOverride?: { path: string; diff: string } | null
-}>(), {
-  width: 560,
-  monitorAsTab: true
-})
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    tab: WorkDockTab
+    width?: number
+    project?: ProjectItem
+    thread?: ThreadItem
+    /** 全部会话：任务监控「侧边聊天」区块展示其它运行中的会话。 */
+    threads?: ThreadItem[]
+    /** 任务监控是否作为页签展示（false = 浮动模式，面板由悬浮窗承载）。 */
+    monitorAsTab?: boolean
+    diffOverride?: { path: string; diff: string } | null
+  }>(),
+  {
+    width: 560,
+    monitorAsTab: true
+  }
+)
 
 const emit = defineEmits<{
   close: []
@@ -51,8 +54,9 @@ let resizeStartWidth = 0
 const isGitTab = computed(() => props.tab === 'changes' || props.tab === 'history')
 const panelStyle = computed(() => ({ '--work-dock-width': `${props.width}px` }))
 /** 工具页签的执行中徽标：跨消息聚合当前任务的运行中工具数。 */
-const runningCount = computed(() =>
-  collectActivities(props.thread?.messages ?? []).filter((entry) => entry.state === 'running').length)
+const runningCount = computed(
+  () => collectActivities(props.thread?.messages ?? []).filter((entry) => entry.state === 'running').length
+)
 
 function selectTab(tab: WorkDockTab): void {
   emit('update:tab', tab)
@@ -95,22 +99,19 @@ function startResize(event: PointerEvent): void {
   window.addEventListener('pointercancel', stopResize)
 }
 
-watch(() => props.open, (open) => {
-  if (!open) stopResize()
-})
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) stopResize()
+  }
+)
 
 onBeforeUnmount(stopResize)
 </script>
 
 <template>
   <Transition name="side-panel">
-    <aside
-      v-if="open"
-      class="work-dock"
-      :class="{ 'is-resizing': resizing }"
-      :style="panelStyle"
-      aria-label="工作区"
-    >
+    <aside v-if="open" class="work-dock" :class="{ 'is-resizing': resizing }" :style="panelStyle" aria-label="工作区">
       <div
         class="work-dock-resize-handle"
         role="separator"
@@ -141,12 +142,22 @@ onBeforeUnmount(stopResize)
           </button>
         </div>
         <div class="work-dock-actions">
-          <button v-if="isGitTab && !diffOverride" class="icon-button" title="刷新"
-            :disabled="!project" @click="refresh">
+          <button
+            v-if="isGitTab && !diffOverride"
+            class="icon-button"
+            title="刷新"
+            :disabled="!project"
+            @click="refresh"
+          >
             <RefreshCw :size="17" />
           </button>
-          <button v-if="isGitTab" class="icon-button" title="在项目目录打开终端"
-            :disabled="!project" @click="emit('openTerminal')">
+          <button
+            v-if="isGitTab"
+            class="icon-button"
+            title="在项目目录打开终端"
+            :disabled="!project"
+            @click="emit('openTerminal')"
+          >
             <TerminalSquare :size="17" />
           </button>
           <button class="icon-button" title="关闭" @click="emit('close')"><X :size="17" /></button>
@@ -155,8 +166,14 @@ onBeforeUnmount(stopResize)
 
       <div class="work-dock-body">
         <div v-show="isGitTab" class="work-dock-pane">
-          <GitWorkspacePanel ref="gitPanel" :open="open && isGitTab" :project="project"
-            :initial-tab="tab === 'history' ? 'history' : 'diff'" :diff-override="diffOverride" embedded />
+          <GitWorkspacePanel
+            ref="gitPanel"
+            :open="open && isGitTab"
+            :project="project"
+            :initial-tab="tab === 'history' ? 'history' : 'diff'"
+            :diff-override="diffOverride"
+            embedded
+          />
         </div>
         <div v-show="tab === 'tools'" class="work-dock-pane">
           <ToolsPanel :open="open && tab === 'tools'" :thread="thread" embedded />
@@ -165,12 +182,20 @@ onBeforeUnmount(stopResize)
           <BrowserPanel :open="open && tab === 'browser'" />
         </div>
         <div v-show="tab === 'tasks'" class="work-dock-pane">
-          <BackgroundTasksPanel :open="open && tab === 'tasks'" :workspace-path="project?.path"
-            @open-session="(sessionId) => emit('openSession', { sessionId, workspace: project?.path })" />
+          <BackgroundTasksPanel
+            :open="open && tab === 'tasks'"
+            :workspace-path="project?.path"
+            @open-session="(sessionId) => emit('openSession', { sessionId, workspace: project?.path })"
+          />
         </div>
         <div v-if="monitorAsTab" v-show="tab === 'monitor'" class="work-dock-pane">
-          <TaskMonitorPanel :open="open && tab === 'monitor'" :thread="thread" :threads="threads"
-            @open-session="(payload) => emit('openSession', payload)" @select-thread="(id) => emit('selectThread', id)" />
+          <TaskMonitorPanel
+            :open="open && tab === 'monitor'"
+            :thread="thread"
+            :threads="threads"
+            @open-session="(payload) => emit('openSession', payload)"
+            @select-thread="(id) => emit('selectThread', id)"
+          />
         </div>
       </div>
     </aside>

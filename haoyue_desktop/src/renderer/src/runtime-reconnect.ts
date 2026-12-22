@@ -63,7 +63,11 @@ export interface RuntimeReconnectDeps {
  */
 export function createRuntimeReconnect(deps: RuntimeReconnectDeps) {
   const connect = deps.connect ?? (() => window.haoyue.daemon.connect())
-  const notify = deps.notify ?? ((title: string, body: string) => { void window.haoyue?.notify?.(title, body) })
+  const notify =
+    deps.notify ??
+    ((title: string, body: string) => {
+      void window.haoyue?.notify?.(title, body)
+    })
   let reconnectTask: Promise<boolean> | null = null
   let automaticReconnectPaused = false
   let appReadyForRecovery = false
@@ -88,8 +92,10 @@ export function createRuntimeReconnect(deps: RuntimeReconnectDeps) {
       deps.reconnectPrompt.value = null
       if (wasConnected === false && hasBeenConnected && !targetSwitched) {
         const runningCount = deps.threads.value.filter((thread) => thread.running).length
-        notify('已重新连接',
-          runningCount > 0 ? `连接已恢复，${runningCount} 个运行中的任务已恢复跟踪。` : '连接已恢复。')
+        notify(
+          '已重新连接',
+          runningCount > 0 ? `连接已恢复，${runningCount} 个运行中的任务已恢复跟踪。` : '连接已恢复。'
+        )
       }
       targetSwitched = false
       hasBeenConnected = true
@@ -99,8 +105,14 @@ export function createRuntimeReconnect(deps: RuntimeReconnectDeps) {
       deps.conversationLoading.value = false
       deps.conversationLoadError.value = '已与 Haoyue Runtime 断开连接，正在尝试重连…'
     }
-    if (!appReadyForRecovery || deps.reconnecting.value || reconnectTask
-      || automaticReconnectPaused || deps.reconnectPrompt.value) return
+    if (
+      !appReadyForRecovery ||
+      deps.reconnecting.value ||
+      reconnectTask ||
+      automaticReconnectPaused ||
+      deps.reconnectPrompt.value
+    )
+      return
     void runReconnectCycle(false)
   }
 
@@ -109,9 +121,11 @@ export function createRuntimeReconnect(deps: RuntimeReconnectDeps) {
     reconnectTask = (async () => {
       deps.reconnecting.value = true
       deps.reconnectPrompt.value = null
-      const state = await retryRuntimeConnection(
-        connect,
-        { onAttempt: (attempt) => { deps.reconnectAttempt.value = attempt } })
+      const state = await retryRuntimeConnection(connect, {
+        onAttempt: (attempt) => {
+          deps.reconnectAttempt.value = attempt
+        }
+      })
       deps.daemonState.value = state
       if (state.connected) {
         automaticReconnectPaused = false

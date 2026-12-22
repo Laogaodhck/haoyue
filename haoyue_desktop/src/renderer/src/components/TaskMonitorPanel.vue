@@ -20,7 +20,13 @@ import {
 import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { requestJson } from '../daemon-json'
 import { formatDuration, toolLabel } from '../tools-activity'
-import { shortIsoTime, shortMonitorTime, taskStatusLabel, useTaskMonitor, type BackgroundTask } from '../use-task-monitor'
+import {
+  shortIsoTime,
+  shortMonitorTime,
+  taskStatusLabel,
+  useTaskMonitor,
+  type BackgroundTask
+} from '../use-task-monitor'
 import type { ThreadItem } from '../types'
 
 /**
@@ -29,15 +35,18 @@ import type { ThreadItem } from '../types'
  * 数据聚合（四组开关配置、后台任务、记忆广播、各区块计数）在 `use-task-monitor`；
  * 这里只保留排版、折叠交互、事件订阅与「打开会话 / 切换任务」的对外事件。
  */
-const props = withDefaults(defineProps<{
-  open: boolean
-  thread?: ThreadItem
-  /** 全部会话（侧边聊天区块展示其它运行中的会话）。 */
-  threads?: ThreadItem[]
-  embedded?: boolean
-}>(), {
-  embedded: false
-})
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    thread?: ThreadItem
+    /** 全部会话（侧边聊天区块展示其它运行中的会话）。 */
+    threads?: ThreadItem[]
+    embedded?: boolean
+  }>(),
+  {
+    embedded: false
+  }
+)
 
 const emit = defineEmits<{
   openSession: [payload: { sessionId: string; workspace?: string }]
@@ -84,7 +93,8 @@ function openTaskSession(task: BackgroundTask): void {
 
 function fileKindIcon(path: string): typeof FileText {
   const ext = path.split('.').pop()?.toLowerCase() ?? ''
-  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' || ext === 'webp' || ext === 'svg') return MonitorPlay
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg' || ext === 'gif' || ext === 'webp' || ext === 'svg')
+    return MonitorPlay
   return FileText
 }
 
@@ -104,8 +114,17 @@ onBeforeUnmount(() => {
   unsubscribe = null
 })
 
-watch(() => props.open, (open) => { if (open) void load() }, { immediate: true })
-watch(() => props.thread?.id, () => resetExpanded())
+watch(
+  () => props.open,
+  (open) => {
+    if (open) void load()
+  },
+  { immediate: true }
+)
+watch(
+  () => props.thread?.id,
+  () => resetExpanded()
+)
 </script>
 
 <template>
@@ -141,10 +160,18 @@ watch(() => props.thread?.id, () => resetExpanded())
         <div v-if="!review" class="tm-empty">选择任务后展示回合节奏与最近消息时间线</div>
         <template v-else>
           <div class="tm-stats">
-            <span>执行步数 <strong>{{ review.steps }}</strong></span>
-            <span>模型轮次 <strong>{{ review.llmRounds }}</strong></span>
-            <span v-if="review.inputTokens != null">输入 <strong>{{ review.inputTokens.toLocaleString() }}</strong></span>
-            <span v-if="review.outputTokens != null">输出 <strong>{{ review.outputTokens.toLocaleString() }}</strong></span>
+            <span
+              >执行步数 <strong>{{ review.steps }}</strong></span
+            >
+            <span
+              >模型轮次 <strong>{{ review.llmRounds }}</strong></span
+            >
+            <span v-if="review.inputTokens != null"
+              >输入 <strong>{{ review.inputTokens.toLocaleString() }}</strong></span
+            >
+            <span v-if="review.outputTokens != null"
+              >输出 <strong>{{ review.outputTokens.toLocaleString() }}</strong></span
+            >
           </div>
           <ol class="tm-timeline">
             <li v-for="(item, index) in review.timeline" :key="index" :class="`tm-role-${item.role}`">
@@ -206,7 +233,9 @@ watch(() => props.thread?.id, () => resetExpanded())
             <button v-if="task.sessionId" type="button" class="tm-task-open" @click="openTaskSession(task)">
               {{ task.prompt.length > 40 ? `${task.prompt.slice(0, 40)}…` : task.prompt }}
             </button>
-            <span v-else class="tm-task-prompt">{{ task.prompt.length > 40 ? `${task.prompt.slice(0, 40)}…` : task.prompt }}</span>
+            <span v-else class="tm-task-prompt">{{
+              task.prompt.length > 40 ? `${task.prompt.slice(0, 40)}…` : task.prompt
+            }}</span>
             <span class="tm-task-time">{{ shortIso(task.createdAt) }}</span>
           </li>
         </ol>
@@ -267,7 +296,13 @@ watch(() => props.thread?.id, () => resetExpanded())
             <span class="tm-tool-name">{{ toolLabel(entry.name) }}</span>
             <span class="tm-tool-args">{{ entry.args || entry.detail || '' }}</span>
             <span class="tm-tool-state" :data-state="entry.state">
-              {{ entry.state === 'running' ? '执行中' : entry.state === 'error' ? '失败' : formatDuration(entry.durationMs) || '完成' }}
+              {{
+                entry.state === 'running'
+                  ? '执行中'
+                  : entry.state === 'error'
+                    ? '失败'
+                    : formatDuration(entry.durationMs) || '完成'
+              }}
             </span>
           </li>
         </ol>
@@ -334,4 +369,3 @@ watch(() => props.thread?.id, () => resetExpanded())
 </template>
 
 <style scoped src="./task-monitor.css"></style>
-

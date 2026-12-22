@@ -32,10 +32,7 @@ describe('archived tasks', () => {
   })
 
   it('never lists live tasks and restores the archived one it was asked to', async () => {
-    const wrapper = mountDialog([
-      thread('archived-task'),
-      thread('live-task', { archived: false })
-    ])
+    const wrapper = mountDialog([thread('archived-task'), thread('live-task', { archived: false })])
 
     expect(wrapper.text()).toContain('archived-task')
     expect(wrapper.text()).not.toContain('live-task')

@@ -52,10 +52,7 @@ export function backgroundTaskFor(
 }
 
 /** 状态判定：后台任务的权威状态优先，其次从会话自身的运行/排队/终态推导。 */
-export function sidebarTaskStatus(
-  thread: ThreadItem,
-  task?: SidebarBackgroundTask
-): SidebarTaskStatus {
+export function sidebarTaskStatus(thread: ThreadItem, task?: SidebarBackgroundTask): SidebarTaskStatus {
   if (task) {
     switch (task.status) {
       case 'running':
@@ -85,11 +82,16 @@ export function sidebarTaskStatus(
 
 export function sidebarTaskStatusLabel(status: SidebarTaskStatus): string {
   switch (status) {
-    case 'queued': return '排队'
-    case 'running': return '运行中'
-    case 'completed': return '完成'
-    case 'failed': return '失败'
-    case 'cancelled': return '已取消'
+    case 'queued':
+      return '排队'
+    case 'running':
+      return '运行中'
+    case 'completed':
+      return '完成'
+    case 'failed':
+      return '失败'
+    case 'cancelled':
+      return '已取消'
   }
 }
 
@@ -99,9 +101,10 @@ export function formatTaskTime(ms: number, now: number = Date.now()): string {
   const current = new Date(now)
   const pad = (value: number): string => String(value).padStart(2, '0')
   const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`
-  const sameDay = date.getFullYear() === current.getFullYear()
-    && date.getMonth() === current.getMonth()
-    && date.getDate() === current.getDate()
+  const sameDay =
+    date.getFullYear() === current.getFullYear() &&
+    date.getMonth() === current.getMonth() &&
+    date.getDate() === current.getDate()
   return sameDay ? clock : `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${clock}`
 }
 
@@ -109,13 +112,10 @@ export function formatTaskTime(ms: number, now: number = Date.now()): string {
  * 行尾「最近时间」：会话的 updatedAt 与后台任务的 endedAt/createdAt 取最大者，
  * 保证运行中的任务在看到终态时间后不会退回更早的会话更新时间。
  */
-export function taskRecentTime(
-  thread: ThreadItem,
-  task?: SidebarBackgroundTask,
-  now: number = Date.now()
-): string {
-  const stamps = [thread.updatedAt, task ? parseTaskTime(task) : 0]
-    .filter((value) => Number.isFinite(value) && value > 0)
+export function taskRecentTime(thread: ThreadItem, task?: SidebarBackgroundTask, now: number = Date.now()): string {
+  const stamps = [thread.updatedAt, task ? parseTaskTime(task) : 0].filter(
+    (value) => Number.isFinite(value) && value > 0
+  )
   if (!stamps.length) return ''
   return formatTaskTime(Math.max(...stamps), now)
 }

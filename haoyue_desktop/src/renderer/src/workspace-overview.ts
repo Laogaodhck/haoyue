@@ -10,10 +10,7 @@ export interface WorkspaceDirEntry {
   fileCount?: number
 }
 
-export function summarizeWorkspaceFiles(
-  paths: readonly string[],
-  maxEntries = 8
-): WorkspaceDirEntry[] {
+export function summarizeWorkspaceFiles(paths: readonly string[], maxEntries = 8): WorkspaceDirEntry[] {
   const dirs = new Map<string, number>()
   const files: string[] = []
   for (const raw of paths) {

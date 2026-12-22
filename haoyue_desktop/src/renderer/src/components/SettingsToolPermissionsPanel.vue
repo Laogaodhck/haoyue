@@ -60,10 +60,12 @@ const totalErrors = computed(() => validation.value.errors.length + disabledVali
 const legacyInvalid = computed(() => [...legacyAllowed.value, ...legacyDisabled.value])
 const hasLegacy = computed(() => legacyInvalid.value.length > 0)
 
-const dirty = computed(() =>
-  !sameToolPatterns(validation.value.patterns, originalPatterns.value)
-  || !sameToolPatterns(disabledValidation.value.patterns, originalDisabled.value)
-  || fallback.value !== originalFallback.value)
+const dirty = computed(
+  () =>
+    !sameToolPatterns(validation.value.patterns, originalPatterns.value) ||
+    !sameToolPatterns(disabledValidation.value.patterns, originalDisabled.value) ||
+    fallback.value !== originalFallback.value
+)
 
 /** 旧版 daemon 只回 `applied` 布尔值：true 即已应用，false 只能按「别的工作区」兜底。 */
 function appliedReasonOf(result: ConfigSaveResult | string): ConfigSaveReason {
@@ -143,8 +145,7 @@ async function save(): Promise<void> {
       next.allowedTools = validation.value.patterns
     if (clearDisabled || !sameToolPatterns(disabledValidation.value.patterns, originalDisabled.value))
       next.disabledTools = disabledValidation.value.patterns
-    if (fallback.value !== originalFallback.value)
-      next.allowToolFallbackToGlobal = fallback.value
+    if (fallback.value !== originalFallback.value) next.allowToolFallbackToGlobal = fallback.value
     const patch = diffPatch(loaded.value, next)
     const result = await saveConfigPatch(patch, props.workspacePath)
     if (!result) {
@@ -174,9 +175,21 @@ async function cleanupLegacy(): Promise<void> {
   }
 }
 
-onMounted(() => { void load() })
-watch(() => props.connected, () => { void load() })
-watch(() => props.workspacePath, () => { void load() })
+onMounted(() => {
+  void load()
+})
+watch(
+  () => props.connected,
+  () => {
+    void load()
+  }
+)
+watch(
+  () => props.workspacePath,
+  () => {
+    void load()
+  }
+)
 </script>
 
 <template>
@@ -184,11 +197,14 @@ watch(() => props.workspacePath, () => { void load() })
     <div class="settings-group-title toolperm-head">
       <div>
         <strong><ShieldCheck :size="15" aria-hidden="true" /> 工具权限</strong>
-        <small>项目级 <code>allowedTools</code> 白名单 + <code>disabledTools</code> 硬禁用，
-          一行一条，支持精确名字（如 <code>read_file</code>）、MCP 的 <code>server/tool</code>
-          与 <code>*</code> 通配（如 <code>github/*</code>、<code>*/create_issue</code>）。
-          白名单留空 = 不限制；<strong>硬禁用优先级最高（deny-overrides）：命中即拒，白名单也放不回来。</strong>
-          智能体与子智能体只能在此基础上继续收窄，无法放大。</small>
+        <small
+          >项目级 <code>allowedTools</code> 白名单 + <code>disabledTools</code> 硬禁用， 一行一条，支持精确名字（如
+          <code>read_file</code>）、MCP 的 <code>server/tool</code> 与 <code>*</code> 通配（如
+          <code>github/*</code>、<code>*/create_issue</code>）。 白名单留空 = 不限制；<strong
+            >硬禁用优先级最高（deny-overrides）：命中即拒，白名单也放不回来。</strong
+          >
+          智能体与子智能体只能在此基础上继续收窄，无法放大。</small
+        >
       </div>
       <button type="button" class="secondary-button" :disabled="!canEdit || loading" @click="load">
         <RefreshCw :size="14" /> 刷新
@@ -213,15 +229,16 @@ watch(() => props.workspacePath, () => { void load() })
       <template v-if="hasLegacy">
         <p class="toolperm-note is-warning">
           <AlertTriangle :size="14" aria-hidden="true" />
-          <span>配置文件里有 {{ legacyInvalid.length }} 条历史遗留的非法条目（很可能是早先手工写入的），
-            已从编辑框剔除，<strong>不会阻止其它字段保存</strong>；不清理则原样留在文件里，引擎仍会忽略它们。</span>
+          <span
+            >配置文件里有 {{ legacyInvalid.length }} 条历史遗留的非法条目（很可能是早先手工写入的），
+            已从编辑框剔除，<strong>不会阻止其它字段保存</strong>；不清理则原样留在文件里，引擎仍会忽略它们。</span
+          >
         </p>
         <ul class="toolperm-errors toolperm-legacy" role="alert">
           <li v-for="(item, index) in legacyInvalid" :key="index">{{ item }}</li>
         </ul>
         <div class="row-actions toolperm-legacy-actions">
-          <button type="button" class="secondary-button"
-            :disabled="saving || totalErrors > 0" @click="cleanupLegacy">
+          <button type="button" class="secondary-button" :disabled="saving || totalErrors > 0" @click="cleanupLegacy">
             <LoaderCircle v-if="saving && clearingLegacy" class="spin" :size="14" />
             <Trash2 v-else :size="14" />
             一键清理非法条目
@@ -232,12 +249,18 @@ watch(() => props.workspacePath, () => { void load() })
 
       <div class="toolperm-editor">
         <label for="tool-permissions-patterns">白名单模式</label>
-        <textarea id="tool-permissions-patterns" v-model="patternsText" class="toolperm-textarea"
-          rows="8" spellcheck="false" :disabled="saving"
-          placeholder="read_file&#10;github/*&#10;*/create_issue&#10;mcp__github__create_issue" />
+        <textarea
+          id="tool-permissions-patterns"
+          v-model="patternsText"
+          class="toolperm-textarea"
+          rows="8"
+          spellcheck="false"
+          :disabled="saving"
+          placeholder="read_file&#10;github/*&#10;*/create_issue&#10;mcp__github__create_issue"
+        />
         <small class="toolperm-hint">
-          已识别 {{ validation.patterns.length }} 条有效模式；空行会被忽略，<code>server/tool</code>
-          会映射到 <code>mcp__server__tool</code>。
+          已识别 {{ validation.patterns.length }} 条有效模式；空行会被忽略，<code>server/tool</code> 会映射到
+          <code>mcp__server__tool</code>。
         </small>
         <ul v-if="validation.errors.length" class="toolperm-errors" role="alert">
           <li v-for="item in validation.errors" :key="item">{{ item }}</li>
@@ -245,12 +268,16 @@ watch(() => props.workspacePath, () => { void load() })
       </div>
 
       <div class="toolperm-editor">
-        <label for="tool-permissions-disabled">
-          硬禁用模式 <span class="toolperm-deny-badge">最高优先级</span>
-        </label>
-        <textarea id="tool-permissions-disabled" v-model="disabledText" class="toolperm-textarea"
-          rows="6" spellcheck="false" :disabled="saving"
-          placeholder="bash&#10;github/delete_*&#10;mcp__dangerous__*" />
+        <label for="tool-permissions-disabled"> 硬禁用模式 <span class="toolperm-deny-badge">最高优先级</span> </label>
+        <textarea
+          id="tool-permissions-disabled"
+          v-model="disabledText"
+          class="toolperm-textarea"
+          rows="6"
+          spellcheck="false"
+          :disabled="saving"
+          placeholder="bash&#10;github/delete_*&#10;mcp__dangerous__*"
+        />
         <small class="toolperm-hint">
           已识别 {{ disabledValidation.patterns.length }} 条有效模式；命中任一条即拒绝该工具，
           优先于白名单与智能体/子智能体的工具清单。留空 = 不额外禁用。
@@ -263,8 +290,10 @@ watch(() => props.workspacePath, () => { void load() })
       <label class="provider-enabled-row toolperm-fallback">
         <span>
           <strong>允许降级到工作区清单</strong>
-          <small>角色预置或团体成员的工具清单把工具集裁成空时，退回仅受工作区白名单约束的清单。
-            默认关闭（fail-closed：宁可不给工具，也不静默放权）。</small>
+          <small
+            >角色预置或团体成员的工具清单把工具集裁成空时，退回仅受工作区白名单约束的清单。
+            默认关闭（fail-closed：宁可不给工具，也不静默放权）。</small
+          >
         </span>
         <input v-model="fallback" class="sr-only" type="checkbox" :disabled="saving" />
         <span class="toggle-switch" aria-hidden="true"><span /></span>
@@ -272,13 +301,19 @@ watch(() => props.workspacePath, () => { void load() })
 
       <p v-if="fallback" class="toolperm-warning">
         <AlertTriangle :size="14" aria-hidden="true" />
-        <span><strong>已开启放权降级：</strong>当角色/成员清单把工具裁空时，本轮会退回工作区白名单，
-          等于在该场景下额外放权。只有在你确认「裁空是误伤」时才开启。</span>
+        <span
+          ><strong>已开启放权降级：</strong>当角色/成员清单把工具裁空时，本轮会退回工作区白名单，
+          等于在该场景下额外放权。只有在你确认「裁空是误伤」时才开启。</span
+        >
       </p>
 
       <div class="row-actions toolperm-actions">
-        <button type="button" class="secondary-button primary-action"
-          :disabled="!dirty || saving || totalErrors > 0" @click="save">
+        <button
+          type="button"
+          class="secondary-button primary-action"
+          :disabled="!dirty || saving || totalErrors > 0"
+          @click="save"
+        >
           <LoaderCircle v-if="saving" class="spin" :size="14" />
           <Save v-else :size="14" />
           保存

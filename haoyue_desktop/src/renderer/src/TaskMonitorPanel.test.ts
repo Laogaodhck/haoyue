@@ -36,7 +36,10 @@ beforeEach(() => {
   unsubscribe.mockClear()
   ;(window as unknown as { haoyue: unknown }).haoyue = {
     daemon: {
-      onEvent: (handler: typeof eventHandler) => { eventHandler = handler; return unsubscribe },
+      onEvent: (handler: typeof eventHandler) => {
+        eventHandler = handler
+        return unsubscribe
+      },
       onState: () => () => {}
     }
   }
@@ -84,7 +87,10 @@ describe('task monitor panel', () => {
   it('记忆广播写入记忆区块并只保留最近 6 条', async () => {
     const wrapper = await mountPanel()
     for (let index = 0; index < 14; index += 1) {
-      eventHandler?.({ event: 'memory.consolidated', details: { factsAdded: index, memoryPromoted: 0, memoryNote: `第${index}条` } })
+      eventHandler?.({
+        event: 'memory.consolidated',
+        details: { factsAdded: index, memoryPromoted: 0, memoryNote: `第${index}条` }
+      })
     }
     await flushPromises()
     const items = wrapper.findAll('.tm-memory-list li')

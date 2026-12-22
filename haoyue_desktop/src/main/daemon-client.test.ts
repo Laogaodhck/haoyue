@@ -21,9 +21,7 @@ type ParsedRequest = { id: number; method: string; params: Record<string, unknow
  * Wraps a request handler so the mandatory daemon handshake is answered first.
  * Lines are split defensively: the client may pipeline messages into one chunk.
  */
-function withHandshake(
-  handler: (socket: Socket, request: ParsedRequest) => void
-): (socket: Socket) => void {
+function withHandshake(handler: (socket: Socket, request: ParsedRequest) => void): (socket: Socket) => void {
   return (socket) => {
     socket.setEncoding('utf8')
     socket.on('data', (chunk: string) => {
@@ -43,9 +41,10 @@ function withHandshake(
 describe('DaemonClient', () => {
   it('streams JSONL events and resolves on the terminal event', async () => {
     const suffix = `${process.pid}-${Date.now()}`
-    const endpoint = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-test-${suffix}`
-      : join(tmpdir(), `haoyue-test-${suffix}.sock`)
+    const endpoint =
+      process.platform === 'win32'
+        ? String.raw`\\.\pipe\haoyue-test-${suffix}`
+        : join(tmpdir(), `haoyue-test-${suffix}.sock`)
 
     const server = createServer(
       withHandshake((socket, request) => {
@@ -74,9 +73,10 @@ describe('DaemonClient', () => {
 
   it('rejects a request that never receives any event after timeoutMs', async () => {
     const suffix = `${process.pid}-${Date.now()}-idle`
-    const endpoint = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-test-${suffix}`
-      : join(tmpdir(), `haoyue-test-${suffix}.sock`)
+    const endpoint =
+      process.platform === 'win32'
+        ? String.raw`\\.\pipe\haoyue-test-${suffix}`
+        : join(tmpdir(), `haoyue-test-${suffix}.sock`)
 
     // A server that answers the handshake but never the request itself. Resume
     // the socket so the client disconnect is observed and teardown can close.
@@ -99,15 +99,15 @@ describe('DaemonClient', () => {
 
     const client = new DaemonClient(endpoint)
     clients.push(client)
-    await expect(client.request('chat', { message: 'hello' }, { timeoutMs: 150 }))
-      .rejects.toThrow('请求超时')
+    await expect(client.request('chat', { message: 'hello' }, { timeoutMs: 150 })).rejects.toThrow('请求超时')
   })
 
   it('keeps waiting for a request that produced an event before timeoutMs', async () => {
     const suffix = `${process.pid}-${Date.now()}-activity`
-    const endpoint = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-test-${suffix}`
-      : join(tmpdir(), `haoyue-test-${suffix}.sock`)
+    const endpoint =
+      process.platform === 'win32'
+        ? String.raw`\\.\pipe\haoyue-test-${suffix}`
+        : join(tmpdir(), `haoyue-test-${suffix}.sock`)
 
     const server = createServer(
       withHandshake((socket, request) => {
@@ -132,9 +132,10 @@ describe('DaemonClient', () => {
 
   it('treats a cancelled turn as a terminal response', async () => {
     const suffix = `${process.pid}-${Date.now()}-cancel`
-    const endpoint = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-test-${suffix}`
-      : join(tmpdir(), `haoyue-test-${suffix}.sock`)
+    const endpoint =
+      process.platform === 'win32'
+        ? String.raw`\\.\pipe\haoyue-test-${suffix}`
+        : join(tmpdir(), `haoyue-test-${suffix}.sock`)
 
     const server = createServer(
       withHandshake((socket, request) => {
@@ -155,9 +156,10 @@ describe('DaemonClient', () => {
 
   it('correctly reassembles large messages delivered across multiple fragmented chunks', async () => {
     const suffix = `${process.pid}-${Date.now()}-fragments`
-    const endpoint = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-test-${suffix}`
-      : join(tmpdir(), `haoyue-test-${suffix}.sock`)
+    const endpoint =
+      process.platform === 'win32'
+        ? String.raw`\\.\pipe\haoyue-test-${suffix}`
+        : join(tmpdir(), `haoyue-test-${suffix}.sock`)
 
     const largePayload = 'A'.repeat(50_000)
     const server = createServer(
@@ -184,9 +186,10 @@ describe('DaemonClient', () => {
 
   it('fails to connect when the daemon rejects the handshake', async () => {
     const suffix = `${process.pid}-${Date.now()}-authfail`
-    const endpoint = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-test-${suffix}`
-      : join(tmpdir(), `haoyue-test-${suffix}.sock`)
+    const endpoint =
+      process.platform === 'win32'
+        ? String.raw`\\.\pipe\haoyue-test-${suffix}`
+        : join(tmpdir(), `haoyue-test-${suffix}.sock`)
 
     const server = createServer((socket) => {
       socket.setEncoding('utf8')
@@ -224,11 +227,13 @@ describe('DaemonClient LAN (challenge–response)', () => {
       socket.on('data', (chunk: string) => {
         const request = JSON.parse(chunk.trim().split('\n')[0] ?? '') as ParsedRequest
         received = request
-        socket.write(`${JSON.stringify({
-          id: request.id,
-          event: 'result',
-          data: JSON.stringify({ version: DAEMON_PROTOCOL_VERSION }),
-        })}\n`)
+        socket.write(
+          `${JSON.stringify({
+            id: request.id,
+            event: 'result',
+            data: JSON.stringify({ version: DAEMON_PROTOCOL_VERSION })
+          })}\n`
+        )
       })
     })
     servers.push(server)
@@ -238,7 +243,7 @@ describe('DaemonClient LAN (challenge–response)', () => {
 
     const client = new DaemonClient({
       target: { host: '127.0.0.1', port },
-      auth: { kind: 'proof', token: lanToken },
+      auth: { kind: 'proof', token: lanToken }
     })
     clients.push(client)
 
@@ -257,7 +262,9 @@ describe('DaemonClient LAN (challenge–response)', () => {
       socket.setEncoding('utf8')
       socket.write(`${JSON.stringify({ id: 0, event: 'challenge', data: nonce })}\n`)
       socket.on('data', () => {
-        socket.write(`${JSON.stringify({ id: 0, event: 'error', data: 'authentication failed: missing or invalid handshake proof' })}\n`)
+        socket.write(
+          `${JSON.stringify({ id: 0, event: 'error', data: 'authentication failed: missing or invalid handshake proof' })}\n`
+        )
       })
     })
     servers.push(server)
@@ -267,7 +274,7 @@ describe('DaemonClient LAN (challenge–response)', () => {
 
     const client = new DaemonClient({
       target: { host: '127.0.0.1', port },
-      auth: { kind: 'proof', token: lanToken },
+      auth: { kind: 'proof', token: lanToken }
     })
     clients.push(client)
 
@@ -283,7 +290,9 @@ describe('DaemonClient LAN (challenge–response)', () => {
       socket.on('error', () => undefined)
       socket.write(`${JSON.stringify({ id: 0, event: 'challenge', data: nonce })}
 `)
-      socket.on('data', (chunk: string) => { received += chunk })
+      socket.on('data', (chunk: string) => {
+        received += chunk
+      })
     })
     servers.push(server)
     server.listen(0, '127.0.0.1')
@@ -292,7 +301,7 @@ describe('DaemonClient LAN (challenge–response)', () => {
 
     const client = new DaemonClient({
       target: { host: '127.0.0.1', port },
-      auth: { kind: 'proof', token: '' },
+      auth: { kind: 'proof', token: '' }
     })
     clients.push(client)
 
@@ -305,16 +314,15 @@ describe('DaemonClient LAN (challenge–response)', () => {
   it('switches target on configure and reports the new endpoint', () => {
     const client = new DaemonClient({
       target: { host: '192.168.1.20', port: 47615 },
-      auth: { kind: 'proof', token: lanToken },
+      auth: { kind: 'proof', token: lanToken }
     })
     clients.push(client)
     const states: DaemonState[] = []
     client.on('state', (state: DaemonState) => states.push(state))
     expect(client.endpoint).toBe('192.168.1.20:47615')
 
-    const localPath = process.platform === 'win32'
-      ? String.raw`\\.\pipe\haoyue-configure`
-      : join(tmpdir(), 'haoyue-configure.sock')
+    const localPath =
+      process.platform === 'win32' ? String.raw`\\.\pipe\haoyue-configure` : join(tmpdir(), 'haoyue-configure.sock')
     client.configure({ path: localPath }, { kind: 'local' })
     expect(client.endpoint).toBe(localPath)
     expect(client.isLocalTarget).toBe(true)

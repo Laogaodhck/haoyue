@@ -1,5 +1,16 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  unlinkSync,
+  watch,
+  writeFileSync,
+  type FSWatcher
+} from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, resolve } from 'node:path'
 import { release } from 'node:os'
@@ -58,7 +69,16 @@ import {
   type ConnectionSettings
 } from './connection-settings.js'
 import { openDaemonLogSink, readDaemonLogTail } from './daemon-log.js'
-import { createGitBranch, getGitHistory, getGitOverview, getGitWorktrees, openProjectTerminal, pushGitBranch, revertFileDiffs, scanForSecrets } from './project-tools.js'
+import {
+  createGitBranch,
+  getGitHistory,
+  getGitOverview,
+  getGitWorktrees,
+  openProjectTerminal,
+  pushGitBranch,
+  revertFileDiffs,
+  scanForSecrets
+} from './project-tools.js'
 import { isTrustedIpcSender, requireAbsolutePath } from './ipc-guard.js'
 import { checkForUpdate } from './update-check.js'
 import { createUpdateManager, type UpdateManager } from './update-manager.js'
@@ -151,7 +171,9 @@ async function createAssetThumbnail(target: string): Promise<string | null> {
   try {
     const info = await stat(target)
     if (!info.isFile() || info.size > MAX_THUMBNAIL_SOURCE_BYTES) return null
-    let image = await nativeImage.createThumbnailFromPath(target, { width: 320, height: 320 }).catch(() => nativeImage.createEmpty())
+    let image = await nativeImage
+      .createThumbnailFromPath(target, { width: 320, height: 320 })
+      .catch(() => nativeImage.createEmpty())
     if (image.isEmpty()) image = nativeImage.createFromPath(target)
     if (image.isEmpty()) return null
     const size = image.getSize()
@@ -173,9 +195,10 @@ function disabledUpdateStatus(): UpdateStatus {
     currentVersion: app.getVersion(),
     channel: 'stable',
     canInstall: false,
-    message: process.platform === 'win32'
-      ? '开发模式或未打包版本不启用自动更新'
-      : '当前平台暂不支持应用内自动更新，请从发布页下载新版本'
+    message:
+      process.platform === 'win32'
+        ? '开发模式或未打包版本不启用自动更新'
+        : '当前平台暂不支持应用内自动更新，请从发布页下载新版本'
   }
 }
 let managedDaemon: ChildProcess | null = null
@@ -257,9 +280,7 @@ function resolveRuntimeExecutable(): string | null {
     app.isPackaged ? join(process.resourcesPath, 'runtime', executable) : '',
     !app.isPackaged ? resolve(app.getAppPath(), 'runtime', platformRid, executable) : '',
     !app.isPackaged ? resolve(app.getAppPath(), 'runtime', 'win-x64', executable) : '',
-    !app.isPackaged
-      ? resolve(app.getAppPath(), '..', 'haoyue_cli', 'bin', 'Debug', 'net10.0', executable)
-      : '',
+    !app.isPackaged ? resolve(app.getAppPath(), '..', 'haoyue_cli', 'bin', 'Debug', 'net10.0', executable) : '',
     !app.isPackaged
       ? resolve(app.getAppPath(), '..', 'haoyue_cli', 'bin', 'Release', 'net10.0', platformRid, 'publish', executable)
       : '',
@@ -274,7 +295,9 @@ function resolveRuntimeExecutable(): string | null {
       if ((stat.mode & 0o111) === 0) {
         chmodSync(found, 0o755)
       }
-    } catch { /* read-only filesystems keep their mode */ }
+    } catch {
+      /* read-only filesystems keep their mode */
+    }
   }
   return found
 }
@@ -335,10 +358,16 @@ async function ensureDaemonRunning(): Promise<void> {
     // over 30s counts as healthy and resets the attempt budget.
     if (Date.now() - daemonStartedAt > 30_000) daemonRestartAttempts = 0
     if (daemonRestartAttempts >= maxDaemonRestartAttempts) {
-      const reason = childStderr.split('\n').map((line) => line.trim()).filter(Boolean).pop() ?? ''
+      const reason =
+        childStderr
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .pop() ?? ''
       showNativeNotification(
         'Haoyue Runtime 已退出',
-        `${reason || `退出码 ${code ?? '未知'}`}（自动重启多次失败，完整记录见 logs/daemon.log）`)
+        `${reason || `退出码 ${code ?? '未知'}`}（自动重启多次失败，完整记录见 logs/daemon.log）`
+      )
       return
     }
     daemonRestartAttempts++
@@ -368,7 +397,9 @@ async function ensureDaemonRunning(): Promise<void> {
   }
 
   if (child.exitCode === null) child.kill()
-  throw new Error(`Haoyue Runtime did not become ready in time. ${childStderr.trim() ? 'Stderr: ' + childStderr.trim() : ''}`)
+  throw new Error(
+    `Haoyue Runtime did not become ready in time. ${childStderr.trim() ? 'Stderr: ' + childStderr.trim() : ''}`
+  )
 }
 
 async function stopManagedDaemon(): Promise<void> {
@@ -378,17 +409,11 @@ async function stopManagedDaemon(): Promise<void> {
     return
   }
 
-  await Promise.race([
-    daemon.request('shutdown').catch(() => undefined),
-    delay(1_000)
-  ])
+  await Promise.race([daemon.request('shutdown').catch(() => undefined), delay(1_000)])
   daemon.disconnect()
 
   if (child.exitCode === null) {
-    await Promise.race([
-      new Promise<void>((resolveExit) => child.once('exit', () => resolveExit())),
-      delay(1_500)
-    ])
+    await Promise.race([new Promise<void>((resolveExit) => child.once('exit', () => resolveExit())), delay(1_500)])
   }
   if (child.exitCode === null) child.kill()
   if (managedDaemon === child) managedDaemon = null
@@ -443,9 +468,10 @@ function showNativeNotification(title: string, body: string, options: NativeNoti
   const actionSpecs = (options.actions ?? []).map((action) => ({ type: 'button' as const, text: action.text }))
   let notification: Notification
   try {
-    notification = actionSpecs.length > 0
-      ? new Notification({ title, body, actions: actionSpecs })
-      : new Notification({ title, body })
+    notification =
+      actionSpecs.length > 0
+        ? new Notification({ title, body, actions: actionSpecs })
+        : new Notification({ title, body })
   } catch {
     notification = new Notification({ title, body })
   }
@@ -729,9 +755,13 @@ async function captureScreenshotForAsk(): Promise<void> {
         const full = join(dir, name)
         try {
           if (statSync(full).mtimeMs < cutoff) unlinkSync(full)
-        } catch { /* 清理失败忽略 */ }
+        } catch {
+          /* 清理失败忽略 */
+        }
       }
-    } catch { /* 目录清理失败不影响本次截图 */ }
+    } catch {
+      /* 目录清理失败不影响本次截图 */
+    }
     const file = join(dir, `screenshot-${Date.now()}.png`)
     writeFileSync(file, source.thumbnail.toPNG())
     sendAppAction({ type: 'screenshot', path: file })
@@ -748,14 +778,37 @@ interface ShortcutDef {
 }
 
 const SHORTCUT_DEFS: ShortcutDef[] = [
-  { id: 'toggle-window', label: '显示 / 隐藏窗口', defaultAccelerator: 'Control+Alt+Space', run: () => toggleMainWindow() },
-  { id: 'new-task', label: '新建任务', defaultAccelerator: 'Control+Alt+N', run: () => sendAppAction({ type: 'new-task' }) },
-  { id: 'screenshot', label: '截图提问', defaultAccelerator: 'Control+Alt+Shift+S', run: () => void captureScreenshotForAsk() },
-  { id: 'open-assets', label: '产物中心', defaultAccelerator: 'Control+Alt+A', run: () => sendAppAction({ type: 'open-assets' }) }
+  {
+    id: 'toggle-window',
+    label: '显示 / 隐藏窗口',
+    defaultAccelerator: 'Control+Alt+Space',
+    run: () => toggleMainWindow()
+  },
+  {
+    id: 'new-task',
+    label: '新建任务',
+    defaultAccelerator: 'Control+Alt+N',
+    run: () => sendAppAction({ type: 'new-task' })
+  },
+  {
+    id: 'screenshot',
+    label: '截图提问',
+    defaultAccelerator: 'Control+Alt+Shift+S',
+    run: () => void captureScreenshotForAsk()
+  },
+  {
+    id: 'open-assets',
+    label: '产物中心',
+    defaultAccelerator: 'Control+Alt+A',
+    run: () => sendAppAction({ type: 'open-assets' })
+  }
 ]
 let shortcutStates: ShortcutBindingState[] = SHORTCUT_DEFS.map((def) => ({
-  id: def.id, label: def.label, accelerator: def.defaultAccelerator,
-  defaultAccelerator: def.defaultAccelerator, registered: false
+  id: def.id,
+  label: def.label,
+  accelerator: def.defaultAccelerator,
+  defaultAccelerator: def.defaultAccelerator,
+  registered: false
 }))
 
 const shortcutPrefsFile = (): string => join(app.getPath('userData'), 'shortcuts.json')
@@ -775,11 +828,19 @@ function readShortcutPrefs(): Record<string, string> {
 
 function registerGlobalShortcuts(): ShortcutBindingState[] {
   const prefs = readShortcutPrefs()
-  try { globalShortcut.unregisterAll() } catch { /* 首次注册 */ }
+  try {
+    globalShortcut.unregisterAll()
+  } catch {
+    /* 首次注册 */
+  }
   shortcutStates = SHORTCUT_DEFS.map((def) => {
     const accelerator = prefs[def.id] ?? def.defaultAccelerator
     const state: ShortcutBindingState = {
-      id: def.id, label: def.label, accelerator, defaultAccelerator: def.defaultAccelerator, registered: false
+      id: def.id,
+      label: def.label,
+      accelerator,
+      defaultAccelerator: def.defaultAccelerator,
+      registered: false
     }
     if (process.env.HAOYUE_E2E === '1') {
       state.registered = true
@@ -796,7 +857,8 @@ function registerGlobalShortcuts(): ShortcutBindingState[] {
     return state
   })
   for (const state of shortcutStates) {
-    if (!state.registered && !state.error && state.accelerator) console.warn(`全局快捷键被占用，已跳过：${state.accelerator}`)
+    if (!state.registered && !state.error && state.accelerator)
+      console.warn(`全局快捷键被占用，已跳过：${state.accelerator}`)
     if (state.error) console.warn(`全局快捷键注册失败：${state.accelerator || '(已禁用)'} — ${state.error}`)
   }
   return shortcutStates
@@ -805,9 +867,9 @@ function registerGlobalShortcuts(): ShortcutBindingState[] {
 function saveGlobalShortcuts(bindings: Record<string, string>): ShortcutBindingState[] {
   const next: Record<string, string> = {}
   for (const def of SHORTCUT_DEFS) {
-      const value = bindings[def.id]
-      if (typeof value === 'string') next[def.id] = value.trim()
-    }
+    const value = bindings[def.id]
+    if (typeof value === 'string') next[def.id] = value.trim()
+  }
   try {
     mkdirSync(app.getPath('userData'), { recursive: true })
     writeFileSync(shortcutPrefsFile(), `${JSON.stringify(next, null, 2)}\n`, 'utf8')
@@ -888,7 +950,9 @@ function startCrashReporting(): void {
         .filter((item) => item.name.endsWith('.dmp') || item.name.endsWith('.meta'))
         .sort((left, right) => right.mtime - left.mtime)
       for (const stale of dumps.slice(10)) unlinkSync(stale.full)
-    } catch { /* 清理失败不影响崩溃上报初始化 */ }
+    } catch {
+      /* 清理失败不影响崩溃上报初始化 */
+    }
     app.setPath('crashDumps', crashDir)
     crashReporter.start({
       submitURL: '',
@@ -909,10 +973,7 @@ function showScheduleNativeNotification(message: DaemonMessage): void {
   }
 
   if (message.event !== 'schedule.updated') return
-  const name =
-    notificationText(message, 'name')
-    || notificationText(message, 'taskId')
-    || '计划任务'
+  const name = notificationText(message, 'name') || notificationText(message, 'taskId') || '计划任务'
   const status = notificationText(message, 'status')
   const error = notificationText(message, 'error')
 
@@ -941,11 +1002,14 @@ function createWindow(): void {
     title: 'Haoyue（浩玥）',
     icon: appIcon,
     titleBarStyle: 'hidden',
-    titleBarOverlay: process.platform === 'darwin' ? false : {
-      color: supportsMica ? '#00000000' : colors.titlebar,
-      symbolColor: colors.symbols,
-      height: 42
-    },
+    titleBarOverlay:
+      process.platform === 'darwin'
+        ? false
+        : {
+            color: supportsMica ? '#00000000' : colors.titlebar,
+            symbolColor: colors.symbols,
+            height: 42
+          },
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
       sandbox: true,
@@ -983,12 +1047,18 @@ function createWindow(): void {
           app.quit()
           return
         }
-        try { writeFileSync(trayFlagPath(), '1') } catch { /* non-fatal */ }
+        try {
+          writeFileSync(trayFlagPath(), '1')
+        } catch {
+          /* non-fatal */
+        }
       }
       mainWindow?.hide()
     }
   })
-  mainWindow.on('closed', () => { mainWindow = null })
+  mainWindow.on('closed', () => {
+    mainWindow = null
+  })
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://') || url.startsWith('http://')) void shell.openExternal(url)
     return { action: 'deny' }
@@ -999,7 +1069,11 @@ function createWindow(): void {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const current = mainWindow?.webContents.getURL() ?? ''
     const sameOrigin = (() => {
-      try { return new URL(url).origin === new URL(current).origin } catch { return false }
+      try {
+        return new URL(url).origin === new URL(current).origin
+      } catch {
+        return false
+      }
     })()
     if (sameOrigin && (url.startsWith('http://localhost') || url.startsWith('http://127.0.0.1'))) return
     event.preventDefault()
@@ -1007,10 +1081,8 @@ function createWindow(): void {
   })
   attachWebviewGuard(mainWindow, daemon)
 
-  if (is.dev && process.env.ELECTRON_RENDERER_URL)
-    void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-  else
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+  if (is.dev && process.env.ELECTRON_RENDERER_URL) void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
 }
 
 /**
@@ -1047,10 +1119,8 @@ function registerIpc(): void {
       title: '选择项目文件夹',
       properties: ['openDirectory', 'createDirectory']
     }
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options)
-    return result.canceled ? null : result.filePaths[0] ?? null
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
   handle('app:select-skill-files', async () => {
@@ -1059,9 +1129,7 @@ function registerIpc(): void {
       filters: [{ name: 'Skill 文件', extensions: ['md', 'zip'] }],
       properties: ['openFile', 'multiSelections']
     }
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options)
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     if (result.canceled) return { paths: [] }
     return { paths: result.filePaths }
   })
@@ -1071,10 +1139,8 @@ function registerIpc(): void {
       title: '选择模型目录',
       properties: ['openDirectory', 'createDirectory']
     }
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options)
-    return result.canceled ? null : result.filePaths[0] ?? null
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
   handle('app:select-gguf-file', async () => {
@@ -1083,10 +1149,8 @@ function registerIpc(): void {
       filters: [{ name: 'GGUF 模型', extensions: ['gguf'] }],
       properties: ['openFile']
     }
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options)
-    return result.canceled ? null : result.filePaths[0] ?? null
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
   })
 
   handle('app:select-files', async () => {
@@ -1094,9 +1158,7 @@ function registerIpc(): void {
       title: '选择文件',
       properties: ['openFile', 'multiSelections']
     }
-    const result = mainWindow
-      ? await dialog.showOpenDialog(mainWindow, options)
-      : await dialog.showOpenDialog(options)
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     if (result.canceled) return []
     return result.filePaths
   })
@@ -1152,9 +1214,7 @@ function registerIpc(): void {
       title: '保存文件',
       defaultPath: String(defaultName || 'export.txt')
     }
-    const result = mainWindow
-      ? await dialog.showSaveDialog(mainWindow, options)
-      : await dialog.showSaveDialog(options)
+    const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
     if (result.canceled || !result.filePath) return null
     writeFileSync(result.filePath, String(content), 'utf-8')
     return result.filePath
@@ -1200,9 +1260,8 @@ function registerIpc(): void {
   handle('app:startup-set', (_event, enabled: boolean) => applyStartup(Boolean(enabled)))
   handle('app:shortcuts-get', () => shortcutStates)
   handle('app:shortcuts-set', (_event, bindings: unknown) => {
-    const record = bindings && typeof bindings === 'object' && !Array.isArray(bindings)
-      ? bindings as Record<string, string>
-      : {}
+    const record =
+      bindings && typeof bindings === 'object' && !Array.isArray(bindings) ? (bindings as Record<string, string>) : {}
     return saveGlobalShortcuts(record)
   })
   handle('app:crash-dumps', () => listCrashDumps())
@@ -1218,7 +1277,10 @@ function registerIpc(): void {
 
   handle('assets:list', async (_event, roots: unknown) => {
     const list = Array.isArray(roots)
-      ? roots.filter((root): root is string => typeof root === 'string').slice(0, 64).map((root) => requireAbsolutePath(root))
+      ? roots
+          .filter((root): root is string => typeof root === 'string')
+          .slice(0, 64)
+          .map((root) => requireAbsolutePath(root))
       : []
     ensureAssetWatchers(list)
     return listWorkspaceAssets(list)
@@ -1226,7 +1288,10 @@ function registerIpc(): void {
   handle('assets:thumbnail', async (_event, path: string) => createAssetThumbnail(requireAbsolutePath(path)))
   handle('assets:trash', async (_event, paths: unknown) => {
     const list = Array.isArray(paths)
-      ? paths.filter((path): path is string => typeof path === 'string').slice(0, 500).map((path) => requireAbsolutePath(path))
+      ? paths
+          .filter((path): path is string => typeof path === 'string')
+          .slice(0, 500)
+          .map((path) => requireAbsolutePath(path))
       : []
     return trashAssets(list, { trashItem: (path) => shell.trashItem(path) })
   })
@@ -1322,7 +1387,8 @@ function registerIpc(): void {
       } catch (error) {
         return { ok: false, error: toDaemonRpcError(error, method) }
       }
-    })
+    }
+  )
 
   daemon.on('event', (message) => {
     // 审批请求：窗口不在前台时用可操作通知提醒，允许/拒绝可直接在通知上完成。
@@ -1342,9 +1408,16 @@ function registerIpc(): void {
           .request('agent.cancel', overlaySession ? { sessionId: overlaySession } : undefined)
           .catch(() => undefined)
       }, overlaySession)
-    } else if (message.event === 'tool_done' && fromOverlaySession && (message.data?.includes('computer') || isComputerOverlayActive())) {
+    } else if (
+      message.event === 'tool_done' &&
+      fromOverlaySession &&
+      (message.data?.includes('computer') || isComputerOverlayActive())
+    ) {
       scheduleHideComputerOverlay(900)
-    } else if ((message.event === 'done' || message.event === 'cancelled' || message.event === 'error') && fromOverlaySession) {
+    } else if (
+      (message.event === 'done' || message.event === 'cancelled' || message.event === 'error') &&
+      fromOverlaySession
+    ) {
       hideComputerOverlay(true)
     }
 
@@ -1389,29 +1462,26 @@ if (!hasSingleInstanceLock) {
         // E2E 冒烟（CI 无 Runtime 环境）跳过阻塞式模态框：showErrorBox 会卡住事件循环，
         // 主窗口永远建不出来，只能验证离线首屏。
         if (process.env.HAOYUE_E2E === '1') return
-        dialog.showErrorBox(
-          'Haoyue Runtime 启动失败',
-          error instanceof Error ? error.message : String(error)
-        )
+        dialog.showErrorBox('Haoyue Runtime 启动失败', error instanceof Error ? error.message : String(error))
       })
     }
     createWindow()
     registerGlobalShortcuts()
-    const updaterEnabled = app.isPackaged && (process.platform === 'win32' || process.platform === 'linux') && process.env.HAOYUE_E2E !== '1'
+    const updaterEnabled =
+      app.isPackaged && (process.platform === 'win32' || process.platform === 'linux') && process.env.HAOYUE_E2E !== '1'
     updateManager = createUpdateManager({
       enabled: updaterEnabled,
-      disabledReason: process.platform === 'win32' || process.platform === 'linux'
-        ? '开发模式或未打包版本不启用自动更新'
-        : '当前平台暂不支持应用内自动更新，请从发布页下载新版本',
+      disabledReason:
+        process.platform === 'win32' || process.platform === 'linux'
+          ? '开发模式或未打包版本不启用自动更新'
+          : '当前平台暂不支持应用内自动更新，请从发布页下载新版本',
       currentVersion: app.getVersion(),
       prefsFile: join(app.getPath('userData'), 'update-prefs.json'),
       onStatus: (status) => mainWindow?.webContents.send('updates:status-changed', status),
       onDownloaded: (status) => {
-        showNativeNotification(
-          '更新已下载',
-          `v${status.latestVersion ?? ''} 已准备好安装，点击前往重启更新`,
-          { onClick: () => sendAppAction({ type: 'open-about' }) }
-        )
+        showNativeNotification('更新已下载', `v${status.latestVersion ?? ''} 已准备好安装，点击前往重启更新`, {
+          onClick: () => sendAppAction({ type: 'open-about' })
+        })
       }
     })
     nativeTheme.on('updated', syncNativeWindowTheme)

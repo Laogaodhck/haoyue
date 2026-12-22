@@ -45,9 +45,7 @@ function resolvePatchTarget(directory: string, filePath: string): string {
   const target = resolve(directory, filePath)
   const workspaceWithSep = directory.endsWith(sep) ? directory : directory + sep
   const samePath = (left: string, right: string): boolean =>
-    process.platform === 'win32'
-      ? left.toLowerCase() === right.toLowerCase()
-      : left === right
+    process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
   if (samePath(target, directory) || target.toLowerCase().startsWith(workspaceWithSep.toLowerCase())) {
     return target
   }
@@ -93,7 +91,8 @@ export async function getGitOverview(path: string): Promise<GitOverview> {
       branch: branch || 'detached HEAD',
       status: status ? status.split(/\r?\n/) : [],
       diff: [staged && '# Staged changes\n' + staged, unstaged && '# Working tree changes\n' + unstaged]
-        .filter(Boolean).join('\n\n')
+        .filter(Boolean)
+        .join('\n\n')
     }
   } catch (error) {
     return { isRepository: false, root: directory, branch: '', status: [], diff: '', error: friendlyGitError(error) }
@@ -104,7 +103,11 @@ export async function getGitHistory(path: string): Promise<GitHistory> {
   const directory = await workspaceDirectory(path)
   try {
     const output = await git(directory, [
-      'log', '-n', '100', '--date=iso-strict', '--pretty=format:%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1e'
+      'log',
+      '-n',
+      '100',
+      '--date=iso-strict',
+      '--pretty=format:%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1e'
     ])
     return { commits: parseGitLog(output) }
   } catch (error) {
@@ -189,7 +192,22 @@ export async function getGitWorktrees(path: string): Promise<GitWorktreesResult>
 }
 
 const SCAN_SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'out', '.venv', 'venv', '.idea', '.vscode'])
-const SCAN_SKIP_EXT = new Set(['.png', '.jpg', '.jpeg', '.gif', '.ico', '.pdf', '.zip', '.exe', '.dll', '.bin', '.woff', '.woff2', '.ttf', '.icns'])
+const SCAN_SKIP_EXT = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.ico',
+  '.pdf',
+  '.zip',
+  '.exe',
+  '.dll',
+  '.bin',
+  '.woff',
+  '.woff2',
+  '.ttf',
+  '.icns'
+])
 const SCAN_MAX_FILES = 2000
 const SCAN_MAX_FILE_BYTES = 512 * 1024
 
@@ -198,7 +216,11 @@ const SECRET_PATTERNS: Array<{ kind: string; severity: 'high' | 'medium'; re: Re
   { kind: 'AWS 访问密钥', severity: 'high', re: /\bAKIA[0-9A-Z]{16}\b/g },
   { kind: '私钥内容', severity: 'high', re: /-----BEGIN (?:RSA|EC|OPENSSH|DSA|PGP) PRIVATE KEY-----/g },
   { kind: '口令赋值', severity: 'medium', re: /\b(?:password|passwd|pwd)\s*[=:]\s*[^\s"'`]+/gi },
-  { kind: 'API 密钥/令牌', severity: 'medium', re: /\b(?:api[_-]?key|apikey|secret|token|access[_-]?token)\s*[=:]\s*['"][0-9A-Za-z_-]{16,}['"]/gi },
+  {
+    kind: 'API 密钥/令牌',
+    severity: 'medium',
+    re: /\b(?:api[_-]?key|apikey|secret|token|access[_-]?token)\s*[=:]\s*['"][0-9A-Za-z_-]{16,}['"]/gi
+  }
 ]
 
 function collectScanFiles(directory: string, files: string[]): void {
@@ -279,7 +301,11 @@ export async function openProjectTerminal(path: string): Promise<void> {
       await spawnDetached('wt.exe', ['-d', directory], directory)
     } catch {
       const escaped = directory.replaceAll("'", "''")
-      await spawnDetached('powershell.exe', ['-NoExit', '-Command', `Set-Location -LiteralPath '${escaped}'`], directory)
+      await spawnDetached(
+        'powershell.exe',
+        ['-NoExit', '-Command', `Set-Location -LiteralPath '${escaped}'`],
+        directory
+      )
     }
     return
   }
@@ -369,10 +395,7 @@ async function applyPatchReverse(directory: string, patch: RevertDiffItem): Prom
   })
 }
 
-export async function revertFileDiffs(
-  workspacePath: string,
-  patches: RevertDiffItem[]
-): Promise<RevertDiffsResult> {
+export async function revertFileDiffs(workspacePath: string, patches: RevertDiffItem[]): Promise<RevertDiffsResult> {
   let directory: string
   try {
     directory = await workspaceDirectory(workspacePath)
@@ -405,4 +428,3 @@ export async function revertFileDiffs(
 
   return { reverted, failed }
 }
-

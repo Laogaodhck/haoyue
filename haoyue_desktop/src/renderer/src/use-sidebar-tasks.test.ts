@@ -34,7 +34,9 @@ function setup(overrides: { query?: string } = {}) {
     activeThreadId: () => 'a-1',
     activeProjectId: () => 'p1',
     query: () => overrides.query ?? '',
-    onCancelTask: (item) => { cancelled = item }
+    onCancelTask: (item) => {
+      cancelled = item
+    }
   })
 }
 
@@ -148,8 +150,14 @@ describe('useSidebarTasks', () => {
     const offState = vi.fn()
     ;(window as unknown as { haoyue: unknown }).haoyue = {
       daemon: {
-        onEvent: (handler: (message: { event: string }) => void) => { handlers.push(handler); return offEvent },
-        onState: (handler: (state: { connected: boolean }) => void) => { states.push(handler); return offState }
+        onEvent: (handler: (message: { event: string }) => void) => {
+          handlers.push(handler)
+          return offEvent
+        },
+        onState: (handler: (state: { connected: boolean }) => void) => {
+          states.push(handler)
+          return offState
+        }
       }
     }
     const state = setup()
@@ -165,5 +173,3 @@ describe('useSidebarTasks', () => {
     expect(offState).toHaveBeenCalledTimes(1)
   })
 })
-
-

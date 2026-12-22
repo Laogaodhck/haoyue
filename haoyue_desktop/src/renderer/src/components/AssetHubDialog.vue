@@ -1,7 +1,20 @@
 <script setup lang="ts">
 import {
-  Eye, FileSpreadsheet, FileText, Film, FolderOpen, Image as ImageIcon, LoaderCircle, Music, Package,
-  Presentation, RefreshCw, Search, Trash2, Upload, X
+  Eye,
+  FileSpreadsheet,
+  FileText,
+  Film,
+  FolderOpen,
+  Image as ImageIcon,
+  LoaderCircle,
+  Music,
+  Package,
+  Presentation,
+  RefreshCw,
+  Search,
+  Trash2,
+  Upload,
+  X
 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { AssetItem, AssetKind } from '../../../shared/ipc'
@@ -27,8 +40,14 @@ const emit = defineEmits<{
 }>()
 
 const hubEl = ref<HTMLElement | null>(null)
-useEscapeClose(() => props.open, () => emit('close'))
-useFocusTrap(() => props.open, () => hubEl.value)
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
+useFocusTrap(
+  () => props.open,
+  () => hubEl.value
+)
 
 const KIND_FILTERS: Array<{ value: 'all' | AssetKind; label: string }> = [
   { value: 'all', label: '全部' },
@@ -42,8 +61,30 @@ const KIND_FILTERS: Array<{ value: 'all' | AssetKind; label: string }> = [
 ]
 
 const PREVIEWABLE_EXT = new Set([
-  'docx', 'xlsx', 'pptx', 'txt', 'md', 'markdown', 'json', 'jsonl', 'csv', 'tsv', 'log',
-  'xml', 'yaml', 'yml', 'ini', 'toml', 'html', 'htm', 'py', 'cs', 'ts', 'js', 'sql', 'css'
+  'docx',
+  'xlsx',
+  'pptx',
+  'txt',
+  'md',
+  'markdown',
+  'json',
+  'jsonl',
+  'csv',
+  'tsv',
+  'log',
+  'xml',
+  'yaml',
+  'yml',
+  'ini',
+  'toml',
+  'html',
+  'htm',
+  'py',
+  'cs',
+  'ts',
+  'js',
+  'sql',
+  'css'
 ])
 const THUMBNAIL_LIMIT = 120
 const PAGE_SIZE = 120
@@ -111,13 +152,20 @@ function isPreviewable(asset: AssetItem): boolean {
 
 function kindIcon(asset: AssetItem): typeof FileText {
   switch (asset.kind) {
-    case 'image': return ImageIcon
-    case 'video': return Film
-    case 'sheet': return FileSpreadsheet
-    case 'slides': return Presentation
-    case 'audio': return Music
-    case 'document': return FileText
-    default: return Package
+    case 'image':
+      return ImageIcon
+    case 'video':
+      return Film
+    case 'sheet':
+      return FileSpreadsheet
+    case 'slides':
+      return Presentation
+    case 'audio':
+      return Music
+    case 'document':
+      return FileText
+    default:
+      return Package
   }
 }
 
@@ -194,12 +242,15 @@ onMounted(() => {
   }
 })
 
-watch(() => props.open, (open) => {
-  if (!open) {
-    loadToken++
-    thumbnails.value = {}
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) {
+      loadToken++
+      thumbnails.value = {}
+    }
   }
-})
+)
 
 onBeforeUnmount(() => {
   unmounted = true
@@ -259,7 +310,15 @@ function reveal(asset: AssetItem): void {
 </script>
 
 <template>
-  <section v-if="open" ref="hubEl" class="asset-hub" aria-label="产物中心" role="dialog" aria-modal="true" tabindex="-1">
+  <section
+    v-if="open"
+    ref="hubEl"
+    class="asset-hub"
+    aria-label="产物中心"
+    role="dialog"
+    aria-modal="true"
+    tabindex="-1"
+  >
     <header class="asset-hub-header">
       <div>
         <h2>产物中心</h2>
@@ -269,7 +328,12 @@ function reveal(asset: AssetItem): void {
         <button type="button" class="secondary-button" :disabled="loading" @click="refresh">
           <RefreshCw :size="15" :class="{ spin: loading }" /> 刷新
         </button>
-        <button type="button" class="secondary-button" :disabled="selected.size === 0 || trashing" @click="removeSelected">
+        <button
+          type="button"
+          class="secondary-button"
+          :disabled="selected.size === 0 || trashing"
+          @click="removeSelected"
+        >
           <LoaderCircle v-if="trashing" :size="15" class="spin" />
           <Trash2 v-else :size="15" /> 移入回收站{{ selected.size > 0 ? `（${selected.size}）` : '' }}
         </button>
@@ -290,18 +354,17 @@ function reveal(asset: AssetItem): void {
           class="filter-chip"
           :class="{ active: kindFilter === filter.value }"
           @click="kindFilter = filter.value"
-        >{{ filter.label }}</button>
+        >
+          {{ filter.label }}
+        </button>
       </div>
       <select v-model="workspaceFilter" class="asset-hub-workspace" aria-label="按工作区筛选">
         <option value="all">全部工作区</option>
         <option v-for="option in workspaceOptions" :key="option.path" :value="option.path">{{ option.name }}</option>
       </select>
-      <button
-        v-if="filtered.length > 0"
-        type="button"
-        class="asset-hub-select-all"
-        @click="toggleSelectAll"
-      >{{ filtered.every((asset) => selected.has(asset.path)) ? '取消全选' : '全选当前' }}</button>
+      <button v-if="filtered.length > 0" type="button" class="asset-hub-select-all" @click="toggleSelectAll">
+        {{ filtered.every((asset) => selected.has(asset.path)) ? '取消全选' : '全选当前' }}
+      </button>
     </div>
 
     <p v-if="error" class="asset-hub-error">{{ error }}</p>
@@ -312,7 +375,13 @@ function reveal(asset: AssetItem): void {
 
     <div v-else-if="filtered.length === 0" class="asset-hub-empty">
       <Package :size="28" />
-      <p>{{ assets.length === 0 ? '还没有产物：在对话中生成图片、文档或表格后会自动出现在这里。' : '没有符合当前筛选条件的产物。' }}</p>
+      <p>
+        {{
+          assets.length === 0
+            ? '还没有产物：在对话中生成图片、文档或表格后会自动出现在这里。'
+            : '没有符合当前筛选条件的产物。'
+        }}
+      </p>
       <span>产物保存在项目或用户目录的 .haoyue/outputs 下。</span>
     </div>
 
@@ -327,7 +396,12 @@ function reveal(asset: AssetItem): void {
           <input type="checkbox" :checked="selected.has(asset.path)" @change="toggleSelect(asset.path)" />
         </label>
         <div class="asset-card-preview" @click="isPreviewable(asset) && preview(asset)">
-          <img v-if="asset.kind === 'image' && thumbnails[asset.path]" :src="thumbnails[asset.path]" :alt="asset.name" loading="lazy" />
+          <img
+            v-if="asset.kind === 'image' && thumbnails[asset.path]"
+            :src="thumbnails[asset.path]"
+            :alt="asset.name"
+            loading="lazy"
+          />
           <div v-else class="asset-card-placeholder">
             <component :is="kindIcon(asset)" :size="26" />
             <span>{{ extOf(asset).toUpperCase() || 'FILE' }}</span>
@@ -335,7 +409,9 @@ function reveal(asset: AssetItem): void {
         </div>
         <div class="asset-card-meta">
           <strong :title="asset.name">{{ asset.name }}</strong>
-          <span :title="asset.path">{{ asset.workspaceName }} · {{ formatBytes(asset.sizeBytes) }} · {{ formatTime(asset.modifiedAt) }}</span>
+          <span :title="asset.path"
+            >{{ asset.workspaceName }} · {{ formatBytes(asset.sizeBytes) }} · {{ formatTime(asset.modifiedAt) }}</span
+          >
         </div>
         <div class="asset-card-actions">
           <button v-if="isPreviewable(asset)" type="button" title="应用内预览" @click="preview(asset)">
@@ -354,12 +430,21 @@ function reveal(asset: AssetItem): void {
         type="button"
         class="asset-hub-more"
         @click="visibleCount += PAGE_SIZE"
-      >显示更多（还有 {{ filtered.length - visibleFiltered.length }} 个）</button>
+      >
+        显示更多（还有 {{ filtered.length - visibleFiltered.length }} 个）
+      </button>
     </div>
 
     <footer class="asset-hub-footer">
-      <span>共 {{ filtered.length }} 个产物 · {{ formatBytes(totalBytes) }}<template v-if="visibleFiltered.length < filtered.length"> · 已显示 {{ visibleFiltered.length }}</template></span>
-      <span v-if="filtered.some((asset) => asset.kind === 'image')">缩略图按需加载前 {{ THUMBNAIL_LIMIT }} 张图片（主进程生成，最长边 320px）</span>
+      <span
+        >共 {{ filtered.length }} 个产物 · {{ formatBytes(totalBytes)
+        }}<template v-if="visibleFiltered.length < filtered.length">
+          · 已显示 {{ visibleFiltered.length }}</template
+        ></span
+      >
+      <span v-if="filtered.some((asset) => asset.kind === 'image')"
+        >缩略图按需加载前 {{ THUMBNAIL_LIMIT }} 张图片（主进程生成，最长边 320px）</span
+      >
     </footer>
 
     <DocumentPreviewDialog :asset="previewAsset" @close="previewAsset = null" />

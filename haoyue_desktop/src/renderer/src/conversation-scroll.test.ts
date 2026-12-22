@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { computed, ref } from 'vue'
 import { computeVirtualWindow, useConversationScroll } from './use-conversation-scroll'
 
-interface Item { message: { id: string } }
+interface Item {
+  message: { id: string }
+}
 
 function itemsOf(count: number): Item[] {
   return Array.from({ length: count }, (_, index) => ({ message: { id: `m${index}` } }))

@@ -9,7 +9,7 @@ function incremental(markdown: string, cache = new Map<string, string>()) {
   return renderStreamingContent(markdown, {
     renderBlock,
     cache,
-    renderFallback: (source) => `<pre class="unclosed-fence">${md.utils.escapeHtml(source)}</pre>`,
+    renderFallback: (source) => `<pre class="unclosed-fence">${md.utils.escapeHtml(source)}</pre>`
   })
 }
 
@@ -59,7 +59,10 @@ describe('renderStreamingContent (1.1 增量渲染)', () => {
     const source = '# 标题\n\n第一段 **加粗**\n\n- 甲\n- 乙\n\n```js\nconsole.log(1)\n```\n\n最后一段'
     const result = incremental(source)
     const blocks = splitFinalizedBlocks(source)
-    const expected = [...blocks.finalized, blocks.tail].filter((b) => b.length > 0).map(renderBlock).join('')
+    const expected = [...blocks.finalized, blocks.tail]
+      .filter((b) => b.length > 0)
+      .map(renderBlock)
+      .join('')
     expect(result.html).toBe(expected)
     expect(result.parsedBlocks).toBe(expected.length > 0 ? [blocks.finalized.length, 1].reduce((a, b) => a + b, 0) : 0)
   })
@@ -98,7 +101,7 @@ describe('renderStreamingContent (1.1 增量渲染)', () => {
         cache.set(source, html)
         if (cache.size > 1) cache.delete(cache.keys().next().value!)
       },
-      renderFallback: (source) => `<pre class="unclosed-fence">${md.utils.escapeHtml(source)}</pre>`,
+      renderFallback: (source) => `<pre class="unclosed-fence">${md.utils.escapeHtml(source)}</pre>`
     })
 
     expect(written).toEqual(['第一段', '第二段'])
@@ -132,8 +135,9 @@ describe('renderStreamingContent (1.1 增量渲染)', () => {
 
 describe('restoreFences (单遍还原)', () => {
   it('restores every placeholder in one pass, including duplicates of the same index', () => {
-    expect(restoreFences('a @@FENCE0@@ b @@FENCE1@@ c @@FENCE0@@', ['```x```', '```y```']))
-      .toBe('a ```x``` b ```y``` c ```x```')
+    expect(restoreFences('a @@FENCE0@@ b @@FENCE1@@ c @@FENCE0@@', ['```x```', '```y```'])).toBe(
+      'a ```x``` b ```y``` c ```x```'
+    )
   })
 
   it('is a no-op when there are no fences', () => {

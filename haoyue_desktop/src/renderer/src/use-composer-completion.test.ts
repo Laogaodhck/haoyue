@@ -13,7 +13,9 @@ function setup(options: { disabled?: boolean; suggest?: (query: string) => Promi
     value,
     disabled: () => options.disabled === true,
     suggestFiles: () => suggest,
-    onInserted: () => { inserted += 1 }
+    onInserted: () => {
+      inserted += 1
+    }
   })
   const typed = (text: string, caret = text.length) => {
     textarea.value = {
@@ -104,8 +106,10 @@ describe('useComposerCompletion', () => {
   it('慢响应回到得更晚时被序号丢弃，不覆盖新查询结果', async () => {
     vi.useFakeTimers()
     const pending: Array<(files: string[]) => void> = []
-    const suggest = vi.fn((query: string) =>
-      new Promise<string[]>((resolve) => pending.push((files) => resolve(files.length ? files : [`src/${query}.ts`]))))
+    const suggest = vi.fn(
+      (query: string) =>
+        new Promise<string[]>((resolve) => pending.push((files) => resolve(files.length ? files : [`src/${query}.ts`])))
+    )
     const api = setup({ suggest })
 
     api.typed('@s')

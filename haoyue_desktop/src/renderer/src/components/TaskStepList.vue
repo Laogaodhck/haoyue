@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-  Check,
-  ChevronDown,
-  Circle,
-  ListTodo,
-  LoaderCircle,
-  X
-} from '@lucide/vue'
+import { Check, ChevronDown, Circle, ListTodo, LoaderCircle, X } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import type { TaskStep } from '../task-planner'
 
@@ -61,8 +54,12 @@ const summaryText = computed(() => {
         </div>
 
         <div class="task-step-header-actions" @click.stop>
-          <button type="button" class="icon-button compact" :title="collapsed ? '展开任务计划' : '收起任务计划'"
-            @click="collapsed = !collapsed">
+          <button
+            type="button"
+            class="icon-button compact"
+            :title="collapsed ? '展开任务计划' : '收起任务计划'"
+            @click="collapsed = !collapsed"
+          >
             <ChevronDown :size="14" class="task-step-chevron" :class="{ rotated: !collapsed }" />
           </button>
           <button v-if="!running" type="button" class="icon-button compact" title="关闭" @click="dismissed = true">
@@ -98,7 +95,15 @@ const summaryText = computed(() => {
 
                 <div class="task-step-state-tag" :class="`tag-${step.state}`">
                   <span v-if="step.state === 'running'" class="running-dot" />
-                  {{ step.state === 'running' ? '进行中' : step.state === 'done' ? '已完成' : step.state === 'error' ? '异常' : '待执行' }}
+                  {{
+                    step.state === 'running'
+                      ? '进行中'
+                      : step.state === 'done'
+                        ? '已完成'
+                        : step.state === 'error'
+                          ? '异常'
+                          : '待执行'
+                  }}
                 </div>
               </div>
             </div>
@@ -217,7 +222,9 @@ const summaryText = computed(() => {
   overflow: hidden;
   border-top: 1px solid var(--border);
   background: var(--surface);
-  transition: opacity 200ms ease, transform 200ms ease;
+  transition:
+    opacity 200ms ease,
+    transform 200ms ease;
   opacity: 0;
   transform: translateY(-4px);
 }
@@ -293,7 +300,7 @@ const summaryText = computed(() => {
 
 .status-pending-icon {
   color: var(--text-muted);
-  opacity: .5;
+  opacity: 0.5;
 }
 
 .task-step-content {
@@ -364,19 +371,22 @@ const summaryText = computed(() => {
 }
 
 @keyframes step-pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 1;
     transform: scale(1);
   }
   50% {
-    opacity: .3;
-    transform: scale(.75);
+    opacity: 0.3;
+    transform: scale(0.75);
   }
 }
 
 .task-step-list-enter-active,
 .task-step-list-leave-active {
-  transition: opacity 180ms ease, transform 180ms ease;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
 }
 
 .task-step-list-enter-from,

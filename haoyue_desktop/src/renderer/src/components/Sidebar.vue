@@ -69,14 +69,9 @@ const emit = defineEmits<{
   openSettings: []
 }>()
 
-const {
-  searching,
-  query,
-  normalizedQuery,
-  remoteHits,
-  remoteSearching,
-  remoteError
-} = useSidebarSearch({ threads: () => props.threads })
+const { searching, query, normalizedQuery, remoteHits, remoteSearching, remoteError } = useSidebarSearch({
+  threads: () => props.threads
+})
 
 const searchInput = ref<HTMLInputElement | null>(null)
 
@@ -146,17 +141,21 @@ function commitRename(thread: ThreadItem): void {
   emit('renameTask', thread, title)
 }
 
-watch(() => props.threads.map((thread) => thread.id), (ids) => {
-  const current = new Set(ids)
-  for (const id of ids) {
-    if (knownThreadIds.has(id)) continue
-    const thread = props.threads.find((item) => item.id === id)
-    // 项目展开状态由用户控制（并持久化），新出现的项目会话不再强制展开所属项目。
-    if (thread && !thread.projectId) taskSectionExpanded.value = true
-  }
-  knownThreadIds.clear()
-  current.forEach((id) => knownThreadIds.add(id))
-}, { immediate: true })
+watch(
+  () => props.threads.map((thread) => thread.id),
+  (ids) => {
+    const current = new Set(ids)
+    for (const id of ids) {
+      if (knownThreadIds.has(id)) continue
+      const thread = props.threads.find((item) => item.id === id)
+      // 项目展开状态由用户控制（并持久化），新出现的项目会话不再强制展开所属项目。
+      if (thread && !thread.projectId) taskSectionExpanded.value = true
+    }
+    knownThreadIds.clear()
+    current.forEach((id) => knownThreadIds.add(id))
+  },
+  { immediate: true }
+)
 
 function createTask(projectId?: string): void {
   if (projectId) expandProject(projectId)
@@ -190,8 +189,7 @@ function runAction(action: () => void): void {
 
 function closeMenuWhenFocusLeaves(event: Event): void {
   const target = event.target
-  if (!(target instanceof Element) || !target.closest('.sidebar-context-menu, .row-menu-button'))
-    menuKey.value = ''
+  if (!(target instanceof Element) || !target.closest('.sidebar-context-menu, .row-menu-button')) menuKey.value = ''
 }
 
 function closeMenuOnEscape(event: KeyboardEvent): void {
@@ -265,24 +263,38 @@ onBeforeUnmount(() => {
     <div class="sidebar-scroll" :class="{ 'menu-open': menuKey }">
       <section class="sidebar-section tasks-section">
         <div class="section-heading task-section-heading">
-          <button style="padding-left: unset;" class="task-section-toggle" type="button"
-            :aria-expanded="taskSectionExpanded" @click="taskSectionExpanded = !taskSectionExpanded">
+          <button
+            style="padding-left: unset"
+            class="task-section-toggle"
+            type="button"
+            :aria-expanded="taskSectionExpanded"
+            @click="taskSectionExpanded = !taskSectionExpanded"
+          >
             <span>任务</span>
             <ChevronDown v-if="taskSectionExpanded" :size="15" />
             <ChevronRight v-else :size="15" />
-
           </button>
           <div class="section-heading-actions">
-          <button class="icon-button compact" title="新建全局任务（不绑定项目）" @click="createTask()">
+            <button class="icon-button compact" title="新建全局任务（不绑定项目）" @click="createTask()">
               <Plus :size="15" />
             </button>
             <div class="sidebar-view-toggle" role="group" aria-label="会话列表分组方式">
-              <button class="icon-button compact" :class="{ 'is-active': viewMode === 'projects' }"
-                title="按项目分组" :aria-pressed="viewMode === 'projects'" @click="viewMode = 'projects'">
+              <button
+                class="icon-button compact"
+                :class="{ 'is-active': viewMode === 'projects' }"
+                title="按项目分组"
+                :aria-pressed="viewMode === 'projects'"
+                @click="viewMode = 'projects'"
+              >
                 <Folder :size="15" />
               </button>
-              <button class="icon-button compact" :class="{ 'is-active': viewMode === 'time' }"
-                title="按时间分组" :aria-pressed="viewMode === 'time'" @click="viewMode = 'time'">
+              <button
+                class="icon-button compact"
+                :class="{ 'is-active': viewMode === 'time' }"
+                title="按时间分组"
+                :aria-pressed="viewMode === 'time'"
+                @click="viewMode = 'time'"
+              >
                 <Clock :size="15" />
               </button>
             </div>
@@ -291,14 +303,13 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <Transition name="context-menu">
-            <div v-if="menuKey === 'global'" class="sidebar-context-menu project-menu"
-              :class="{ 'menu-up': menuPlacement === 'up' }">
-              <button @click="runAction(() => createTask())">
-                <SquarePen :size="15" />新建全局任务
-              </button>
-              <button @click="runAction(() => emit('archiveGlobalTasks'))">
-                <Archive :size="15" />归档全部任务
-              </button>
+            <div
+              v-if="menuKey === 'global'"
+              class="sidebar-context-menu project-menu"
+              :class="{ 'menu-up': menuPlacement === 'up' }"
+            >
+              <button @click="runAction(() => createTask())"><SquarePen :size="15" />新建全局任务</button>
+              <button @click="runAction(() => emit('archiveGlobalTasks'))"><Archive :size="15" />归档全部任务</button>
               <button class="danger" @click="runAction(() => emit('deleteGlobalTasks'))">
                 <Trash2 :size="15" />删除全部任务
               </button>
@@ -307,55 +318,80 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-if="taskSectionExpanded && viewMode === 'projects'" class="task-list">
-          <div v-for="thread in globalTaskList.rows" :key="thread.id" class="thread-heading-row"
-            :class="{ active: thread.id === activeThreadId }">
-            <button v-if="renamingThreadId !== thread.id" class="thread-row"
-              @click="emit('selectThread', thread.id)" @dblclick.prevent="startRename(thread)"
-              @keydown.f2.prevent="startRename(thread)">
+          <div
+            v-for="thread in globalTaskList.rows"
+            :key="thread.id"
+            class="thread-heading-row"
+            :class="{ active: thread.id === activeThreadId }"
+          >
+            <button
+              v-if="renamingThreadId !== thread.id"
+              class="thread-row"
+              @click="emit('selectThread', thread.id)"
+              @dblclick.prevent="startRename(thread)"
+              @keydown.f2.prevent="startRename(thread)"
+            >
               <span class="thread-row-top">
                 <span>{{ thread.title }}</span>
-                <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{ sidebarTaskStatusLabel(threadStatus(thread)) }}</span>
+                <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{
+                  sidebarTaskStatusLabel(threadStatus(thread))
+                }}</span>
                 <small class="thread-task-time">{{ threadTime(thread) }}</small>
                 <LoaderCircle v-if="thread.running" class="thread-running-spinner" :size="15" aria-label="运行中" />
               </span>
-              <span v-if="threadSummary(thread)" class="thread-summary" :title="threadSummary(thread)">{{ threadSummary(thread) }}</span>
+              <span v-if="threadSummary(thread)" class="thread-summary" :title="threadSummary(thread)">{{
+                threadSummary(thread)
+              }}</span>
             </button>
             <div v-else class="thread-rename-box">
-              <input ref="renameInput" v-model="renameValue" aria-label="重命名任务"
-                @keydown.enter.prevent="commitRename(thread)" @keydown.esc.prevent="renamingThreadId = ''"
-                @blur="commitRename(thread)" />
+              <input
+                ref="renameInput"
+                v-model="renameValue"
+                aria-label="重命名任务"
+                @keydown.enter.prevent="commitRename(thread)"
+                @keydown.esc.prevent="renamingThreadId = ''"
+                @blur="commitRename(thread)"
+              />
             </div>
-            <button v-if="canCancelThread(thread)" class="icon-button compact row-cancel-button"
-              :aria-label="`取消 ${thread.title} 的运行`" title="取消运行中的任务"
-              @click.stop="cancelThreadTask(thread)">
+            <button
+              v-if="canCancelThread(thread)"
+              class="icon-button compact row-cancel-button"
+              :aria-label="`取消 ${thread.title} 的运行`"
+              title="取消运行中的任务"
+              @click.stop="cancelThreadTask(thread)"
+            >
               <X :size="15" />
             </button>
-            <button class="icon-button compact row-menu-button" :aria-label="`${thread.title} 任务菜单`"
-              @click.stop="toggleMenu(`thread:${thread.id}`, $event)">
+            <button
+              class="icon-button compact row-menu-button"
+              :aria-label="`${thread.title} 任务菜单`"
+              @click.stop="toggleMenu(`thread:${thread.id}`, $event)"
+            >
               <MoreHorizontal :size="15" />
             </button>
             <Transition name="context-menu">
-              <div v-if="menuKey === `thread:${thread.id}`" class="sidebar-context-menu task-menu"
-                :class="{ 'menu-up': menuPlacement === 'up' }">
-                <button @click="runAction(() => startRename(thread))">
-                  <SquarePen :size="15" />重命名
-                </button>
+              <div
+                v-if="menuKey === `thread:${thread.id}`"
+                class="sidebar-context-menu task-menu"
+                :class="{ 'menu-up': menuPlacement === 'up' }"
+              >
+                <button @click="runAction(() => startRename(thread))"><SquarePen :size="15" />重命名</button>
                 <button @click="runAction(() => emit('taskSettings', thread))">
                   <SlidersHorizontal :size="15" />任务设置
                 </button>
-                <button @click="runAction(() => emit('archiveTask', thread))">
-                  <Archive :size="15" />归档任务
-                </button>
+                <button @click="runAction(() => emit('archiveTask', thread))"><Archive :size="15" />归档任务</button>
                 <button class="danger" @click="runAction(() => emit('deleteTask', thread))">
                   <Trash2 :size="15" />删除任务
                 </button>
               </div>
             </Transition>
           </div>
-          <button v-if="globalTaskList.hidden" class="thread-more-row" type="button"
-            @click="expandTaskList('global')">显示全部（还有 {{ globalTaskList.hidden }} 个）</button>
+          <button v-if="globalTaskList.hidden" class="thread-more-row" type="button" @click="expandTaskList('global')">
+            显示全部（还有 {{ globalTaskList.hidden }} 个）
+          </button>
           <p v-if="globalTaskList.rows.length === 0" class="project-empty">
-            <template v-if="query.trim()">没有匹配「{{ query.trim() }}」的任务
+            <template v-if="query.trim()"
+              >没有匹配「{{ query.trim() }}」的任务
               <button class="link-button" type="button" @click="query = ''">清除搜索</button>
             </template>
             <template v-else>无任务</template>
@@ -368,39 +404,64 @@ onBeforeUnmount(() => {
           <template v-if="timeGroups.length">
             <section v-for="group in timeGroups" :key="group.key" class="session-time-group">
               <div class="session-group-heading">{{ group.label }}</div>
-              <div v-for="thread in group.list.rows" :key="thread.id" class="thread-heading-row"
-                :class="{ active: thread.id === activeThreadId }">
-                <button v-if="renamingThreadId !== thread.id" class="thread-row"
-                  @click="emit('selectThread', thread.id)" @dblclick.prevent="startRename(thread)"
-                  @keydown.f2.prevent="startRename(thread)">
+              <div
+                v-for="thread in group.list.rows"
+                :key="thread.id"
+                class="thread-heading-row"
+                :class="{ active: thread.id === activeThreadId }"
+              >
+                <button
+                  v-if="renamingThreadId !== thread.id"
+                  class="thread-row"
+                  @click="emit('selectThread', thread.id)"
+                  @dblclick.prevent="startRename(thread)"
+                  @keydown.f2.prevent="startRename(thread)"
+                >
                   <span class="thread-row-top">
                     <span>{{ thread.title }}</span>
-                    <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{ sidebarTaskStatusLabel(threadStatus(thread)) }}</span>
+                    <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{
+                      sidebarTaskStatusLabel(threadStatus(thread))
+                    }}</span>
                     <small class="thread-task-time">{{ threadTime(thread) }}</small>
                     <LoaderCircle v-if="thread.running" class="thread-running-spinner" :size="15" aria-label="运行中" />
                   </span>
-                  <span v-if="threadSummary(thread)" class="thread-summary" :title="threadSummary(thread)">{{ threadSummary(thread) }}</span>
+                  <span v-if="threadSummary(thread)" class="thread-summary" :title="threadSummary(thread)">{{
+                    threadSummary(thread)
+                  }}</span>
                 </button>
                 <div v-else class="thread-rename-box">
-                  <input ref="renameInput" v-model="renameValue" aria-label="重命名任务"
-                    @keydown.enter.prevent="commitRename(thread)" @keydown.esc.prevent="renamingThreadId = ''"
-                    @blur="commitRename(thread)" />
+                  <input
+                    ref="renameInput"
+                    v-model="renameValue"
+                    aria-label="重命名任务"
+                    @keydown.enter.prevent="commitRename(thread)"
+                    @keydown.esc.prevent="renamingThreadId = ''"
+                    @blur="commitRename(thread)"
+                  />
                 </div>
-                <button v-if="canCancelThread(thread)" class="icon-button compact row-cancel-button"
-                  :aria-label="`取消 ${thread.title} 的运行`" title="取消运行中的任务"
-                  @click.stop="cancelThreadTask(thread)">
+                <button
+                  v-if="canCancelThread(thread)"
+                  class="icon-button compact row-cancel-button"
+                  :aria-label="`取消 ${thread.title} 的运行`"
+                  title="取消运行中的任务"
+                  @click.stop="cancelThreadTask(thread)"
+                >
                   <X :size="15" />
                 </button>
-                <button class="icon-button compact row-menu-button" :aria-label="`${thread.title} 任务菜单`"
-                  @click.stop="toggleMenu(`thread:${thread.id}`, $event)">
+                <button
+                  class="icon-button compact row-menu-button"
+                  :aria-label="`${thread.title} 任务菜单`"
+                  @click.stop="toggleMenu(`thread:${thread.id}`, $event)"
+                >
                   <MoreHorizontal :size="15" />
                 </button>
                 <Transition name="context-menu">
-                  <div v-if="menuKey === `thread:${thread.id}`" class="sidebar-context-menu task-menu"
-                    :class="{ 'menu-up': menuPlacement === 'up' }">
-                    <button @click="runAction(() => startRename(thread))">
-                      <SquarePen :size="15" />重命名
-                    </button>
+                  <div
+                    v-if="menuKey === `thread:${thread.id}`"
+                    class="sidebar-context-menu task-menu"
+                    :class="{ 'menu-up': menuPlacement === 'up' }"
+                  >
+                    <button @click="runAction(() => startRename(thread))"><SquarePen :size="15" />重命名</button>
                     <button @click="runAction(() => emit('taskSettings', thread))">
                       <SlidersHorizontal :size="15" />任务设置
                     </button>
@@ -413,12 +474,19 @@ onBeforeUnmount(() => {
                   </div>
                 </Transition>
               </div>
-              <button v-if="group.list.hidden" class="thread-more-row" type="button"
-                @click="expandTimeGroup(group.key)">显示全部（还有 {{ group.list.hidden }} 个）</button>
+              <button
+                v-if="group.list.hidden"
+                class="thread-more-row"
+                type="button"
+                @click="expandTimeGroup(group.key)"
+              >
+                显示全部（还有 {{ group.list.hidden }} 个）
+              </button>
             </section>
           </template>
           <p v-else class="project-empty">
-            <template v-if="query.trim()">没有匹配「{{ query.trim() }}」的任务
+            <template v-if="query.trim()"
+              >没有匹配「{{ query.trim() }}」的任务
               <button class="link-button" type="button" @click="query = ''">清除搜索</button>
             </template>
             <template v-else>无任务（项目任务在下方项目文件夹内）</template>
@@ -433,7 +501,11 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="remoteHits.length" class="task-list">
           <div v-for="hit in remoteHits" :key="hit.id" class="thread-heading-row">
-            <button class="thread-row search-hit-row" :title="hit.snippet || undefined" @click="emit('openSession', hit)">
+            <button
+              class="thread-row search-hit-row"
+              :title="hit.snippet || undefined"
+              @click="emit('openSession', hit)"
+            >
               <span>{{ hit.title || '未命名会话' }}</span>
               <span v-if="hit.snippet" class="search-hit-snippet">{{ hit.snippet }}</span>
             </button>
@@ -449,8 +521,12 @@ onBeforeUnmount(() => {
            就找不到项目了」——项目本身仍可展开看标题/进项目属性，只是任务列表交给时间分组。 -->
       <section class="sidebar-section project-section">
         <div class="section-heading">
-          <button class="task-section-toggle" type="button" :aria-expanded="projectSectionExpanded"
-            @click="projectSectionExpanded = !projectSectionExpanded">
+          <button
+            class="task-section-toggle"
+            type="button"
+            :aria-expanded="projectSectionExpanded"
+            @click="projectSectionExpanded = !projectSectionExpanded"
+          >
             <span>项目</span>
             <ChevronDown v-if="projectSectionExpanded" :size="15" />
             <ChevronRight v-else :size="15" />
@@ -467,20 +543,34 @@ onBeforeUnmount(() => {
               <span>{{ project.name }}</span>
               <!-- H15: running spinner must not depend on the collapsed state — a running
                    project reads as "idle" when expanded. -->
-              <LoaderCircle v-if="projectHasRunningTask(project.id)"
-                class="thread-running-spinner" :size="15" aria-label="项目中有任务正在运行" />
+              <LoaderCircle
+                v-if="projectHasRunningTask(project.id)"
+                class="thread-running-spinner"
+                :size="15"
+                aria-label="项目中有任务正在运行"
+              />
             </button>
-            <button class="icon-button compact project-add-task-button" :aria-label="`在 ${project.name} 中新建任务`"
-              :title="`在「${project.name}」中新建任务`" @click.stop="createTask(project.id)">
+            <button
+              class="icon-button compact project-add-task-button"
+              :aria-label="`在 ${project.name} 中新建任务`"
+              :title="`在「${project.name}」中新建任务`"
+              @click.stop="createTask(project.id)"
+            >
               <Plus :size="15" />
             </button>
-            <button class="icon-button compact row-menu-button" :aria-label="`${project.name} 项目菜单`"
-              @click.stop="toggleMenu(`project:${project.id}`, $event)">
+            <button
+              class="icon-button compact row-menu-button"
+              :aria-label="`${project.name} 项目菜单`"
+              @click.stop="toggleMenu(`project:${project.id}`, $event)"
+            >
               <MoreHorizontal :size="16" />
             </button>
             <Transition name="context-menu">
-              <div v-if="menuKey === `project:${project.id}`" class="sidebar-context-menu project-menu"
-                :class="{ 'menu-up': menuPlacement === 'up' }">
+              <div
+                v-if="menuKey === `project:${project.id}`"
+                class="sidebar-context-menu project-menu"
+                :class="{ 'menu-up': menuPlacement === 'up' }"
+              >
                 <button @click="runAction(() => createTask(project.id))">
                   <SquarePen :size="15" />在此项目中新建任务
                 </button>
@@ -505,39 +595,64 @@ onBeforeUnmount(() => {
 
           <Transition name="project-collapse">
             <div v-if="expandedProjects.has(project.id)" class="project-tasks">
-              <div v-for="thread in visibleThreads(project.id)" :key="thread.id" class="thread-heading-row"
-                :class="{ active: thread.id === activeThreadId }">
-                <button v-if="renamingThreadId !== thread.id" class="thread-row"
-                  @click="emit('selectThread', thread.id)" @dblclick.prevent="startRename(thread)"
-                  @keydown.f2.prevent="startRename(thread)">
+              <div
+                v-for="thread in visibleThreads(project.id)"
+                :key="thread.id"
+                class="thread-heading-row"
+                :class="{ active: thread.id === activeThreadId }"
+              >
+                <button
+                  v-if="renamingThreadId !== thread.id"
+                  class="thread-row"
+                  @click="emit('selectThread', thread.id)"
+                  @dblclick.prevent="startRename(thread)"
+                  @keydown.f2.prevent="startRename(thread)"
+                >
                   <span class="thread-row-top">
                     <span>{{ thread.title }}</span>
-                    <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{ sidebarTaskStatusLabel(threadStatus(thread)) }}</span>
+                    <span class="thread-task-status" :class="`is-${threadStatus(thread)}`">{{
+                      sidebarTaskStatusLabel(threadStatus(thread))
+                    }}</span>
                     <small class="thread-task-time">{{ threadTime(thread) }}</small>
                     <LoaderCircle v-if="thread.running" class="thread-running-spinner" :size="15" aria-label="运行中" />
                   </span>
-                  <span v-if="threadSummary(thread)" class="thread-summary" :title="threadSummary(thread)">{{ threadSummary(thread) }}</span>
+                  <span v-if="threadSummary(thread)" class="thread-summary" :title="threadSummary(thread)">{{
+                    threadSummary(thread)
+                  }}</span>
                 </button>
                 <div v-else class="thread-rename-box">
-                  <input ref="renameInput" v-model="renameValue" aria-label="重命名任务"
-                    @keydown.enter.prevent="commitRename(thread)" @keydown.esc.prevent="renamingThreadId = ''"
-                    @blur="commitRename(thread)" />
+                  <input
+                    ref="renameInput"
+                    v-model="renameValue"
+                    aria-label="重命名任务"
+                    @keydown.enter.prevent="commitRename(thread)"
+                    @keydown.esc.prevent="renamingThreadId = ''"
+                    @blur="commitRename(thread)"
+                  />
                 </div>
-                <button v-if="canCancelThread(thread)" class="icon-button compact row-cancel-button"
-                  :aria-label="`取消 ${thread.title} 的运行`" title="取消运行中的任务"
-                  @click.stop="cancelThreadTask(thread)">
+                <button
+                  v-if="canCancelThread(thread)"
+                  class="icon-button compact row-cancel-button"
+                  :aria-label="`取消 ${thread.title} 的运行`"
+                  title="取消运行中的任务"
+                  @click.stop="cancelThreadTask(thread)"
+                >
                   <X :size="15" />
                 </button>
-                <button class="icon-button compact row-menu-button" :aria-label="`${thread.title} 任务菜单`"
-                  @click.stop="toggleMenu(`thread:${thread.id}`, $event)">
+                <button
+                  class="icon-button compact row-menu-button"
+                  :aria-label="`${thread.title} 任务菜单`"
+                  @click.stop="toggleMenu(`thread:${thread.id}`, $event)"
+                >
                   <MoreHorizontal :size="15" />
                 </button>
                 <Transition name="context-menu">
-                  <div v-if="menuKey === `thread:${thread.id}`" class="sidebar-context-menu task-menu"
-                    :class="{ 'menu-up': menuPlacement === 'up' }">
-                    <button @click="runAction(() => startRename(thread))">
-                      <SquarePen :size="15" />重命名
-                    </button>
+                  <div
+                    v-if="menuKey === `thread:${thread.id}`"
+                    class="sidebar-context-menu task-menu"
+                    :class="{ 'menu-up': menuPlacement === 'up' }"
+                  >
+                    <button @click="runAction(() => startRename(thread))"><SquarePen :size="15" />重命名</button>
                     <button @click="runAction(() => emit('taskSettings', thread))">
                       <SlidersHorizontal :size="15" />任务设置
                     </button>
@@ -550,9 +665,14 @@ onBeforeUnmount(() => {
                   </div>
                 </Transition>
               </div>
-              <button v-if="projectTaskLists.get(project.id)?.hidden" class="thread-more-row" type="button"
-                @click="expandTaskList(`project:${project.id}`)">显示全部（还有
-                {{ projectTaskLists.get(project.id)?.hidden }} 个）</button>
+              <button
+                v-if="projectTaskLists.get(project.id)?.hidden"
+                class="thread-more-row"
+                type="button"
+                @click="expandTaskList(`project:${project.id}`)"
+              >
+                显示全部（还有 {{ projectTaskLists.get(project.id)?.hidden }} 个）
+              </button>
               <p v-if="visibleThreads(project.id).length === 0" class="project-empty">
                 {{ project.loaded === false ? '正在读取任务…' : '暂无任务，点击项目行的 + 新建' }}
               </p>
@@ -581,4 +701,3 @@ onBeforeUnmount(() => {
     </footer>
   </aside>
 </template>
-

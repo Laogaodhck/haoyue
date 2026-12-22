@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import {
-  ArrowRight, CheckCircle2, Cloud, Cpu, Globe2, HardDrive, LoaderCircle, Rocket, Server, Sparkles, X
+  ArrowRight,
+  CheckCircle2,
+  Cloud,
+  Cpu,
+  Globe2,
+  HardDrive,
+  LoaderCircle,
+  Rocket,
+  Server,
+  Sparkles,
+  X
 } from '@lucide/vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { EnvironmentDetection } from '../../../shared/ipc'
@@ -27,8 +37,14 @@ const emit = defineEmits<{
 }>()
 
 const dialogEl = ref<HTMLElement | null>(null)
-useEscapeClose(() => props.open, () => emit('close'))
-useFocusTrap(() => props.open, () => dialogEl.value)
+useEscapeClose(
+  () => props.open,
+  () => emit('close')
+)
+useFocusTrap(
+  () => props.open,
+  () => dialogEl.value
+)
 
 const { providers } = useModelCatalog()
 const detecting = ref(false)
@@ -38,9 +54,7 @@ const detectError = ref('')
 const providerCount = computed(() => (Array.isArray(providers.value) ? providers.value.length : 0))
 const configured = computed(() => providerCount.value > 0)
 
-const availableRuntimes = computed(() =>
-  (detection.value?.localRuntimes ?? []).filter((runtime) => runtime.available)
-)
+const availableRuntimes = computed(() => (detection.value?.localRuntimes ?? []).filter((runtime) => runtime.available))
 const recommendedLocal = computed(() => detection.value?.recommendations ?? [])
 const ollamaPullTag = computed(() => {
   const memory = detection.value?.totalMemoryGB ?? 8
@@ -56,7 +70,9 @@ async function copyPullCommand(): Promise<void> {
   try {
     await navigator.clipboard.writeText(pullCommand.value)
     copiedCommand.value = true
-    setTimeout(() => { copiedCommand.value = false }, 1800)
+    setTimeout(() => {
+      copiedCommand.value = false
+    }, 1800)
   } catch {
     detectError.value = `请手动执行：${pullCommand.value}`
   }
@@ -105,7 +121,14 @@ function runtimeSummary(): string {
 <template>
   <Transition name="modal-fade">
     <div v-if="open" class="modal-backdrop onboarding-backdrop" @mousedown.self="emit('close')">
-      <section ref="dialogEl" class="onboarding-dialog" role="dialog" aria-modal="true" aria-labelledby="onboarding-title" tabindex="-1">
+      <section
+        ref="dialogEl"
+        class="onboarding-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-title"
+        tabindex="-1"
+      >
         <header class="onboarding-header">
           <div class="onboarding-brand">
             <img :src="logoUrl" alt="" />
@@ -142,7 +165,12 @@ function runtimeSummary(): string {
             <div v-if="detection" class="onboarding-detect-grid">
               <div class="onboarding-detect-item">
                 <HardDrive :size="14" />
-                <span>内存 {{ detection.totalMemoryGB }} GB（可用 {{ detection.freeMemoryGB }} GB）· {{ detection.cpuCount }} 核 CPU<template v-if="detection.diskFreeGB !== undefined"> · 磁盘可用 {{ detection.diskFreeGB }} GB</template></span>
+                <span
+                  >内存 {{ detection.totalMemoryGB }} GB（可用 {{ detection.freeMemoryGB }} GB）·
+                  {{ detection.cpuCount }} 核 CPU<template v-if="detection.diskFreeGB !== undefined">
+                    · 磁盘可用 {{ detection.diskFreeGB }} GB</template
+                  ></span
+                >
               </div>
               <div class="onboarding-detect-item">
                 <Sparkles :size="14" />
@@ -174,16 +202,24 @@ function runtimeSummary(): string {
                   {{ availableRuntimes.map((runtime) => runtime.label).join(' / ') }}
                 </li>
                 <li v-for="entry in recommendedLocal" :key="entry.minMemoryGB">
-                  <strong>{{ entry.label }}</strong>：{{ entry.note }}
+                  <strong>{{ entry.label }}</strong
+                  >：{{ entry.note }}
                 </li>
                 <li v-if="recommendedLocal.length === 0">推荐先配置 1.5B–3B 小模型，或改用云端 API。</li>
-                <li v-if="(detection?.diskFreeGB ?? 0) < 8 && detection">磁盘可用空间不足 8 GB，下载本地模型前请先清理磁盘。</li>
+                <li v-if="(detection?.diskFreeGB ?? 0) < 8 && detection">
+                  磁盘可用空间不足 8 GB，下载本地模型前请先清理磁盘。
+                </li>
               </ul>
               <div class="onboarding-option-actions">
                 <button type="button" class="onboarding-primary" @click="emit('choose', 'local')">
                   <Server :size="15" /> 配置本地模型 <ArrowRight :size="14" />
                 </button>
-                <button type="button" class="onboarding-secondary" title="复制当前内存档位推荐的 Ollama 拉取命令" @click="copyPullCommand">
+                <button
+                  type="button"
+                  class="onboarding-secondary"
+                  title="复制当前内存档位推荐的 Ollama 拉取命令"
+                  @click="copyPullCommand"
+                >
                   {{ copiedCommand ? '已复制' : `复制命令：${pullCommand}` }}
                 </button>
               </div>

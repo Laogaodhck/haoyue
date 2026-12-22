@@ -5,15 +5,7 @@
  * 示例并展示厂商标签；Runtime 侧统一按 OpenAI 兼容客户端处理（见 ProviderKinds）。
  */
 export type ProviderKind =
-  | 'openai'
-  | 'anthropic'
-  | 'aliyun'
-  | 'volcengine'
-  | 'tencent'
-  | 'baidu'
-  | 'zhipu'
-  | 'deepseek'
-  | 'local'
+  'openai' | 'anthropic' | 'aliyun' | 'volcengine' | 'tencent' | 'baidu' | 'zhipu' | 'deepseek' | 'local'
 
 export interface ProviderProtocolOption {
   value: ProviderKind

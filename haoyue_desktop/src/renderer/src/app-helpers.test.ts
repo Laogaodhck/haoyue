@@ -1,6 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { ThreadItem } from './types'
-import { cancelParams, classifyModelError, classifyTurnFailure, extractModelError, formatContextRatio, formatInferenceFootnote, formatPreloadLabel, formatTokenCount, formatTurnFailure, messageMatches, normalizePath, pathName, samePath, sessionStats, stripModelErrorBlock } from './app-helpers'
+import {
+  cancelParams,
+  classifyModelError,
+  classifyTurnFailure,
+  extractModelError,
+  formatContextRatio,
+  formatInferenceFootnote,
+  formatPreloadLabel,
+  formatTokenCount,
+  formatTurnFailure,
+  messageMatches,
+  normalizePath,
+  pathName,
+  samePath,
+  sessionStats,
+  stripModelErrorBlock
+} from './app-helpers'
 
 describe('formatTokenCount', () => {
   it('formats millions with M suffix correctly without unnecessary trailing zeros', () => {
@@ -62,9 +78,7 @@ describe('attachment helpers', () => {
 
   it('handles empty content with default instruction', async () => {
     const { formatPromptWithFiles, parseAttachmentsFromText } = await import('./app-helpers')
-    const files = [
-      { id: '1', name: 'doc.txt', path: 'C:\\doc.txt', sizeBytes: 100, extension: 'txt' }
-    ]
+    const files = [{ id: '1', name: 'doc.txt', path: 'C:\\doc.txt', sizeBytes: 100, extension: 'txt' }]
     const prompt = formatPromptWithFiles('', files)
     expect(prompt).toContain('请直接查看、分析并处理以上附加的文件。')
     const parsed = parseAttachmentsFromText(prompt)
@@ -212,28 +226,47 @@ describe('messageMatches', () => {
   })
 
   it('also searches tool names and details (H10)', () => {
-    expect(messageMatches({
-      ...base,
-      tools: [{ id: 't1', name: 'read_file', detail: 'haoyue_runtime/Agents/Agent.cs', state: 'done' }]
-    }, 'agent.cs')).toBe(true)
-    expect(messageMatches({
-      ...base,
-      tools: [{ id: 't1', name: 'bash', detail: 'dotnet test', state: 'done' }]
-    }, 'read_file')).toBe(false)
+    expect(
+      messageMatches(
+        {
+          ...base,
+          tools: [{ id: 't1', name: 'read_file', detail: 'haoyue_runtime/Agents/Agent.cs', state: 'done' }]
+        },
+        'agent.cs'
+      )
+    ).toBe(true)
+    expect(
+      messageMatches(
+        {
+          ...base,
+          tools: [{ id: 't1', name: 'bash', detail: 'dotnet test', state: 'done' }]
+        },
+        'read_file'
+      )
+    ).toBe(false)
   })
 
   it('also searches the tool argument summary (P1-2.3)', () => {
     // 入参现在单独存 args，会话内搜索漏掉它就搜不到「到底跑的是哪条命令」。
-    expect(messageMatches({
-      ...base,
-      tools: [{ id: 't1', name: 'bash', args: 'pnpm typecheck', detail: 'exit 0', state: 'done' }]
-    }, 'typecheck')).toBe(true)
+    expect(
+      messageMatches(
+        {
+          ...base,
+          tools: [{ id: 't1', name: 'bash', args: 'pnpm typecheck', detail: 'exit 0', state: 'done' }]
+        },
+        'typecheck'
+      )
+    ).toBe(true)
   })
 })
 
 describe('cancelParams', () => {
   const thread = (extra: Partial<ThreadItem>): ThreadItem => ({
-    id: 't1', title: '任务', updatedAt: 0, messages: [], ...extra
+    id: 't1',
+    title: '任务',
+    updatedAt: 0,
+    messages: [],
+    ...extra
   })
 
   it('prefers the request id so only the stopped turn is affected', () => {
@@ -294,15 +327,21 @@ describe('formatInferenceFootnote', () => {
 
   it('surfaces the full local inference reading as a composer footnote', () => {
     // 预热与 KV 复用的收益必须可感知：TTFT 含加载等待，prefill 为净口径。
-    expect(formatInferenceFootnote(reading)).toBe('首字 1.2s · 加载 0.3s · 预填 3.4k tok/s · 解码 28 tok/s · 缓存命中 92% · KV 复用')
+    expect(formatInferenceFootnote(reading)).toBe(
+      '首字 1.2s · 加载 0.3s · 预填 3.4k tok/s · 解码 28 tok/s · 缓存命中 92% · KV 复用'
+    )
   })
 
   it('omits the load segment when weights were already warm', () => {
-    expect(formatInferenceFootnote({ ...reading, loadWaitMs: 12 })).toBe('首字 1.2s · 预填 3.4k tok/s · 解码 28 tok/s · 缓存命中 92% · KV 复用')
+    expect(formatInferenceFootnote({ ...reading, loadWaitMs: 12 })).toBe(
+      '首字 1.2s · 预填 3.4k tok/s · 解码 28 tok/s · 缓存命中 92% · KV 复用'
+    )
   })
 
   it('omits the KV reuse tag when the prefix cache did not apply', () => {
-    expect(formatInferenceFootnote({ ...reading, prefixReuse: false })).toBe('首字 1.2s · 加载 0.3s · 预填 3.4k tok/s · 解码 28 tok/s · 缓存命中 92%')
+    expect(formatInferenceFootnote({ ...reading, prefixReuse: false })).toBe(
+      '首字 1.2s · 加载 0.3s · 预填 3.4k tok/s · 解码 28 tok/s · 缓存命中 92%'
+    )
   })
 
   it('stays silent without telemetry (cloud calls) or without a first token', () => {

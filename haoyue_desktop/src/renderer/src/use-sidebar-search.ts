@@ -49,7 +49,10 @@ export function useSidebarSearch(options: SidebarSearchOptions) {
       if (seq !== remoteSearchSeq) return
       const hits = JSON.parse(response.data) as SessionSearchHit[]
       const knownSessionIds = new Set(
-        options.threads().map((thread) => thread.sessionId).filter((id): id is string => Boolean(id))
+        options
+          .threads()
+          .map((thread) => thread.sessionId)
+          .filter((id): id is string => Boolean(id))
       )
       remoteHits.value = filterUnloadedHits(hits, knownSessionIds)
     } catch (error) {
@@ -90,4 +93,3 @@ export function useSidebarSearch(options: SidebarSearchOptions) {
     dispose
   }
 }
-

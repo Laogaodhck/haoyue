@@ -63,10 +63,25 @@ export interface ProviderEditorOptions {
 
 function blankForm(): ProviderFormValue {
   return {
-    id: '', name: '', kind: 'openai', baseUrl: '', modelListUrl: '', apiKey: '', clearApiKey: false,
-    models: '', modelsDirectory: '', enabled: true, priority: 0, timeoutSeconds: 120, proxy: '',
-    promptCaching: true, organization: '', threads: null, localPrefixReuse: true,
-    headersText: '', reasoningEffortMapText: ''
+    id: '',
+    name: '',
+    kind: 'openai',
+    baseUrl: '',
+    modelListUrl: '',
+    apiKey: '',
+    clearApiKey: false,
+    models: '',
+    modelsDirectory: '',
+    enabled: true,
+    priority: 0,
+    timeoutSeconds: 120,
+    proxy: '',
+    promptCaching: true,
+    organization: '',
+    threads: null,
+    localPrefixReuse: true,
+    headersText: '',
+    reasoningEffortMapText: ''
   }
 }
 
@@ -91,9 +106,7 @@ export function useProviderEditor(options: ProviderEditorOptions) {
   const localSaveError = ref('')
 
   const apiKeyPlaceholder = computed((): string =>
-    options.keyConfigured()
-      ? '已保存 · 留空保持不变'
-      : (providerProtocol(form.kind)?.keyHint ?? 'sk-…')
+    options.keyConfigured() ? '已保存 · 留空保持不变' : (providerProtocol(form.kind)?.keyHint ?? 'sk-…')
   )
 
   const modelInputPlaceholder = computed((): string => {
@@ -107,9 +120,7 @@ export function useProviderEditor(options: ProviderEditorOptions) {
   })
 
   /** 模型加载配置页需要提供商 id：已保存的优先，新建时用当前输入。 */
-  const loadSettingsProviderId = computed((): string | null =>
-    options.editingId()?.trim() || form.id.trim() || null
-  )
+  const loadSettingsProviderId = computed((): string | null => options.editingId()?.trim() || form.id.trim() || null)
 
   function hasCustomAdvancedSettings(val: ProviderFormValue): boolean {
     return (
@@ -169,7 +180,10 @@ export function useProviderEditor(options: ProviderEditorOptions) {
   function addModel(): void {
     const raw = newModelInput.value.trim()
     if (!raw) return
-    const ids = raw.split(/[\n,]/).map((item) => item.trim()).filter(Boolean)
+    const ids = raw
+      .split(/[\n,]/)
+      .map((item) => item.trim())
+      .filter(Boolean)
     for (const id of ids) {
       if (!modelList.value.some((model) => model.id.toLowerCase() === id.toLowerCase())) {
         modelList.value.push({
@@ -312,7 +326,10 @@ export function useProviderEditor(options: ProviderEditorOptions) {
   }
 
   /** 加载配置保存成功后同步到本地模型列表，随提供商保存一起 round-trip。 */
-  function applyLoadSettings(model: ModelDetailConfig | null, load: LocalModelLoadSettings | null): ModelDetailConfig | null {
+  function applyLoadSettings(
+    model: ModelDetailConfig | null,
+    load: LocalModelLoadSettings | null
+  ): ModelDetailConfig | null {
     if (!model) return null
     const index = modelList.value.findIndex((item) => item.id === model.id)
     if (index === -1) return null
@@ -342,9 +359,7 @@ export function useProviderEditor(options: ProviderEditorOptions) {
     scannedModels.value = []
     scanError.value = ''
     localSaveError.value = ''
-    scanDirectory.value = isLocalKind()
-      ? (form.modelsDirectory.trim() || options.defaultModelsDirectory() || '')
-      : ''
+    scanDirectory.value = isLocalKind() ? form.modelsDirectory.trim() || options.defaultModelsDirectory() || '' : ''
     if (isLocalKind()) void scanLocalModels()
     await nextTick()
     hydrating.value = false
@@ -373,11 +388,11 @@ export function useProviderEditor(options: ProviderEditorOptions) {
       modelsDirectory: form.modelsDirectory.trim(),
       modelDetails: modelList.value.map((model) => ({ ...model })),
       timeoutSeconds: showAdvanced.value
-        ? (Number.isFinite(form.timeoutSeconds) && form.timeoutSeconds >= 5 ? form.timeoutSeconds : 120)
+        ? Number.isFinite(form.timeoutSeconds) && form.timeoutSeconds >= 5
+          ? form.timeoutSeconds
+          : 120
         : 120,
-      priority: showAdvanced.value
-        ? (Number.isFinite(form.priority) ? form.priority : 0)
-        : 0,
+      priority: showAdvanced.value ? (Number.isFinite(form.priority) ? form.priority : 0) : 0,
       proxy: showAdvanced.value ? form.proxy.trim() : '',
       enabled: showAdvanced.value ? form.enabled : true,
       promptCaching: showAdvanced.value ? form.promptCaching : true,
@@ -389,22 +404,25 @@ export function useProviderEditor(options: ProviderEditorOptions) {
     })
   }
 
-  watch(() => form.kind, (kind, previous) => {
-    // 用户切换协议时按预设补 Base URL：只在当前地址为空、或仍是上一份预设地址时覆盖，
-    // 手填过的地址（网关 / 代理）保持不变。打开编辑时的回填由 hydrating 挡住。
-    if (!hydrating.value && previous && previous !== kind) {
-      const current = form.baseUrl.trim()
-      const previousBase = providerProtocol(previous)?.baseUrl ?? ''
-      if (!current || current === previousBase) {
-        form.baseUrl = providerProtocol(kind)?.baseUrl ?? ''
+  watch(
+    () => form.kind,
+    (kind, previous) => {
+      // 用户切换协议时按预设补 Base URL：只在当前地址为空、或仍是上一份预设地址时覆盖，
+      // 手填过的地址（网关 / 代理）保持不变。打开编辑时的回填由 hydrating 挡住。
+      if (!hydrating.value && previous && previous !== kind) {
+        const current = form.baseUrl.trim()
+        const previousBase = providerProtocol(previous)?.baseUrl ?? ''
+        if (!current || current === previousBase) {
+          form.baseUrl = providerProtocol(kind)?.baseUrl ?? ''
+        }
       }
+      if (kind !== 'local') return
+      scannedModels.value = []
+      scanError.value = ''
+      scanDirectory.value = form.modelsDirectory.trim() || options.defaultModelsDirectory() || ''
+      void scanLocalModels()
     }
-    if (kind !== 'local') return
-    scannedModels.value = []
-    scanError.value = ''
-    scanDirectory.value = form.modelsDirectory.trim() || options.defaultModelsDirectory() || ''
-    void scanLocalModels()
-  })
+  )
 
   return {
     form,

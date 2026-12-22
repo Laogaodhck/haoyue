@@ -85,10 +85,32 @@ git push origin main --tags
 
 4. 观察 Actions → 「Release」流水线（约 15–25 分钟）：
 
-   `validate`（版本校验）→ `cli`（6 平台 CLI 打包，配置了 NPM_TOKEN 则同步发布 npm）→ `desktop-windows` / `desktop-linux`（并行）→ `release`（创建 GitHub Release 并附全部产物与校验和）。
+   `validate`（版本校验）→ `verify`（标签溯源 + 全量 lint / format / test 门禁）→ `cli`（6 平台 CLI 打包，配置了 NPM_TOKEN 则同步发布 npm）→ `desktop-windows` / `desktop-linux`（并行）→ `release`（创建 GitHub Release 并附全部产物与校验和）。
 
 5. 在 GitHub Releases 核对产物（见下表）。
 
+## 发布门禁与升级数据保护
+
+- **Release `verify` 作业**：位于 `validate` 之后，`cli` / `desktop-windows` / `desktop-linux` 全部依赖它。标签发布（`vX.Y.Z`）要求：标签提交是 `main` 的祖先（`compare/main...<sha>` 为 `ahead` 或 `identical`），且该提交最新一次已完成的 `ci.yml` 运行结论为 `success`；`workflow_dispatch` 干跑不创建 Release，跳过来源校验。随后执行 `version.py check`、`dotnet restore --locked-mode` / 构建 / `generate_ts_sdk.py --check` / 全量测试、前端 `lint` / `format:check` / `typecheck` / `test:coverage` / `contract:check` / `guard:components` / `guard:tauri-contract` / `build`、Rust `cargo fmt --check` / `clippy --all-targets -D warnings` / `test --all-targets`。打标签前应先在 `main` 上等待 CI 全绿，再推 tag。
+- **升级前 SQLite 快照**：Windows Rust 壳在 `updates::install()` 拉起安装器前调用安装目录的 `runtime\haoyue.exe db backup <dest>`，把快照写入 `~/.haoyue/backups/pre-upgrade/haoyue-<from>-to-<to>-<时间戳>.db`（每对版本保留最新 5 份）。备份失败时中止升级，保留已下载安装器与「下载完成」状态并提示错误；`HAOYUE_INSTALL_SCRIPT_OUT` 测试钩子路径不触发备份。
+- **手动备份 / 恢复**：
+  - `haoyue db backup [path]`：生成一致性快照（SQLite 在线 `BackupDatabase` + `PRAGMA integrity_check`）；不传路径时写入 `~/.haoyue/backups/haoyue-yyyyMMdd-HHmmss.db` 并自动保留最新 10 份。
+  - `haoyue db restore <path>`：需先退出桌面端 / daemon；校验源快照非空且完整性通过后覆盖当前数据库，再校验目标库完整性并提示重启生效。
+  - 升级冒烟（`haoyue_desktop/scripts/upgrade-smoke.ps1`）在升级到目标版本后会使用隔离的 `HAOYUE_HOME` 实跑一次 `runtime\haoyue.exe db backup / restore` 并断言语义产物存在。
+
+## 双壳收敛与 i18n 边界
+
+**双壳（Electron 与 Rust / Tauri 2）共用同一份渲染层**（`haoyue_desktop/src/renderer/`）与统一 `DesktopApi` 契约：
+
+- Electron 是 Windows 主推与 Linux 唯一形态；Tauri 仅面向 Windows x64 灰度同发（macOS 不做桌面端）。两套壳不各自维护页面，差异只落在 Electron preload / 主进程与 `src/renderer/src/desktop/tauri-bridge.ts`、`tauri-window.ts` 及 Rust 原生模块。
+- Tauri 关闭 `withGlobalTauri`，渲染层通过 `@tauri-apps/api` 的 `invoke` / `isTauri` / `listen` / `getCurrentWebview` 访问原生能力，不再依赖 `window.__TAURI__`；CSP 为显式白名单（默认 `'self'`，按需放行 IPC、子框架与本地开发连接）。审批弹窗与电脑操作浮层为 Vite 多页入口（`approval.html` / `overlay.html` + 模块脚本），与主界面共用构建产物。
+- 新增前端能力优先放在共享渲染层与组合式模块中；仅当 Electron 与 Tauri 都存在平台实现时才写入对应桥接，不引入第二套 UI 框架或状态管理库。
+
+**国际化（i18n）边界**：
+
+- 当前桌面端界面文案仅提供简体中文，未接入 i18n 字典或语言切换；`README_EN.md` 与英文文档是文档翻译，不代表界面支持英文。
+- 新增界面文案、错误提示与无障碍标签统一使用简体中文；RPC / 协议错误码（`DaemonErrorCode` 等）保持语言无关，由界面层映射展示文案。
+- 未来引入多语言时：字典与格式化必须落在共享渲染层（单一入口同时覆盖 Electron 与 Tauri）；Rust 侧原生菜单、托盘、通知、安装器文案与 Electron 主进程菜单 / 更新提示需同步接入同一语言选择并保持一致；在完成上述两侧同步前不发布单壳多语言。
 ## 发布产物
 
 | 产物 | 说明 |
@@ -178,7 +200,7 @@ Linux 官方产物为 `deb / rpm / tar.gz`，没有 AppImage 自更新载体，�
 
 1. 手动触发 `workflow_dispatch` 时传入 `from_tag` / `to_tag`（形如 `v1.3.51`、`v1.3.52`）；定时触发（每周一 03:00 UTC）自动从 GitHub Releases 取最近两个非预发布版本。
 2. 脚本经 GitHub Release API 查找两个版本的 `Haoyue-Rust-Setup-<版本>-win-x64.exe` 与 `SHA256SUMS.txt`，逐个核对 SHA-256 后在 Windows runner 上静默安装 `FromTag`，断言安装目录 exe 的 `ProductVersion` 与 `runtime\haoyue.exe` 拉起。
-3. 原位静默安装 `ToTag` 后再次断言版本与 Runtime，最后执行卸载清理。
+3. 原位静默安装 `ToTag` 后再次断言版本与 Runtime，随后在隔离 `HAOYUE_HOME` 下执行安装目录 `runtime\haoyue.exe db backup / restore` 冒烟，最后执行卸载清理。
 4. 工作流采用最小权限、Action SHA 固定、checkout 关闭凭据持久化，`from_tag` / `to_tag` 经环境变量注入脚本避免模板注入。
 
 ## 平台支持范围

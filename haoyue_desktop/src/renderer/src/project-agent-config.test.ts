@@ -83,9 +83,7 @@ describe('project agent config (3.6 工作区覆盖)', () => {
   })
 
   it('prepends the inherit option when building model choices', () => {
-    const options = modelOptionsFromCatalog([
-      { ref: 'local/qwen3', provider: 'local', contextWindow: 32768 }
-    ])
+    const options = modelOptionsFromCatalog([{ ref: 'local/qwen3', provider: 'local', contextWindow: 32768 }])
     expect(options[0]).toEqual(INHERIT_MODEL_OPTION)
     expect(options[1]).toMatchObject({ value: 'local/qwen3', label: 'local/qwen3' })
     expect(options[1]?.description).toContain('32,768')

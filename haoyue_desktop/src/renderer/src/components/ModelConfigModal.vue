@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { FolderOpen, Save, X } from '@lucide/vue'
+import { useFocusTrap } from '../use-focus-trap'
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import ComboboxInput, { ComboboxOption } from './ComboboxInput.vue'
 import FieldLabel from './FieldLabel.vue'
@@ -38,6 +39,11 @@ const props = defineProps<{
   /** Local GGUF models expose a file path field with a native picker. */
   isLocal?: boolean
 }>()
+const dialogEl = ref<HTMLElement | null>(null)
+useFocusTrap(
+  () => props.open,
+  () => dialogEl.value
+)
 
 const emit = defineEmits<{
   close: []
@@ -61,18 +67,16 @@ const firstInput = ref<HTMLInputElement | null>(null)
 const validationError = computed((): string => {
   const contextWindow = Number(form.contextWindow)
   const maxOutput = Number(form.maxOutput)
-  if (!Number.isFinite(contextWindow) || contextWindow < 512)
-    return '上下文长度必须为不小于 512 的数值'
-  if (!Number.isFinite(maxOutput) || maxOutput < 16)
-    return '最大输出必须为不小于 16 的数值'
-  if (maxOutput > contextWindow)
-    return '最大输出不能超过上下文长度'
+  if (!Number.isFinite(contextWindow) || contextWindow < 512) return '上下文长度必须为不小于 512 的数值'
+  if (!Number.isFinite(maxOutput) || maxOutput < 16) return '最大输出必须为不小于 16 的数值'
+  if (maxOutput > contextWindow) return '最大输出不能超过上下文长度'
   if (props.isLocal && form.localPath && !form.localPath.trim().toLowerCase().endsWith('.gguf'))
     return '本地模型文件必须为 .gguf 格式'
   return ''
 })
 
-async function browseLocalPath(): Promise<void> {  const file = await window.haoyue.selectGgufFile()
+async function browseLocalPath(): Promise<void> {
+  const file = await window.haoyue.selectGgufFile()
   if (file) form.localPath = file
 }
 
@@ -103,25 +107,29 @@ function handleKeydown(event: KeyboardEvent): void {
   }
 }
 
-watch(() => props.open, (open) => {
-  if (!open) {
-    document.removeEventListener('keydown', handleKeydown)
-    return
-  }
-  if (props.model) {
-    form.id = props.model.id
-    form.alias = props.model.alias ?? ''
-    form.contextWindow = props.model.contextWindow || 1000000
-    form.maxOutput = props.model.maxOutput || 128000
-    form.vision = Boolean(props.model.vision)
-    form.localPath = props.model.localPath ?? ''
-    form.fallbackModelId = props.model.fallbackModelId ?? ''
-    form.inputPricePerMTok = props.model.inputPricePerMTok || undefined
-    form.outputPricePerMTok = props.model.outputPricePerMTok || undefined
-  }
-  document.addEventListener('keydown', handleKeydown)
-  void nextTick(() => firstInput.value?.focus())
-}, { immediate: true })
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) {
+      document.removeEventListener('keydown', handleKeydown)
+      return
+    }
+    if (props.model) {
+      form.id = props.model.id
+      form.alias = props.model.alias ?? ''
+      form.contextWindow = props.model.contextWindow || 1000000
+      form.maxOutput = props.model.maxOutput || 128000
+      form.vision = Boolean(props.model.vision)
+      form.localPath = props.model.localPath ?? ''
+      form.fallbackModelId = props.model.fallbackModelId ?? ''
+      form.inputPricePerMTok = props.model.inputPricePerMTok || undefined
+      form.outputPricePerMTok = props.model.outputPricePerMTok || undefined
+    }
+    document.addEventListener('keydown', handleKeydown)
+    void nextTick(() => firstInput.value?.focus())
+  },
+  { immediate: true }
+)
 
 onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
 </script>
@@ -131,6 +139,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
     <Transition name="modal-fade">
       <div v-if="open && model" class="modal-backdrop model-config-backdrop" @mousedown.self="close">
         <form
+          ref="dialogEl"
           class="model-config-dialog"
           role="dialog"
           aria-modal="true"
@@ -155,14 +164,14 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
               <div class="model-form-grid two-columns">
                 <label class="form-field">
                   <FieldLabel en="Model ID" zh="模型 ID" help="模型的原生唯一标识符，不可修改。" required />
-                  <input
-                    :value="form.id"
-                    class="form-input"
-                    disabled
-                  />
+                  <input :value="form.id" class="form-input" disabled />
                 </label>
                 <label class="form-field">
-                  <FieldLabel en="Display Alias" zh="显示别名" help="在任务会话与模型切换器中展示的易读别名；留空则直接展示模型原生 ID。" />
+                  <FieldLabel
+                    en="Display Alias"
+                    zh="显示别名"
+                    help="在任务会话与模型切换器中展示的易读别名；留空则直接展示模型原生 ID。"
+                  />
                   <input
                     ref="firstInput"
                     v-model="form.alias"
@@ -186,11 +195,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
                     help="单次会话支持的最大上下文 Token 总量。可直接输入数值，或点击右侧下拉箭头选择常用预设值。"
                     required
                   />
-                  <ComboboxInput
-                    v-model="form.contextWindow"
-                    :options="tokenPresets"
-                    placeholder="例如 1000000"
-                  />
+                  <ComboboxInput v-model="form.contextWindow" :options="tokenPresets" placeholder="例如 1000000" />
                 </label>
                 <label class="form-field">
                   <FieldLabel
@@ -199,14 +204,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
                     help="模型单次响应允许输出的最大 Token 数量。可直接输入数值，或点击右侧下拉箭头选择常用预设值。"
                     required
                   />
-                  <ComboboxInput
-                    v-model="form.maxOutput"
-                    :options="tokenPresets"
-                    placeholder="例如 128000"
-                  />
+                  <ComboboxInput v-model="form.maxOutput" :options="tokenPresets" placeholder="例如 128000" />
                 </label>
               </div>
-              <small class="model-context-hint">当会话估算 Tokens 接近该上下文长度时，运行时会自动压缩较早的历史消息。</small>
+              <small class="model-context-hint"
+                >当会话估算 Tokens 接近该上下文长度时，运行时会自动压缩较早的历史消息。</small
+              >
             </section>
 
             <section v-if="isLocal" class="model-form-section">
@@ -214,7 +217,11 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
                 <strong>模型文件</strong>
               </div>
               <label class="form-field full-width">
-                <FieldLabel en="Model File" zh="模型文件路径" help="GGUF 模型文件的完整路径；留空时按模型 ID 在提供商的模型目录中解析。" />
+                <FieldLabel
+                  en="Model File"
+                  zh="模型文件路径"
+                  help="GGUF 模型文件的完整路径；留空时按模型 ID 在提供商的模型目录中解析。"
+                />
                 <span class="model-path-control">
                   <input
                     v-model="form.localPath"
@@ -248,22 +255,44 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
                 <strong>回退与定价</strong>
               </div>
               <label class="form-field full-width">
-                <FieldLabel en="Fallback Model" zh="备用回退模型 id"
-                  help="主模型文件缺失或加载失败时改用它；留空表示不回退。同一个提供商内的模型 id，例如 gemma-4-E4B-it-Q4_K_M。" />
-                <input v-model="form.fallbackModelId" class="form-input" placeholder="留空 = 不回退" spellcheck="false" />
+                <FieldLabel
+                  en="Fallback Model"
+                  zh="备用回退模型 id"
+                  help="主模型文件缺失或加载失败时改用它；留空表示不回退。同一个提供商内的模型 id，例如 gemma-4-E4B-it-Q4_K_M。"
+                />
+                <input
+                  v-model="form.fallbackModelId"
+                  class="form-input"
+                  placeholder="留空 = 不回退"
+                  spellcheck="false"
+                />
               </label>
               <div class="model-price-row">
                 <label class="form-field">
-                  <FieldLabel en="Input Price" zh="输入价（每百万 token）"
-                    help="用于单回合费用预算与用量统计折算；0/留空 = 该模型不计费（本地模型保持 0）。" />
-                  <input v-model.number="form.inputPricePerMTok" class="form-input" type="number" min="0" step="0.01"
-                    placeholder="0" />
+                  <FieldLabel
+                    en="Input Price"
+                    zh="输入价（每百万 token）"
+                    help="用于单回合费用预算与用量统计折算；0/留空 = 该模型不计费（本地模型保持 0）。"
+                  />
+                  <input
+                    v-model.number="form.inputPricePerMTok"
+                    class="form-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0"
+                  />
                 </label>
                 <label class="form-field">
-                  <FieldLabel en="Output Price" zh="输出价（每百万 token）"
-                    help="同上，用于输出 token 的费用折算。" />
-                  <input v-model.number="form.outputPricePerMTok" class="form-input" type="number" min="0" step="0.01"
-                    placeholder="0" />
+                  <FieldLabel en="Output Price" zh="输出价（每百万 token）" help="同上，用于输出 token 的费用折算。" />
+                  <input
+                    v-model.number="form.outputPricePerMTok"
+                    class="form-input"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="0"
+                  />
                 </label>
               </div>
             </section>
@@ -312,7 +341,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
   background: var(--surface-raised, #ffffff);
   border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28), 0 2px 10px rgba(0, 0, 0, 0.1);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.28),
+    0 2px 10px rgba(0, 0, 0, 0.1);
   overflow: hidden;
 }
 
@@ -404,7 +435,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', handleKeydown))
   outline: none;
   font-size: 13px;
   font-family: inherit;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
 }
 
 .form-input:hover {

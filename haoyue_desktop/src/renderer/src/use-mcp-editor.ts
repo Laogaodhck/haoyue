@@ -61,7 +61,9 @@ export function useMcpEditor(options: McpEditorOptions) {
 
   const editing = computed(() => detail.value instanceof Object && 'name' in detail.value)
   /** 正在编辑的那台服务器的最新快照；新建/预设表单没有运行时状态。 */
-  const editingServer = computed<McpServerSummary | null>(() => (editing.value ? detail.value as McpServerSummary : null))
+  const editingServer = computed<McpServerSummary | null>(() =>
+    editing.value ? (detail.value as McpServerSummary) : null
+  )
   const remote = computed(() => isRemoteTransport(form.transport))
   const envRows = computed(() => parseCredentialRows(form.env))
   const headerRows = computed(() => parseCredentialRows(form.headers))
@@ -133,7 +135,9 @@ export function useMcpEditor(options: McpEditorOptions) {
       form.readOnlyTools ||
       form.trustReadOnly ||
       form.oauthDisabled ||
-      (editing.value && detail.value instanceof Object && 'name' in detail.value &&
+      (editing.value &&
+        detail.value instanceof Object &&
+        'name' in detail.value &&
         ((detail.value.readOnlyTools?.length ?? 0) > 0 || (detail.value.mutatingTools?.length ?? 0) > 0))
     )
     authMode.value = headerRows.value.length > 0 ? 'token' : 'auto'
@@ -221,9 +225,9 @@ export function useMcpEditor(options: McpEditorOptions) {
 
   const authModeOptions = computed(() =>
     MCP_AUTH_OPTIONS.map((option) =>
-      option.value === 'auto' && form.oauthDisabled
-        ? { ...option, label: `${option.label}（已禁用）` }
-        : option))
+      option.value === 'auto' && form.oauthDisabled ? { ...option, label: `${option.label}（已禁用）` } : option
+    )
+  )
 
   function changeAuthMode(mode: string): void {
     if (mode === 'auto' || mode === 'token') setAuthMode(mode)
@@ -259,14 +263,19 @@ export function useMcpEditor(options: McpEditorOptions) {
   async function removeServer(): Promise<void> {
     const target = editingServer.value
     if (!target) return
-    if (!await confirmAction({
-      title: '移除 MCP 服务器', message: `移除 MCP 服务器 “${target.name}”？`, confirmLabel: '移除', danger: true
-    })) return
+    if (
+      !(await confirmAction({
+        title: '移除 MCP 服务器',
+        message: `移除 MCP 服务器 “${target.name}”？`,
+        confirmLabel: '移除',
+        danger: true
+      }))
+    )
+      return
     action.value = 'mcp.remove'
     error.value = ''
     try {
-      servers.value = await requestJson<McpServerSummary[]>(
-        'mcp.remove', { name: target.name, scope: target.scope })
+      servers.value = await requestJson<McpServerSummary[]>('mcp.remove', { name: target.name, scope: target.scope })
       notice.value = `已移除 ${target.name}`
       closeDetail()
     } catch (reason) {
@@ -289,39 +298,48 @@ export function useMcpEditor(options: McpEditorOptions) {
 
     if (parsed.name && !nameTouched.value) form.name = parsed.name
     form.transport = transport
-      ? (transport === 'sse' ? 'sse' : transport === 'stdio' ? 'stdio' : 'http')
+      ? transport === 'sse'
+        ? 'sse'
+        : transport === 'stdio'
+          ? 'stdio'
+          : 'http'
       : classifyTransport(url || command)
     form.connection = url || [command, ...args].join(' ')
     const toText = (value: unknown) =>
       value && typeof value === 'object' && !Array.isArray(value)
-        ? Object.entries(value as Record<string, unknown>).map(([k, v]) => `${k}=${String(v ?? '')}`).join('\n')
+        ? Object.entries(value as Record<string, unknown>)
+            .map(([k, v]) => `${k}=${String(v ?? '')}`)
+            .join('\n')
         : ''
     form.env = toText(server.env)
     form.headers = toText(server.headers)
     if (parseCredentialRows(form.headers).length > 0) authMode.value = 'token'
   }
 
-  watch(() => form.connection, (value) => {
-    if (detail.value === null) return
-    if (parseMcpJsonConfig(value)) {
-      applyJsonConfig()
-      return
-    }
-    const isUrl = /^https?:\/\//i.test(value.trim())
-    if (remote.value && !isUrl) {
-      // 用户把 URL 换成了本地内容——切回本地命令。
-      form.transport = 'stdio'
-    }
-    if (!remote.value && !isUrl) {
-      const normalized = normalizeConnection(value)
-      if (normalized !== value) {
-        form.connection = normalized
+  watch(
+    () => form.connection,
+    (value) => {
+      if (detail.value === null) return
+      if (parseMcpJsonConfig(value)) {
+        applyJsonConfig()
         return
       }
+      const isUrl = /^https?:\/\//i.test(value.trim())
+      if (remote.value && !isUrl) {
+        // 用户把 URL 换成了本地内容——切回本地命令。
+        form.transport = 'stdio'
+      }
+      if (!remote.value && !isUrl) {
+        const normalized = normalizeConnection(value)
+        if (normalized !== value) {
+          form.connection = normalized
+          return
+        }
+      }
+      form.transport = classifyTransport(value)
+      if (!nameTouched.value) form.name = inferMcpName(value)
     }
-    form.transport = classifyTransport(value)
-    if (!nameTouched.value) form.name = inferMcpName(value)
-  })
+  )
 
   watch(form, () => {
     if (validationError.value) validationError.value = ''

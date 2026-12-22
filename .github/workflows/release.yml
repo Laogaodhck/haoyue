@@ -32,9 +32,103 @@ jobs:
             python3 version.py check
           fi
 
+  verify:
+    name: Release gate (tag provenance + lint/format/test)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify tag provenance (main ancestor + green CI)
+        # 标签发布必须来自 main 上 CI 全绿的提交；workflow_dispatch 不发布 Release，跳过来源校验。
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = (git rev-parse HEAD).Trim()
+          $status = (gh api "repos/$env:GITHUB_REPOSITORY/compare/main...$sha" --jq .status).Trim()
+          if ($status -notin @('behind', 'identical')) {
+            Write-Error "标签 $env:REF_NAME（$sha）不是 main 的祖先（compare status=$status），拒绝发布"
+            exit 1
+          }
+          $runs = gh run list --repo "$env:GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --json databaseId,conclusion,status,headSha,event | ConvertFrom-Json
+          $completed = @($runs | Where-Object { $_.conclusion -and $_.conclusion -ne '' } | Sort-Object databaseId -Descending)
+          if ($completed.Count -eq 0) {
+            Write-Error "提交 $sha 尚未出现已完成的 CI 运行，等待 CI 全绿后再打标签发布"
+            exit 1
+          }
+          if ($completed[0].conclusion -ne 'success') {
+            Write-Error "提交 $sha 的最新 CI 结论为 $($completed[0].conclusion)，不是 success，拒绝发布"
+            exit 1
+          }
+          Write-Host "Tag provenance passed: $env:REF_NAME -> $sha (main ancestor, CI run $($completed[0].databaseId) success)"
+      - name: Check version consistency
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            python version.py check --tag "$REF_NAME"
+          else
+            python version.py check
+          fi
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 10.33.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Restore (.NET locked mode) & build
+        run: |
+          dotnet restore Haoyue.slnx --locked-mode
+          dotnet build Haoyue.slnx -c Release --no-restore
+      - name: .NET verify (contract + tests)
+        run: |
+          python tools/generate_ts_sdk.py --check
+          dotnet test Haoyue.slnx -c Release --no-build
+      - name: Install desktop dependencies
+        working-directory: haoyue_desktop
+        run: pnpm install --frozen-lockfile
+      - name: Frontend verify (lint/format/typecheck/test/contract/guard/build)
+        working-directory: haoyue_desktop
+        run: |
+          pnpm lint
+          pnpm format:check
+          pnpm typecheck
+          pnpm test:coverage
+          pnpm contract:check
+          pnpm guard:components
+          pnpm guard:tauri-contract
+          pnpm build
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: 1.98.1
+          components: rustfmt, clippy
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: haoyue_desktop/src-tauri -> target
+          lookup-only: true
+      - name: Rust verify (fmt/clippy/test)
+        working-directory: haoyue_desktop/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --all-targets
+
   cli:
     name: CLI packages (6 platforms)
-    needs: validate
+    needs: [validate, verify]
     runs-on: windows-latest
     env:
       HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
@@ -81,7 +175,7 @@ jobs:
 
   desktop-windows:
     name: Desktop Windows (installer + portable)
-    needs: validate
+    needs: [validate, verify]
     runs-on: windows-latest
     env:
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
@@ -219,7 +313,7 @@ jobs:
 
   desktop-linux:
     name: Desktop Linux (deb + rpm + portable)
-    needs: validate
+    needs: [validate, verify]
     runs-on: ubuntu-24.04
     env:
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/

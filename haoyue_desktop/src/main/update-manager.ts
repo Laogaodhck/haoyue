@@ -233,7 +233,10 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
       const progress = (raw ?? {}) as { percent?: number; transferred?: number; total?: number }
       publish({
         phase: 'downloading',
-        progress: typeof progress.percent === 'number' ? Math.max(0, Math.min(100, Math.round(progress.percent))) : status.progress,
+        progress:
+          typeof progress.percent === 'number'
+            ? Math.max(0, Math.min(100, Math.round(progress.percent)))
+            : status.progress,
         transferred: typeof progress.transferred === 'number' ? progress.transferred : undefined,
         total: typeof progress.total === 'number' ? progress.total : undefined
       })
@@ -380,7 +383,13 @@ export function createUpdateManager(options: UpdateManagerOptions): UpdateManage
       prefs.channel = normalizeUpdateChannel(channel)
       writeUpdatePrefs(options.prefsFile, prefs)
       applyChannel()
-      publish({ channel: prefs.channel, phase: options.enabled ? 'idle' : 'disabled', message: undefined, canInstall: false, progress: undefined })
+      publish({
+        channel: prefs.channel,
+        phase: options.enabled ? 'idle' : 'disabled',
+        message: undefined,
+        canInstall: false,
+        progress: undefined
+      })
       if (options.enabled) void check()
       return status
     },

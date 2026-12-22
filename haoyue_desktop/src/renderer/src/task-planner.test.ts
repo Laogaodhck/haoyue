@@ -43,9 +43,11 @@ describe('computeTurnTaskSteps', () => {
 
   it('never lifts a markdown checklist out of the reply', () => {
     const steps = computeTurnTaskSteps({
-      turnAssistants: [assistant({
-        content: '- [x] 浏览项目结构与核心模块\n- [/] 阅读测试文件\n- [ ] 运行单元测试'
-      })],
+      turnAssistants: [
+        assistant({
+          content: '- [x] 浏览项目结构与核心模块\n- [/] 阅读测试文件\n- [ ] 运行单元测试'
+        })
+      ],
       isTurnRunning: false
     })
 
@@ -83,10 +85,12 @@ describe('computeTurnTaskSteps', () => {
   })
 
   it('ignores an empty plan', () => {
-    expect(computeTurnTaskSteps({
-      turnAssistants: [],
-      isTurnRunning: false,
-      customPlan: []
-    })).toEqual([])
+    expect(
+      computeTurnTaskSteps({
+        turnAssistants: [],
+        isTurnRunning: false,
+        customPlan: []
+      })
+    ).toEqual([])
   })
 })

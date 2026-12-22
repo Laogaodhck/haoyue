@@ -29,7 +29,9 @@ export function createConversationSearch(getThread: () => ThreadItem | undefined
     return thread.messages.filter((message) => messageMatches(message, needle))
   })
 
-  watch(query, () => { cursor.value = 0 })
+  watch(query, () => {
+    cursor.value = 0
+  })
 
   function jump(delta: number): void {
     const found = matches.value
@@ -37,7 +39,8 @@ export function createConversationSearch(getThread: () => ThreadItem | undefined
     cursor.value = (cursor.value + delta + found.length) % found.length
     const target = found[cursor.value]
     if (!target) return
-    document.querySelector(`[data-message-id="${CSS.escape(target.id)}"]`)
+    document
+      .querySelector(`[data-message-id="${CSS.escape(target.id)}"]`)
       ?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
 

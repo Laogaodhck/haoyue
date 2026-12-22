@@ -44,7 +44,11 @@ const sendKey = ref<'enter' | 'ctrl-enter'>(readSendKeyPreference())
 
 function changeSendKey(value: string): void {
   sendKey.value = value as 'enter' | 'ctrl-enter'
-  try { localStorage.setItem('haoyue.sendKey', sendKey.value) } catch { /* 隐私模式：仅本次会话生效 */ }
+  try {
+    localStorage.setItem('haoyue.sendKey', sendKey.value)
+  } catch {
+    /* 隐私模式：仅本次会话生效 */
+  }
 }
 
 // 开机自启：仅打包安装版可切换；状态以主进程 getLoginItemSettings 为准。
@@ -128,38 +132,56 @@ onMounted(() => {
   <section class="settings-group">
     <div class="settings-row">
       <div><strong>外观</strong><small>界面主题</small></div>
-      <SelectMenu :model-value="props.theme" class="settings-select select-compact" :options="THEME_OPTIONS"
-        label="外观" @update:model-value="emit('changeTheme', $event as 'system' | 'light' | 'dark')" />
+      <SelectMenu
+        :model-value="props.theme"
+        class="settings-select select-compact"
+        :options="THEME_OPTIONS"
+        label="外观"
+        @update:model-value="emit('changeTheme', $event as 'system' | 'light' | 'dark')"
+      />
     </div>
     <div class="settings-row">
       <div>
         <strong>回复语言</strong>
         <small>模型先识别输入语言，再以目标语言回复；跟随系统 = 中文系统默认中文</small>
       </div>
-      <SelectMenu :model-value="props.replyLanguage" class="settings-select select-compact"
-        :options="REPLY_LANGUAGE_OPTIONS" label="回复语言" :disabled="props.action === 'language.set'"
-        @update:model-value="emit('changeReplyLanguage', $event as 'auto' | 'zh' | 'en')" />
+      <SelectMenu
+        :model-value="props.replyLanguage"
+        class="settings-select select-compact"
+        :options="REPLY_LANGUAGE_OPTIONS"
+        label="回复语言"
+        :disabled="props.action === 'language.set'"
+        @update:model-value="emit('changeReplyLanguage', $event as 'auto' | 'zh' | 'en')"
+      />
     </div>
     <div class="settings-row">
       <div>
         <strong>发送快捷键</strong>
         <small>Enter 直接发送（Shift+Enter 换行）；Ctrl+Enter 发送时裸 Enter 换行，适合多行输入</small>
       </div>
-      <SelectMenu :model-value="sendKey" class="settings-select select-compact" :options="SEND_KEY_OPTIONS"
-        label="发送快捷键" @update:model-value="changeSendKey" />
+      <SelectMenu
+        :model-value="sendKey"
+        class="settings-select select-compact"
+        :options="SEND_KEY_OPTIONS"
+        label="发送快捷键"
+        @update:model-value="changeSendKey"
+      />
     </div>
     <div class="settings-row">
-      <div><strong>运行时Runtime</strong><small>{{ props.daemonEndpoint }}</small></div>
-      <button class="secondary-button" @click="emit('reconnect')">
-        <RefreshCw :size="15" /> 重新连接
-      </button>
+      <div>
+        <strong>运行时Runtime</strong><small>{{ props.daemonEndpoint }}</small>
+      </div>
+      <button class="secondary-button" @click="emit('reconnect')"><RefreshCw :size="15" /> 重新连接</button>
     </div>
     <div class="settings-row">
       <div>
         <strong>开机自启</strong>
         <small>{{ startupError || startup?.message || '登录系统后在后台启动 Haoyue，不抢占前台窗口' }}</small>
       </div>
-      <label class="startup-toggle" :title="startup?.configurable ? '切换开机自启' : (startup?.message || '当前环境不可配置')">
+      <label
+        class="startup-toggle"
+        :title="startup?.configurable ? '切换开机自启' : startup?.message || '当前环境不可配置'"
+      >
         <input
           class="sr-only"
           type="checkbox"
@@ -173,7 +195,11 @@ onMounted(() => {
     <div class="settings-row settings-row-column">
       <div>
         <strong>全局快捷键</strong>
-        <small>Electron 加速键写法（如 Control+Alt+N）；留空表示禁用该项，保存后立即生效{{ shortcutError ? ` · ${shortcutError}` : '' }}</small>
+        <small
+          >Electron 加速键写法（如 Control+Alt+N）；留空表示禁用该项，保存后立即生效{{
+            shortcutError ? ` · ${shortcutError}` : ''
+          }}</small
+        >
       </div>
       <div class="shortcut-editor">
         <div v-for="item in shortcuts" :key="item.id" class="shortcut-row">
@@ -187,12 +213,26 @@ onMounted(() => {
             spellcheck="false"
           />
           <span class="shortcut-state" :class="{ error: !item.registered && Boolean(item.accelerator) }">
-            {{ !item.accelerator ? '已禁用' : item.registered ? '已生效' : (item.error || '未注册') }}
+            {{ !item.accelerator ? '已禁用' : item.registered ? '已生效' : item.error || '未注册' }}
           </span>
         </div>
         <div class="shortcut-actions">
-          <button type="button" class="secondary-button" :disabled="shortcutBusy || shortcuts.length === 0" @click="saveShortcuts()">保存快捷键</button>
-          <button type="button" class="secondary-button" :disabled="shortcutBusy || shortcuts.length === 0" @click="resetShortcuts">恢复默认</button>
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="shortcutBusy || shortcuts.length === 0"
+            @click="saveShortcuts()"
+          >
+            保存快捷键
+          </button>
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="shortcutBusy || shortcuts.length === 0"
+            @click="resetShortcuts"
+          >
+            恢复默认
+          </button>
         </div>
       </div>
     </div>

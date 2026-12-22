@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  calculateNiceMax,
-  formatDateLabel,
-  formatTokenCount,
-  buildLinePath,
-  buildAreaPath
-} from './usage-chart-utils'
+import { calculateNiceMax, formatDateLabel, formatTokenCount, buildLinePath, buildAreaPath } from './usage-chart-utils'
 
 describe('usage-chart-utils', () => {
   describe('formatTokenCount', () => {

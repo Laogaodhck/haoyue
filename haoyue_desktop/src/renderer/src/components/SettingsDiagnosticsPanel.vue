@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import {
-  Activity, Check, Clock, FolderOpen, Gauge, RefreshCw, Save, ScrollText, X, Zap
-} from '@lucide/vue'
+import { Activity, Check, Clock, FolderOpen, Gauge, RefreshCw, Save, ScrollText, X, Zap } from '@lucide/vue'
 import type { AppInfo } from '../../../shared/ipc'
 import { requestJson } from '../daemon-json'
 import { buildDiagnosticsBundle, diagnosticsFileName } from '../diagnostics-bundle'
@@ -73,7 +71,7 @@ function promptInputTokens(item: UsageInfo): number {
 function cacheHitRate(item: UsageInfo): number {
   const cached = item.cachedInputTokens ?? 0
   const total = promptInputTokens(item)
-  return total > 0 ? Math.min(100, Math.round(cached / total * 100)) : 0
+  return total > 0 ? Math.min(100, Math.round((cached / total) * 100)) : 0
 }
 
 const totalUsage = computed(() => {
@@ -196,9 +194,13 @@ async function exportDiagnosticsBundle(): Promise<void> {
   }
 }
 
-watch(usageDays, () => { void loadDiagnostics() })
+watch(usageDays, () => {
+  void loadDiagnostics()
+})
 
-onMounted(() => { void loadDiagnostics() })
+onMounted(() => {
+  void loadDiagnostics()
+})
 </script>
 
 <template>
@@ -266,9 +268,7 @@ onMounted(() => { void loadDiagnostics() })
           <strong>{{ totalUsage.cacheEfficiency }}%</strong>
           <span class="kpi-tag tag-cyan">Prompt Cache</span>
         </div>
-        <small class="kpi-subtext">
-          命中 {{ totalUsage.cachedTokens.toLocaleString() }} Tokens
-        </small>
+        <small class="kpi-subtext"> 命中 {{ totalUsage.cachedTokens.toLocaleString() }} Tokens </small>
       </div>
     </div>
 
@@ -297,13 +297,16 @@ onMounted(() => { void loadDiagnostics() })
   <div class="diagnostics-sub-heading">
     <div>
       <h4>系统健康体检</h4>
-      <small>{{ checks.filter(c => c.ok).length }} / {{ checks.length }} 项检查通过</small>
+      <small>{{ checks.filter((c) => c.ok).length }} / {{ checks.length }} 项检查通过</small>
     </div>
   </div>
 
   <section class="settings-group diagnostic-list">
     <div v-for="check in checks" :key="check.name" class="settings-row">
-      <div><strong>{{ check.name }}</strong><small>{{ check.detail }}</small></div>
+      <div>
+        <strong>{{ check.name }}</strong
+        ><small>{{ check.detail }}</small>
+      </div>
       <span class="check-status" :class="{ ok: check.ok }">
         <Check v-if="check.ok" :size="15" />
         <X v-else :size="15" />
@@ -322,9 +325,7 @@ onMounted(() => { void loadDiagnostics() })
       <button class="secondary-button" :disabled="!desktopInfo" @click="openDaemonLogFolder">
         <FolderOpen :size="15" /> 打开日志
       </button>
-      <button class="secondary-button" :disabled="!logFile" @click="copyLogPath">
-        <Save :size="15" /> 复制路径
-      </button>
+      <button class="secondary-button" :disabled="!logFile" @click="copyLogPath"><Save :size="15" /> 复制路径</button>
       <button class="secondary-button" :disabled="logBusy" @click="loadDaemonLogTail()">
         <RefreshCw :size="15" :class="{ spin: logBusy }" /> 刷新末尾
       </button>
@@ -356,7 +357,7 @@ onMounted(() => { void loadDiagnostics() })
     <table class="usage-table">
       <thead>
         <tr>
-          <th style="text-align: left;">模型</th>
+          <th style="text-align: left">模型</th>
           <th>调用</th>
           <th>成功率</th>
           <th>缓存命中</th>
@@ -368,7 +369,7 @@ onMounted(() => { void loadDiagnostics() })
       </thead>
       <tbody>
         <tr v-for="item in usage" :key="`${item.provider}/${item.model}`">
-          <td style="text-align: left;">
+          <td style="text-align: left">
             <div class="model-row-identity">
               <strong>{{ item.model }}</strong>
               <small>{{ item.provider }}</small>
@@ -400,7 +401,11 @@ onMounted(() => { void loadDiagnostics() })
     <div>
       <h4>工具执行指标</h4>
       <small>
-        {{ toolMetrics.length > 0 ? `共 ${toolMetrics.length} 个工具 · 反映成功率、平均 / P95 耗时与超时` : '暂无工具调用记录；执行一次工具后重新检查' }}
+        {{
+          toolMetrics.length > 0
+            ? `共 ${toolMetrics.length} 个工具 · 反映成功率、平均 / P95 耗时与超时`
+            : '暂无工具调用记录；执行一次工具后重新检查'
+        }}
       </small>
     </div>
   </div>
@@ -409,7 +414,7 @@ onMounted(() => { void loadDiagnostics() })
     <table class="usage-table">
       <thead>
         <tr>
-          <th style="text-align: left;">工具</th>
+          <th style="text-align: left">工具</th>
           <th>调用</th>
           <th>成功率</th>
           <th>平均耗时</th>
@@ -420,13 +425,15 @@ onMounted(() => { void loadDiagnostics() })
       </thead>
       <tbody>
         <tr v-for="item in toolMetrics" :key="item.tool">
-          <td style="text-align: left;">
+          <td style="text-align: left">
             <strong>{{ item.tool }}</strong>
             <small v-if="item.failures > 0" class="table-sub-detail">失败 {{ item.failures }} 次</small>
           </td>
           <td>{{ item.calls.toLocaleString() }}</td>
           <td>
-            <span :class="['cache-rate', { 'rate-warn': item.successRate < 90 }]">{{ Math.round(item.successRate) }}%</span>
+            <span :class="['cache-rate', { 'rate-warn': item.successRate < 90 }]"
+              >{{ Math.round(item.successRate) }}%</span
+            >
           </td>
           <td>{{ Math.round(item.avgMs).toLocaleString() }} ms</td>
           <td>{{ item.p95Ms.toLocaleString() }} ms</td>

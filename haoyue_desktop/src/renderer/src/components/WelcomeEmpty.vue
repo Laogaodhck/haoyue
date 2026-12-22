@@ -55,15 +55,21 @@ function openQuickEntry(key: (typeof quickEntries)[number]['key']): void {
   <p v-if="project" class="welcome-project-path" :title="project.path">{{ project.name }} · {{ project.path }}</p>
   <p v-else class="welcome-project-path">未绑定工作目录</p>
   <div v-if="showBindAction" class="welcome-workspace-actions">
-    <button class="primary-button empty-state-action" @click="emit('openWorkspace')">
-      选择文件夹，绑定工作目录
-    </button>
+    <button class="primary-button empty-state-action" @click="emit('openWorkspace')">选择文件夹，绑定工作目录</button>
   </div>
-  <WorkspaceOverview v-if="project && daemonConnected && !thread?.archived" :key="project.id"
-    :workspace-path="project.path" />
+  <WorkspaceOverview
+    v-if="project && daemonConnected && !thread?.archived"
+    :key="project.id"
+    :workspace-path="project.path"
+  />
   <div class="welcome-chip-row" aria-label="快捷入口">
-    <button v-for="entry in quickEntries" :key="entry.key" type="button" class="welcome-chip"
-      @click="openQuickEntry(entry.key)">
+    <button
+      v-for="entry in quickEntries"
+      :key="entry.key"
+      type="button"
+      class="welcome-chip"
+      @click="openQuickEntry(entry.key)"
+    >
       <component :is="entry.icon" :size="14" aria-hidden="true" />
       <span>{{ entry.label }}</span>
     </button>

@@ -15,7 +15,7 @@ export function mentionToken(text: string, caret: number): MentionToken | null {
   const at = before.lastIndexOf('@')
   if (at < 0) return null
   // @ 必须落在行首或分隔符之后：邮箱、URL、git 引用里的 @ 不该弹文件选择。
-  const head = at === 0 ? ' ' : before[at - 1] ?? ''
+  const head = at === 0 ? ' ' : (before[at - 1] ?? '')
   if (!/[\s([【:：，,、]/.test(head)) return null
   const query = before.slice(at + 1)
   // 引用里出现空白说明那半句已经写完，不是在挑文件。

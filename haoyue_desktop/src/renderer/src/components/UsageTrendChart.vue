@@ -45,8 +45,16 @@ const yTicks = computed(() => {
   const max = maxVal.value
   return [
     { value: max, y: padding.top, label: activeMetric.value === 'tokens' ? formatTokenCount(max) : `${max}` },
-    { value: Math.round(max * 0.66), y: padding.top + plotHeight * 0.33, label: activeMetric.value === 'tokens' ? formatTokenCount(Math.round(max * 0.66)) : `${Math.round(max * 0.66)}` },
-    { value: Math.round(max * 0.33), y: padding.top + plotHeight * 0.66, label: activeMetric.value === 'tokens' ? formatTokenCount(Math.round(max * 0.33)) : `${Math.round(max * 0.33)}` },
+    {
+      value: Math.round(max * 0.66),
+      y: padding.top + plotHeight * 0.33,
+      label: activeMetric.value === 'tokens' ? formatTokenCount(Math.round(max * 0.66)) : `${Math.round(max * 0.66)}`
+    },
+    {
+      value: Math.round(max * 0.33),
+      y: padding.top + plotHeight * 0.66,
+      label: activeMetric.value === 'tokens' ? formatTokenCount(Math.round(max * 0.33)) : `${Math.round(max * 0.33)}`
+    },
     { value: 0, y: padding.top + plotHeight, label: '0' }
   ]
 })
@@ -150,31 +158,15 @@ function shouldShowLabel(idx: number, total: number): boolean {
         <!-- Y Axis Grid Lines & Labels -->
         <g class="chart-grid">
           <g v-for="tick in yTicks" :key="tick.y">
-            <line
-              :x1="padding.left"
-              :y1="tick.y"
-              :x2="width - padding.right"
-              :y2="tick.y"
-              class="grid-line"
-            />
-            <text
-              :x="padding.left - 8"
-              :y="tick.y + 4"
-              text-anchor="end"
-              class="axis-label"
-            >
+            <line :x1="padding.left" :y1="tick.y" :x2="width - padding.right" :y2="tick.y" class="grid-line" />
+            <text :x="padding.left - 8" :y="tick.y + 4" text-anchor="end" class="axis-label">
               {{ tick.label }}
             </text>
           </g>
         </g>
 
         <!-- Area Fill -->
-        <path
-          v-if="areaPathData"
-          :d="areaPathData"
-          fill="url(#areaGradient)"
-          class="chart-area"
-        />
+        <path v-if="areaPathData" :d="areaPathData" fill="url(#areaGradient)" class="chart-area" />
 
         <!-- Smooth Line -->
         <path
@@ -265,7 +257,13 @@ function shouldShowLabel(idx: number, total: number): boolean {
           </div>
           <div class="tooltip-sub-row">
             <span>成功率：</span>
-            <span>{{ hoveredPoint.raw.calls > 0 ? Math.round(((hoveredPoint.raw.calls - hoveredPoint.raw.failures) / hoveredPoint.raw.calls) * 100) : 100 }}%</span>
+            <span
+              >{{
+                hoveredPoint.raw.calls > 0
+                  ? Math.round(((hoveredPoint.raw.calls - hoveredPoint.raw.failures) / hoveredPoint.raw.calls) * 100)
+                  : 100
+              }}%</span
+            >
           </div>
           <div class="tooltip-sub-row">
             <span>平均延迟：</span>

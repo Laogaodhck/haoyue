@@ -36,16 +36,19 @@ import { useSpeechPlayback } from '../use-speech-playback'
  * 错误卡与底部操作栏。工具调用与附件渲染已拆到 ConversationToolActivity /
  * ConversationAttachments，这里只留气泡与操作。
  */
-const props = withDefaults(defineProps<{
-  message: ChatMessage
-  imageSources?: Record<string, string>
-  /** Dimmed while the conversation search does not match this message. */
-  dimmed?: boolean
-  /** True while this bubble belongs to the actively running turn. Gates the "..." placeholder. */
-  streaming?: boolean
-  /** Only true at the final bubble tail of an assistant turn. */
-  showFooter?: boolean
-}>(), { imageSources: () => ({}), showFooter: false })
+const props = withDefaults(
+  defineProps<{
+    message: ChatMessage
+    imageSources?: Record<string, string>
+    /** Dimmed while the conversation search does not match this message. */
+    dimmed?: boolean
+    /** True while this bubble belongs to the actively running turn. Gates the "..." placeholder. */
+    streaming?: boolean
+    /** Only true at the final bubble tail of an assistant turn. */
+    showFooter?: boolean
+  }>(),
+  { imageSources: () => ({}), showFooter: false }
+)
 
 const emit = defineEmits<{
   openDiff: [filePath: string, diff: string]
@@ -65,18 +68,25 @@ const emit = defineEmits<{
 
 // 1.2 版本链里有可恢复的历史回答时，user 气泡给出「恢复历史回答」入口。
 const hasAssistantVersions = computed(() =>
-  Boolean(props.message.versions?.some((version) => version.role === 'assistant')))
+  Boolean(props.message.versions?.some((version) => version.role === 'assistant'))
+)
 // 模型没答完时给出明确文案（截断/拒答/空回答/超步数…）。error 卡片与「已手动停止」
 // 已有各自文案，这里不重复标注。
 const incompleteNote = computed(() =>
   props.message.state === 'error' || props.message.interrupted
     ? undefined
-    : finishReasonLabel(props.message.finishReason))
+    : finishReasonLabel(props.message.finishReason)
+)
 const systemOpen = ref(false)
 const errorOpen = ref(false)
 const preview = ref<{ src: string; name: string } | null>(null)
 const isCopied = ref(false)
 const isDisliked = ref(false)
+
+function markDisliked(): void {
+  emit('thumbsDown', props.message)
+  isDisliked.value = true
+}
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 // 朗读（豆包语音同源 TTS）：合成 → 播放，再次点击停止；状态与音频元素在组合式里。
 const { speaking, speakError, toggle: speakContent } = useSpeechPlayback(() => props.message.content)
@@ -132,33 +142,42 @@ const errorMeta = computed(() => {
 
 /** Failed turns keep the technical block in content for persistence; hide it here. */
 const displayContent = computed(() =>
-  props.message.state === 'error' ? stripModelErrorBlock(props.message.content) : props.message.content)
+  props.message.state === 'error' ? stripModelErrorBlock(props.message.content) : props.message.content
+)
 
 /**
  * 工具产出的媒体（.haoyue/outputs 下的视频/音频）在消息文本中以绝对路径呈现，
  * 这里识别路径并加载为可播放的 data URI，渲染成内联播放器（同图片附件的展示思路）。
  */
-interface MediaArtifact { kind: 'video' | 'audio'; path: string; src: string }
+interface MediaArtifact {
+  kind: 'video' | 'audio'
+  path: string
+  src: string
+}
 
 const mediaArtifacts = ref<MediaArtifact[]>([])
 
-watch(() => props.message.content, async (content) => {
-  mediaArtifacts.value = []
-  const paths = collectMediaPaths(content)
-  if (paths.length === 0) return
-  const artifacts: MediaArtifact[] = []
-  for (const path of paths) {
-    const media = await window.haoyue.readMediaBase64(path)
-    if (media) {
-      artifacts.push({
-        kind: /\.(?:mp3|wav|ogg|opus|m4a|flac)$/i.test(path) ? 'audio' : 'video',
-        path,
-        src: `data:${media.mediaType};base64,${media.data}`
-      })
+watch(
+  () => props.message.content,
+  async (content) => {
+    mediaArtifacts.value = []
+    const paths = collectMediaPaths(content)
+    if (paths.length === 0) return
+    const artifacts: MediaArtifact[] = []
+    for (const path of paths) {
+      const media = await window.haoyue.readMediaBase64(path)
+      if (media) {
+        artifacts.push({
+          kind: /\.(?:mp3|wav|ogg|opus|m4a|flac)$/i.test(path) ? 'audio' : 'video',
+          path,
+          src: `data:${media.mediaType};base64,${media.data}`
+        })
+      }
     }
-  }
-  mediaArtifacts.value = artifacts
-}, { immediate: true })
+    mediaArtifacts.value = artifacts
+  },
+  { immediate: true }
+)
 
 function previewImage(id: string, name: string): void {
   const src = props.imageSources[id]
@@ -166,7 +185,12 @@ function previewImage(id: string, name: string): void {
 }
 </script>
 <template>
-  <article :data-message-id="message.id" v-if="!message.content?.startsWith('>>> [output truncated]')" class="message" :class="[`message-${message.role}`, { dimmed }]">
+  <article
+    :data-message-id="message.id"
+    v-if="!message.content?.startsWith('>>> [output truncated]')"
+    class="message"
+    :class="[`message-${message.role}`, { dimmed }]"
+  >
     <!-- user: either a real message or a system-injected card -->
     <template v-if="message.role === 'user'">
       <div v-if="systemKind" class="system-card" :class="`system-${systemKind}`">
@@ -190,14 +214,14 @@ function previewImage(id: string, name: string): void {
           <span class="role-dot" aria-hidden="true" />
           <span class="role-name">你</span>
         </div>
-        <ConversationAttachments :files="message.files" :images="message.images"
-          :image-sources="imageSources" @preview="previewImage" />
+        <ConversationAttachments
+          :files="message.files"
+          :images="message.images"
+          :image-sources="imageSources"
+          @preview="previewImage"
+        />
         <div v-if="message.content" class="user-bubble">{{ message.content }}</div>
-        <footer
-          v-if="!streaming"
-          class="user-footer"
-          :class="{ active: isCopied }"
-        >
+        <footer v-if="!streaming" class="user-footer" :class="{ active: isCopied }">
           <span v-if="message.createdAt" class="message-time">
             {{ formatMessageTime(message.createdAt) }}
           </span>
@@ -244,17 +268,40 @@ function previewImage(id: string, name: string): void {
         <span class="role-name">Haoyue</span>
         <span v-if="message.modelRef" class="role-model" :title="message.modelRef">{{ message.modelRef }}</span>
       </div>
-      <ConversationAttachments :viewed-images="message.viewedImages" :image-sources="imageSources" @preview="previewImage" />
-      <ConversationToolActivity :thinking="message.thinking" :streaming="streaming" :state="message.state"
-        :tools="message.tools" @open-diff="(path, diff) => emit('openDiff', path, diff)" />
+      <ConversationAttachments
+        :viewed-images="message.viewedImages"
+        :image-sources="imageSources"
+        @preview="previewImage"
+      />
+      <ConversationToolActivity
+        :thinking="message.thinking"
+        :streaming="streaming"
+        :state="message.state"
+        :tools="message.tools"
+        @open-diff="(path, diff) => emit('openDiff', path, diff)"
+      />
 
-      <MarkdownMessage v-if="displayContent" :content="displayContent"
-        :streaming="streaming && message.state === 'streaming'" />
+      <MarkdownMessage
+        v-if="displayContent"
+        :content="displayContent"
+        :streaming="streaming && message.state === 'streaming'"
+      />
       <div v-if="mediaArtifacts.length" class="message-media">
-        <video v-for="media in mediaArtifacts.filter((media) => media.kind === 'video')" :key="media.path"
-          :src="media.src" controls preload="metadata" class="message-media-video" />
-        <audio v-for="media in mediaArtifacts.filter((media) => media.kind === 'audio')" :key="media.path"
-          :src="media.src" controls class="message-media-audio" />
+        <video
+          v-for="media in mediaArtifacts.filter((media) => media.kind === 'video')"
+          :key="media.path"
+          :src="media.src"
+          controls
+          preload="metadata"
+          class="message-media-video"
+        />
+        <audio
+          v-for="media in mediaArtifacts.filter((media) => media.kind === 'audio')"
+          :key="media.path"
+          :src="media.src"
+          controls
+          class="message-media-audio"
+        />
       </div>
       <div v-if="message.state === 'error' && !streaming" class="error-card" role="alert">
         <div class="error-card-header">
@@ -265,14 +312,23 @@ function previewImage(id: string, name: string): void {
             <strong>{{ errorMeta.title }}</strong>
             <small>{{ errorMeta.suggestion }}</small>
           </div>
-          <button class="error-retry" type="button" title="用原始提问重新执行这一轮"
-            @click="emit('regenerate', message)">
+          <button
+            class="error-retry"
+            type="button"
+            title="用原始提问重新执行这一轮"
+            @click="emit('regenerate', message)"
+          >
             <RefreshCw :size="13" />
             <span>重试</span>
           </button>
         </div>
-        <button v-if="errorMeta.detail" class="error-detail-toggle" type="button"
-          :aria-expanded="errorOpen" @click="errorOpen = !errorOpen">
+        <button
+          v-if="errorMeta.detail"
+          class="error-detail-toggle"
+          type="button"
+          :aria-expanded="errorOpen"
+          @click="errorOpen = !errorOpen"
+        >
           <span>{{ errorOpen ? '收起技术详情' : '查看技术详情' }}</span>
           <ChevronDown :size="13" class="chevron" :class="{ rotated: errorOpen }" />
         </button>
@@ -292,14 +348,21 @@ function previewImage(id: string, name: string): void {
         <CircleAlert :size="13" />
         <span>{{ incompleteNote }}</span>
       </div>
-      <div v-if="streaming && (message.state === 'thinking' || message.state === 'streaming')"
-        class="response-placeholder" aria-label="AI 正在思考">
+      <div
+        v-if="streaming && (message.state === 'thinking' || message.state === 'streaming')"
+        class="response-placeholder"
+        aria-label="AI 正在思考"
+      >
         <span /><span /><span />
       </div>
 
       <!-- 流式回复对辅助技术可见（P1-2.3）：aria-live 让读屏用户能听到增量输出。 -->
-      <div v-if="streaming && (message.state === 'thinking' || message.state === 'streaming')"
-        class="sr-only" role="status" aria-live="polite">
+      <div
+        v-if="streaming && (message.state === 'thinking' || message.state === 'streaming')"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+      >
         AI 正在回复：{{ displayContent.slice(-200) }}
       </div>
 
@@ -314,7 +377,7 @@ function previewImage(id: string, name: string): void {
             type="button"
             class="action-btn"
             :class="{ active: speaking }"
-            :title="speaking ? '停止朗读' : (speakError || '朗读此回答（需在设置中配置语音服务）')"
+            :title="speaking ? '停止朗读' : speakError || '朗读此回答（需在设置中配置语音服务）'"
             aria-label="朗读回答"
             @click="speakContent"
           >
@@ -339,7 +402,7 @@ function previewImage(id: string, name: string): void {
             :disabled="isDisliked"
             :title="isDisliked ? '已记录反馈，将进入进化引擎反思' : '回答不满意？标记反馈给进化引擎'"
             aria-label="标记不满意"
-            @click="emit('thumbsDown', message); isDisliked = true"
+            @click="markDisliked"
           >
             <ThumbsDown :size="13" class="action-icon" />
           </button>

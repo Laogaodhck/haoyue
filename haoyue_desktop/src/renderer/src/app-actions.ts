@@ -2,7 +2,7 @@ import {
   buildConversationMarkdown,
   conversationExportFileName,
   normalizeReasoningLevel,
-  resolveModelRef,
+  resolveModelRef
 } from './app-helpers'
 import { DeletionUndoBuffer, restoreAssistantVersion } from './conversation-state'
 import type { ChatMessage, ReasoningLevel, ThreadItem } from './types'
@@ -40,8 +40,7 @@ export function createChatActions(deps: ChatActionDeps): ChatActions {
   async function exportConversation(): Promise<void> {
     const thread = deps.getThread()
     if (!thread) return
-    const path = await deps.saveTextFile(
-      conversationExportFileName(thread.title), buildConversationMarkdown(thread))
+    const path = await deps.saveTextFile(conversationExportFileName(thread.title), buildConversationMarkdown(thread))
     if (path) deps.notify('已导出会话', path)
   }
 
@@ -69,15 +68,30 @@ export function createChatActions(deps: ChatActionDeps): ChatActions {
     slashCommand(id, arg) {
       const thread = deps.getThread()
       if (!thread) return
-      if (id === 'export') { void exportConversation(); return }
-      if (id === 'clear') { deps.clearDraft(thread); return }
+      if (id === 'export') {
+        void exportConversation()
+        return
+      }
+      if (id === 'clear') {
+        deps.clearDraft(thread)
+        return
+      }
       const modelRef = id === 'model' ? resolveModelRef(arg, deps.models()) : null
-      if (modelRef) { deps.switchModel(modelRef); return }
-      if (id === 'mode' && arg) { deps.switchMode(arg); return }
-      if (id === 'depth' && arg) { deps.switchDepth(normalizeReasoningLevel(arg)); return }
+      if (modelRef) {
+        deps.switchModel(modelRef)
+        return
+      }
+      if (id === 'mode' && arg) {
+        deps.switchMode(arg)
+        return
+      }
+      if (id === 'depth' && arg) {
+        deps.switchDepth(normalizeReasoningLevel(arg))
+        return
+      }
       deps.notify('命令参数不合法', '输入 / 查看可用命令与用法。')
     },
     /** 1.6 会话导出：Markdown 组装在 app-helpers（可测），这里只负责落盘与提示。 */
-    exportConversation,
+    exportConversation
   }
 }

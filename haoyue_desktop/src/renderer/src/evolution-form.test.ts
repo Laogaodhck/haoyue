@@ -133,12 +133,9 @@ describe('reflectionOutcomeText', () => {
   })
 
   it('distinguishes drafts, processed defects and no-ops', () => {
-    expect(reflectionOutcomeText({ candidates: 2, processed: 3 }))
-      .toBe('反思完成：产出 2 个候选技能，待人工审阅后生效')
-    expect(reflectionOutcomeText({ processed: 3, noAction: 1 }))
-      .toBe('反思完成：已复盘 3 个缺陷信号，本轮无需新增技能')
-    expect(reflectionOutcomeText({ skipped: 4, noAction: 0 }))
-      .toBe('反思完成：缺陷信号此前均已处理，本轮无新增动作')
+    expect(reflectionOutcomeText({ candidates: 2, processed: 3 })).toBe('反思完成：产出 2 个候选技能，待人工审阅后生效')
+    expect(reflectionOutcomeText({ processed: 3, noAction: 1 })).toBe('反思完成：已复盘 3 个缺陷信号，本轮无需新增技能')
+    expect(reflectionOutcomeText({ skipped: 4, noAction: 0 })).toBe('反思完成：缺陷信号此前均已处理，本轮无新增动作')
     expect(reflectionOutcomeText({})).toBe('反思完成：暂无可处理的缺陷信号')
   })
 
@@ -152,12 +149,24 @@ describe('reflectionOutcomeText', () => {
 describe('trend helpers', () => {
   const points: EvolutionTrendPoint[] = [
     {
-      date: '2026-10-01', toolFailures: 0, gaps: 0, verificationFailures: 0,
-      feedback: 0, corrections: 0, cancels: 0, retries: 0
+      date: '2026-10-01',
+      toolFailures: 0,
+      gaps: 0,
+      verificationFailures: 0,
+      feedback: 0,
+      corrections: 0,
+      cancels: 0,
+      retries: 0
     },
     {
-      date: '2026-10-02', toolFailures: 3, gaps: 1, verificationFailures: 0,
-      feedback: 1, corrections: 0, cancels: 2, retries: 4
+      date: '2026-10-02',
+      toolFailures: 3,
+      gaps: 1,
+      verificationFailures: 0,
+      feedback: 1,
+      corrections: 0,
+      cancels: 2,
+      retries: 4
     }
   ]
   const [empty, busy] = points

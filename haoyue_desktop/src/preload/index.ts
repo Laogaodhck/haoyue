@@ -72,7 +72,9 @@ const api: DesktopApi = {
     onChanged: (listener: () => void) => {
       const wrapped = (): void => listener()
       ipcRenderer.on('assets:changed', wrapped)
-      return () => { ipcRenderer.removeListener('assets:changed', wrapped) }
+      return () => {
+        ipcRenderer.removeListener('assets:changed', wrapped)
+      }
     }
   },
   project: {
@@ -96,12 +98,13 @@ const api: DesktopApi = {
   },
   daemon: {
     connect: () => ipcRenderer.invoke('daemon:connect'),
-    request: (method, params, options): Promise<DaemonRpcResult> => ipcRenderer.invoke(
-      'daemon:request',
-      method,
-      params === undefined ? undefined : toIpcPayload(params),
-      options === undefined ? undefined : toIpcPayload(options)
-    ),
+    request: (method, params, options): Promise<DaemonRpcResult> =>
+      ipcRenderer.invoke(
+        'daemon:request',
+        method,
+        params === undefined ? undefined : toIpcPayload(params),
+        options === undefined ? undefined : toIpcPayload(options)
+      ),
     onEvent: (listener) => {
       const handler = (_event: Electron.IpcRendererEvent, message: DaemonMessage): void => listener(message)
       ipcRenderer.on('daemon:event', handler)

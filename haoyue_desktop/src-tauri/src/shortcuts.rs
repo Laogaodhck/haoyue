@@ -16,12 +16,12 @@ use std::time::Duration;
 
 use global_hotkey::hotkey::{Code, HotKey};
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::{AppHandle, Manager};
 
 use crate::models::ShortcutBindingState;
 use crate::notify::show_notification;
-use crate::state::{send_app_action, AppState};
+use crate::state::{AppState, send_app_action};
 
 #[allow(dead_code)]
 pub const SHORTCUT_IDS: [&str; 4] = ["toggle-window", "new-task", "screenshot", "open-assets"];

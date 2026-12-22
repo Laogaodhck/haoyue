@@ -1,0 +1,57 @@
+name: Desktop upgrade smoke (N-1 -> N)
+
+# 发布前后门禁：下载上一正式版与目标正式版 Rust/Tauri 安装器，验证 SHA-256、
+# 静默安装、原位升级、版本号与 Runtime 拉起。可在发版前手动传入两个 tag，或每周跑一次
+# 最近两个正式版；需要仓库 secrets 中已有发布权限的 GH_TOKEN（默认 github.token 即可）。
+on:
+  workflow_dispatch:
+    inputs:
+      from_tag:
+        description: "上一正式版 tag（例如 v1.3.52）"
+        required: true
+      to_tag:
+        description: "目标正式版 tag（例如 v1.3.53）"
+        required: true
+  schedule:
+    - cron: "30 2 * * 1" # 每周一 10:30（Asia/Shanghai）
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade-smoke:
+    name: Install N-1 then upgrade to N
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Resolve release tags
+        id: tags
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_TAG: ${{ inputs.from_tag }}
+          TO_TAG: ${{ inputs.to_tag }}
+        run: |
+          $tags = gh release list --repo $env:GITHUB_REPOSITORY --exclude-drafts --limit 20 --json tagName,isPrerelease,publishedAt
+          $stable = $tags | Where-Object { -not $_.isPrerelease -and $_.tagName -match '^v\d+\.\d+\.\d+$' } | Sort-Object publishedAt -Descending
+          $from = $env:FROM_TAG
+          $to = $env:TO_TAG
+          if (-not $from -or -not $to) {
+            if ($stable.Count -lt 2) { Write-Error "需要至少 2 个正式版 Release 才能跑升级冒烟" }
+            $to = $stable[0].tagName
+            $from = $stable[1].tagName
+          }
+          "from=$from" >> $env:GITHUB_OUTPUT
+          "to=$to" >> $env:GITHUB_OUTPUT
+          Write-Host "upgrade smoke tags: $from -> $to"
+      - name: Run N-1 -> N upgrade smoke
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FROM_TAG: ${{ steps.tags.outputs.from }}
+          TO_TAG: ${{ steps.tags.outputs.to }}
+        run: |
+          ./haoyue_desktop/scripts/upgrade-smoke.ps1 -FromTag "$env:FROM_TAG" -ToTag "$env:TO_TAG" -Repo "$env:GH_REPO"

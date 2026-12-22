@@ -134,4 +134,27 @@ public sealed class DaemonFileLogTests : IDisposable
         Assert.Contains("before dispose", text, StringComparison.Ordinal);
         Assert.DoesNotContain("after dispose", text, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task BeginCorrelation_PrefixesLogsInsideAsyncFlow_AndRestoresAfterScope()
+    {
+        using (var log = DaemonFileLog.Open(LogPath))
+        {
+            log.Info("outside");
+            using (log.BeginCorrelation("c7-r42"))
+            {
+                log.Info("inside");
+                await Task.Yield();
+                log.Warn("inside-async");
+            }
+            log.Info("outside-again");
+        }
+
+        var lines = File.ReadAllLines(LogPath, Encoding.UTF8);
+        Assert.Equal(4, lines.Length);
+        Assert.DoesNotContain("[cid=", lines[0], StringComparison.Ordinal);
+        Assert.Contains("[cid=c7-r42] inside", lines[1], StringComparison.Ordinal);
+        Assert.Contains("[cid=c7-r42] inside-async", lines[2], StringComparison.Ordinal);
+        Assert.DoesNotContain("[cid=", lines[3], StringComparison.Ordinal);
+    }
 }

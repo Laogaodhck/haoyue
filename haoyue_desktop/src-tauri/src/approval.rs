@@ -3,11 +3,11 @@
 //! `showApprovalNotification` 的 actions：允许 / 拒绝 / 点击打开主窗口定位审批）。
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::models::DaemonMessage;
-use crate::state::{send_app_action, show_main_window, AppState};
+use crate::state::{AppState, send_app_action, show_main_window};
 
 pub const APPROVAL_LABEL: &str = "approval";
 

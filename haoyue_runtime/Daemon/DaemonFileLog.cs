@@ -28,6 +28,7 @@ public sealed class DaemonFileLog : IDisposable
     /// <summary>单文件体积上限：8MB，与桌面旁路滚动阈值一致。</summary>
     public const long MaxBytes = 8 * 1024 * 1024;
 
+    private static readonly AsyncLocal<string?> CurrentCorrelation = new();
     private readonly Lock _gate = new();
     private StreamWriter? _writer;
     private FileStream? _stream;
@@ -71,6 +72,29 @@ public sealed class DaemonFileLog : IDisposable
     public bool IsEnabled
     {
         get { lock (_gate) return _writer is not null && !_disposed; }
+    }
+
+    /// <summary>
+    /// 在当前异步流内绑定 correlation id（例如一次 RPC 请求）：之后所有 Info/Warn/Error
+    /// 日志都会自动带上 <c>[cid=...]</c>，便于把同一次请求/回合的多条日志串起来。
+    /// </summary>
+    public IDisposable BeginCorrelation(string correlationId)
+    {
+        var previous = CurrentCorrelation.Value;
+        CurrentCorrelation.Value = correlationId;
+        return new CorrelationScope(previous);
+    }
+
+    private sealed class CorrelationScope(string? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            CurrentCorrelation.Value = previous;
+        }
     }
 
     /// <summary>写一条信息级日志。</summary>
@@ -132,8 +156,10 @@ public sealed class DaemonFileLog : IDisposable
             {
                 var line = new StringBuilder()
                     .Append(DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fff'Z'", CultureInfo.InvariantCulture))
-                    .Append(" [").Append(level).Append("] ")
-                    .Append(message.ReplaceLineEndings(" "));
+                    .Append(" [").Append(level).Append("] ");
+                if (CurrentCorrelation.Value is { Length: > 0 } correlation)
+                    line.Append("[cid=").Append(correlation.ReplaceLineEndings(" ")).Append("] ");
+                line.Append(message.ReplaceLineEndings(" "));
                 if (exception is not null)
                     line.Append(" | ").Append(exception.GetType().Name).Append(": ").Append(exception.Message);
                 line.Append('\n');

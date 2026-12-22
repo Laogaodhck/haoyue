@@ -279,7 +279,7 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
     let release = match fetched {
         Ok(Ok(release)) => release,
         Ok(Err(error)) => {
-            return fail_install(app, generation, format!("获取最新版本失败：{error}"))
+            return fail_install(app, generation, format!("获取最新版本失败：{error}"));
         }
         Err(_) => return fail_install(app, generation, "获取最新版本任务失败".into()),
     };
@@ -355,7 +355,7 @@ pub async fn install(app: &AppHandle) -> AccelStatus {
         Ok(path) => path,
         Err(DownloadError::Cancelled) => return get_status(app),
         Err(DownloadError::Failed(message)) => {
-            return fail_install(app, generation, format!("下载加速扩展失败：{message}"))
+            return fail_install(app, generation, format!("下载加速扩展失败：{message}"));
         }
     };
 
@@ -513,7 +513,7 @@ pub async fn import_local(app: &AppHandle, zip_path: PathBuf) -> AccelStatus {
     let release = match fetched {
         Ok(Ok(release)) => release,
         Ok(Err(error)) => {
-            return fail_install(app, generation, format!("获取最新版本信息失败：{error}"))
+            return fail_install(app, generation, format!("获取最新版本信息失败：{error}"));
         }
         Err(_) => return fail_install(app, generation, "获取最新版本信息任务失败".into()),
     };

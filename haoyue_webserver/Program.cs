@@ -17,8 +17,18 @@ var builder = WebApplication.CreateBuilder(args);
 var databasePath = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "haoyue.db");
 Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
 
+// 与 Runtime 的 SQLite 配置对齐：WAL + busy_timeout 降低多连接并发写入时的 SQLITE_BUSY；
+// 连接级 foreign_keys 由连接字符串启用，WAL 在启动迁移后由 DatabaseMigration.Apply 设置。
+var webDatabaseConnectionString = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+{
+    DataSource = databasePath,
+    Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadWriteCreate,
+    Pooling = true,
+    ForeignKeys = true,
+    DefaultTimeout = 10,
+}.ToString();
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite($"Data Source={databasePath}"));
+    options.UseSqlite(webDatabaseConnectionString));
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();

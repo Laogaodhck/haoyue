@@ -2,13 +2,15 @@
 // Contract First：从 C# 侧落盘的契约快照（contracts/daemon-contract.json）生成 TS 类型。
 // 快照由 haoyue_tests 的 Contract_Export_MatchesSnapshot 测试以 HAOYUE_UPDATE_CONTRACT=1 生成。
 // 用法：pnpm sync:contract（或 node scripts/generate-contract.mjs [快照路径]）
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const args = process.argv.slice(2)
+const checkOnly = args.includes('--check')
 const snapshotPath =
-  process.argv[2] ?? resolve(desktopRoot, '..', 'contracts', 'daemon-contract.json')
+  args.find((arg) => !arg.startsWith('--')) ?? resolve(desktopRoot, '..', 'contracts', 'daemon-contract.json')
 const outPath = resolve(desktopRoot, 'src', 'shared', 'daemon-contract.gen.ts')
 
 const contract = JSON.parse(readFileSync(snapshotPath, 'utf8'))
@@ -58,7 +60,17 @@ const lines = [
   '',
 ]
 
-writeFileSync(outPath, lines.join('\n'))
-console.log(
-  `generated src/shared/daemon-contract.gen.ts (${contract.methods.length} methods, ${contract.errorCodes.length} error codes, ${allEvents.length} events)`
-)
+const output = lines.join('\n')
+if (checkOnly) {
+  const current = existsSync(outPath) ? readFileSync(outPath, 'utf8') : ''
+  if (current !== output) {
+    console.error('daemon-contract.gen.ts 与 contracts/daemon-contract.json 不一致，请运行 pnpm sync:contract 后提交。')
+    process.exit(1)
+  }
+  console.log('daemon-contract.gen.ts 与契约快照一致')
+} else {
+  writeFileSync(outPath, output)
+  console.log(
+    `generated src/shared/daemon-contract.gen.ts (${contract.methods.length} methods, ${contract.errorCodes.length} error codes, ${allEvents.length} events)`
+  )
+}

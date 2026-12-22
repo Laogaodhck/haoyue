@@ -1,0 +1,6 @@
+# 固定 Rust 工具链版本，避免 CI 随 stable 漂移导致 fmt/clippy 结果不稳定。
+# 升级时同步修改此文件并运行完整 Rust 检查（fmt / clippy / test）。
+[toolchain]
+channel = "1.98.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

@@ -1,0 +1,15 @@
+/* 由 styles.css 按功能域拆分（原行 8563-8575）；请保持分层导入顺序。 */
+
+/* ===== 层 8 · 适配层：窄窗、平台细节、零散补偿 ===== */
+/* --- 窄窗口：工作区面板浮层化，不再挤压对话区 --- */
+@media (max-width: 900px) {
+  .work-dock {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 18;
+    width: min(var(--work-dock-width), min(560px, 100vw - 48px));
+    box-shadow: var(--shadow);
+  }
+}

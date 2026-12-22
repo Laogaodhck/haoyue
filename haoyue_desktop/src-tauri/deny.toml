@@ -1,0 +1,52 @@
+# cargo-deny 供应链与许可证门禁配置（在 haoyue_desktop/src-tauri 目录执行）。
+# 目标：拦截已知漏洞、许可证不合规与重复/野源依赖；新增依赖若触发拒绝，应在 PR 中显式处理。
+
+[graph]
+targets = [
+  "x86_64-pc-windows-msvc",
+  "x86_64-unknown-linux-gnu",
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# 允许的宽松/弱 copyleft 许可证（与当前依赖树一致）；LGPL 等仅作为 OR 备选时不触发。
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+exceptions = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+# 目前依赖图未使用 path/git 依赖；如新增 workspace 内 path 依赖需在此显式放行。
+allow = []
+deny = []
+skip = []
+skip-tree = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

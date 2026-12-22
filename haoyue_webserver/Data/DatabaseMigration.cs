@@ -25,5 +25,28 @@ public static class DatabaseMigration
         }
 
         db.Database.Migrate();
+        ApplyPragmas(db);
+    }
+
+    /// <summary>
+    /// SQLite 持久/连接级调优：WAL 提升读写并发，busy_timeout=10s 避免瞬时锁冲突直接失败，
+    /// synchronous=NORMAL 在 WAL 下兼顾吞吐与崩溃一致性（与 Runtime 的 HaoyueDatabase 一致）。
+    /// journal_mode=WAL 是数据库文件级持久设置，每次启动执行幂等。
+    /// </summary>
+    public static void ApplyPragmas(AppDbContext db)
+    {
+        var connection = db.Database.GetDbConnection();
+        var shouldClose = connection.State != System.Data.ConnectionState.Open;
+        if (shouldClose) connection.Open();
+        try
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=10000; PRAGMA foreign_keys=ON;";
+            command.ExecuteNonQuery();
+        }
+        finally
+        {
+            if (shouldClose) connection.Close();
+        }
     }
 }

@@ -25,10 +25,10 @@ fn cleanup_old_screenshots(dir: &std::path::Path) {
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        if let Ok(modified) = metadata.modified() {
-            if modified < cutoff {
-                let _ = fs::remove_file(entry.path());
-            }
+        if let Ok(modified) = metadata.modified()
+            && modified < cutoff
+        {
+            let _ = fs::remove_file(entry.path());
         }
     }
 }
@@ -61,9 +61,8 @@ fn capture_primary_screen() -> Result<image::RgbaImage, String> {
 mod windows_gdi {
     use image::RgbaImage;
     use windows_sys::Win32::Graphics::Gdi::{
-        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-        GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
-        SRCCOPY,
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
 

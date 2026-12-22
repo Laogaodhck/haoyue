@@ -233,12 +233,14 @@ public sealed partial class DaemonServer
                 // Non-blocking concurrent dispatch: reader immediately loops back to read the next line!
                 _ = Task.Run(async () =>
                 {
+                    using var correlation = _fileLog.BeginCorrelation($"c{clientId}-r{id}");
                     try
                     {
                         await DispatchMethodAsync(request, id, method, context).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
+                        _fileLog.Error($"rpc failed method={method} id={id}", ex);
                         // 方法名命中契约、但执行期抛错：固定回 internalError，并在 details.method
                         // 带上方法名。客户端据此区分「版本不匹配（unknownMethod）」与「实现故障」，
                         // 不再只能对 data 文本做字符串匹配。

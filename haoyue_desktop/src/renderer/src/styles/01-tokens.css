@@ -1,0 +1,119 @@
+/* 由 styles.css 按功能域拆分（原行 19-135）；请保持分层导入顺序。 */
+
+/* ===== 层 1 · 设计令牌：亮/暗色、材质、动效 ===== */
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI Variable", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-synthesis: none;
+  --bg: #fafafa;
+  --sidebar: #f3f3f3;
+  --sidebar-width: 276px;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #e8e8e8;
+  --surface-active: #e1e1e1;
+  --text: #252525;
+  --text-secondary: #626262;
+  --text-muted: #929292;
+  --border: #dedede;
+  --border-strong: #cecece;
+  --accent: #007acc;
+  --accent-soft: #e8f2fc;
+  --danger: #b6473f;
+  --shadow: 0 12px 38px rgb(0 0 0 / 8%);
+  --composer-shadow: 0 8px 28px rgb(0 0 0 / 8%);
+  --code-bg: #1e1e1e;
+  --code-text: #e6edf3;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #181818;
+  --sidebar: #202020;
+  --surface: #242424;
+  --surface-raised: #282828;
+  --surface-hover: #303030;
+  --surface-active: #383838;
+  --text: #ededed;
+  --text-secondary: #b6b6b6;
+  --text-muted: #858585;
+  --border: #353535;
+  --border-strong: #454545;
+  --accent: #388bfd;
+  --accent-soft: #16263d;
+  --danger: #df786f;
+  --shadow: 0 12px 38px rgb(0 0 0 / 28%);
+  --composer-shadow: 0 8px 28px rgb(0 0 0 / 25%);
+  --code-bg: #14171d;
+  --code-text: #e6edf3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #181818;
+    --sidebar: #202020;
+    --surface: #242424;
+    --surface-raised: #282828;
+    --surface-hover: #303030;
+    --surface-active: #383838;
+    --text: #ededed;
+    --text-secondary: #b6b6b6;
+    --text-muted: #858585;
+    --border: #353535;
+    --border-strong: #454545;
+    --accent: #388bfd;
+    --accent-soft: #16263d;
+    --danger: #df786f;
+    --shadow: 0 12px 38px rgb(0 0 0 / 28%);
+    --composer-shadow: 0 8px 28px rgb(0 0 0 / 25%);
+    --code-bg: #14171d;
+    --code-text: #e6edf3;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+/* 移动端/窄屏：跟动态视口高度走，浏览器地址栏/软键盘伸缩时输入区仍贴在可见底部。 */
+@supports (height: 100dvh) {
+  #app {
+    height: 100dvh;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-material="mica"] body,
+:root[data-material="mica"] #app,
+:root[data-material="mica"] .app-shell,
+:root[data-material="mica"] .app-body,
+:root[data-material="mica"] .workspace-content,
+:root[data-material="mica"] .settings-workbench,
+:root[data-material="mica"] .settings-dialog.embedded-page {
+  background: transparent;
+}
+
+:root[data-material="mica"] .titlebar,
+:root[data-material="mica"] .sidebar,
+:root[data-material="mica"] .settings-nav {
+  background: color-mix(in srgb, var(--sidebar) 75%, transparent);
+  backdrop-filter: blur(34px) saturate(110%);
+}
+

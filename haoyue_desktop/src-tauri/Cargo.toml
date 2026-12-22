@@ -2,7 +2,8 @@
 name = "haoyue-desktop"
 version = "1.3.52"
 description = "Haoyue（浩玥）桌面端 —— Rust/Tauri 2 原生壳"
-edition = "2021"
+edition = "2024"
+license = "MIT"
 publish = false
 
 [build-dependencies]

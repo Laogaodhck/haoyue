@@ -79,11 +79,11 @@ pub fn parse_rule(entry: &str) -> Option<WebRule> {
     let mut host_part = host_part.to_string();
     let mut port: Option<String> = None;
     if host_part.starts_with('[') {
-        if let Some(close) = host_part.find(']') {
-            if host_part[close + 1..].starts_with(':') {
-                port = Some(host_part[close + 2..].to_string());
-                host_part.truncate(close + 1);
-            }
+        if let Some(close) = host_part.find(']')
+            && host_part[close + 1..].starts_with(':')
+        {
+            port = Some(host_part[close + 2..].to_string());
+            host_part.truncate(close + 1);
         }
     } else if host_part.matches(':').count() == 1 {
         let colon = host_part.find(':').unwrap();

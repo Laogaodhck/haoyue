@@ -35,8 +35,8 @@ mod updates;
 mod util;
 mod web_guard;
 
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tauri::{

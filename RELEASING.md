@@ -102,6 +102,7 @@ git push origin main --tags
 | `Haoyue-portable-<版本>-linux-x64.tar.gz` | Linux 免安装便携版 |
 | `Haoyue-<版本>_amd64.deb` / `Haoyue-<版本>.x86_64.rpm` | Debian/Ubuntu 与 RHEL/Fedora 安装包 |
 | `SHA256SUMS` | 全部产物的 SHA-256 校验和（GNU coreutils 格式，`sha256sum -c SHA256SUMS` 核对） |
+| `sbom.cdx.json` | CycloneDX 1.5 软件物料清单（由 `tools/generate_sbom.py` 汇总 `pnpm-lock.yaml`、`Cargo.lock` 与各 `packages.lock.json` 生成，纳入 `SHA256SUMS` 的 `dist/sbom.cdx.json`）；Release 作业同时用 `actions/attest-build-provenance` 对 `dist/*` 生成构建来源证明（需 `id-token: write` / `attestations: write`） |
 | npm `haoyue-cli` 及平台子包 | 需配置 `NPM_TOKEN`，见下文 |
 
 ## Windows 代码签名（可选，一次性配置）
@@ -123,6 +124,10 @@ git push origin main --tags
 2. 配置后重新触发 Release 流水线，`desktop-windows` 作业会先由 electron-builder 对 Setup 与便携版 exe 做 Authenticode 签名（含 RFC 3161 时间戳），Tauri 壳安装器随后以同一证书签名；两套安装器都会执行 `Get-AuthenticodeSignature`，任一状态不是 `Valid` 时直接失败，避免发布未签名或证书链不完整的包。
 3. 本地复核：`Get-AuthenticodeSignature .\publish\Haoyue-Setup-<版本>-win-x64.exe | Format-List Status, StatusMessage, SignerCertificate`（Tauri 安装器对 `haoyue_desktop\src-tauri\target\release\bundle\nsis\Haoyue_*_x64-setup.exe` 同样复核）；若流水线在校验步骤失败，优先检查 PFX 是否过期、密码是否正确以及证书链是否包含中间证书。
 4. 若仓库改用硬件令牌 / 云签名服务（Azure Trusted Signing 等），保留两个 secret 的注入位置，改为在 `desktop-windows` 作业调用对应签名工具即可；校验步骤无需改动。
+
+**应用内更新的签名强制**：Rust 壳在 Windows 拉起已下载安装器前会调用系统 `Get-AuthenticodeSignature` 校验（存在 `HAOYUE_INSTALL_SCRIPT_OUT` 测试钩子时跳过）：状态为 `Valid` 放行；`NotSigned` 仅在构建期未设置 `HAOYUE_REQUIRE_SIGNED_UPDATE=1` 时放行；`HashMismatch` / `NotTrusted` / `UnknownError` 等一律拒绝。`release.yml` 在 `secrets.WINDOWS_CSC_LINK` 非空时自动为 Rust 构建注入 `HAOYUE_REQUIRE_SIGNED_UPDATE=1`，即配置证书后的正式包会拒绝未签名安装器；未配置证书的过渡版本仍允许未签名自更新以保持兼容。
+
+**自有下载镜像**：`release.yml` 将仓库变量 `vars.HAOYUE_OFFICIAL_MIRROR_BASE`（逗号分隔的镜像前缀，如自有对象存储 / CDN）注入 Rust 构建期 `HAOYUE_OFFICIAL_MIRROR_BASE`。运行期镜像候选顺序为：`HAOYUE_DOWNLOAD_MIRRORS` 显式覆盖（空串或 `none` 禁用）→ 构建期自有前缀 → 默认兼容镜像 `https://gh-proxy.com/`；无论走哪个源，安装器 / 扩展包都必须通过 GitHub Release API 官方资产 `digest` 与 `SHA256SUMS.txt` 双重校验。
 
 ## Windows 主推包决策（Electron 与 Rust / Tauri 双轨）
 
@@ -158,6 +163,23 @@ Linux 官方产物为 `deb / rpm / tar.gz`，没有 AppImage 自更新载体，�
 - **断点续传实测（未发版，迁移说明 §7.9）**：真实 v1.3.50 安装器下载至约 4 MiB 取消（保留 `.part` 4,210,480 字节）→ 重试从断点偏移续传（主站过慢自动切备用源）→ 37,277,955 字节落盘并通过官方 SHA-256 校验，续传阶段 93.9s；同时修复下载 `timeout_per_call` 误杀慢速大包、Windows 安装脚本 `cmd.exe` 引号转义两个问题。带界面的完整升级/扩展安装仍待下个版本发布时走查。
 - **v1.3.51（2026-12-21，第十二轮）**：Release run `50799478997` 全绿，main CI run `50799417201` 六作业与 CodeQL run `50799417198` 全绿；Release 共 16 个资产，含 `Haoyue-Rust-Setup-1.3.51-win-x64.exe`（37,326,576 字节，SHA-256 `8425f5bd…0e837a`）、`Haoyue-Cuda12-Extension-1.3.51-win-x64.zip`（223,919,574 字节，SHA-256 `5cb06e8e…899dba`）与 `SHA256SUMS.txt`，下载哈希与清单一致；签名校验步骤仍因 secrets 未配置 skipped。安装态 GUI 走查通过：干净安装 `v1.3.51`（无 `cuda12`）→ 关于页「下载并安装加速扩展」经 API 摘要锚定与镜像回退下载、校验并解压 5 个 DLL（529,796,608 字节）→ 重启后显示已安装 → 移除恢复 CPU（目录删除）→「导入本地扩展包（离线）」用官方 zip 校验解压成功且保留源 zip。`v1.3.50 → v1.3.51` 应用内升级在本机因直连 GitHub 资产超时未完成（v1.3.50 尚无镜像回退），改由下个正式版用 `v1.3.51` 安装态复测（详见迁移说明 §7.13、§8）。
 - **v1.3.52（2026-12-21，第十三轮）**：Release run `50831681681` 全绿，main CI run `50831610835` 六作业与 CodeQL run `50831610820` 全绿；Release 共 16 个资产，含 `Haoyue-Rust-Setup-1.3.52-win-x64.exe`（37,324,189 字节，SHA-256 `ec491565…c652a9`）、`Haoyue-Cuda12-Extension-1.3.52-win-x64.zip`（223,919,574 字节，SHA-256 `93187c8d…33c05d`）与 `SHA256SUMS.txt`；签名校验步骤仍因 secrets 未配置 skipped。本机 `v1.3.51` 安装态应用内升级端到端通过：关于页自动发现 `v1.3.52` → 后台下载（主站停滞经镜像回退，37,324,189 字节，SHA-256 与清单一致）→ 点击「重启并安装」→ `/S` 静默安装并拉起新版 → 关于页显示 `v1.3.52` 与「已是最新版本」；原有 CUDA 12 扩展（529,796,608 字节）保留并显示已安装。P1 #1 完成，P1 仅剩签名实跑（详见迁移说明 §7.14、§8）。
+
+### 供应链与工作流门禁
+
+- **工具链固定**：根目录 `rust-toolchain.toml` 固定 Rust `1.98.1`（含 `rustfmt` / `clippy`），CI 通过 `dtolnay/rust-toolchain` 指定同一版本；`haoyue_desktop/src-tauri/Cargo.toml` 使用 `edition = "2024"`。
+- **依赖准入（cargo-deny）**：`haoyue_desktop/src-tauri/deny.toml` 定义依赖图目标（`x86_64-pc-windows-msvc`、`x86_64-unknown-linux-gnu`）、`advisories` 拒绝 yanked、`licenses` 白名单、`bans` 禁止通配符依赖并提示重复版本、`sources` 仅允许 crates.io。CI `desktop` 作业在 clippy 后安装 `cargo-deny@0.22.3` 并执行 `cargo deny check bans licenses sources advisories`。
+- **契约防漂移**：`pnpm contract:check`（`generate-contract.mjs --check`）确认 `daemon-contract.gen.ts` 与契约快照一致；`pnpm guard:tauri-contract`（`check-tauri-contract.mjs`）校验 `main.rs::generate_handler!` 注册、`src/commands/*.rs` 的 `#[tauri::command]` 实现与 `tauri-bridge.ts` 的 `invoke()` 桥接三方一致，两项均纳入 CI `desktop` 作业。
+- **工作流安全**：所有工作流的第三方 Action 固定到 40 位 commit SHA（尾部注明版本 tag）；`actions/checkout` 统一 `persist-credentials: false`；补齐顶层最小权限（默认 `contents: read`）；Release 将 `github.ref_name` / 标签通过环境变量传入脚本，禁止直接插值到 `run`；CI 新增 `workflows` 作业执行 `actionlint` 与 `zizmor`（Release 关闭依赖缓存并使用 `lookup-only` 的 rust-cache，避免缓存投毒）。
+- **本地复核**：`cargo deny check bans licenses sources`（`CARGO_NET_OFFLINE=true`）可离线复核；`cargo deny check advisories` 需联网拉取 RustSec advisory-db；`pipx`/`pip` 安装 `zizmor==1.33.1` 后可执行 `zizmor --persona regular .github/workflows`。
+
+### N-1 → N 升级冒烟工作流
+
+`.github/workflows/desktop-upgrade-smoke.yml` 与 `haoyue_desktop/scripts/upgrade-smoke.ps1` 用于验证「旧版静默安装 → 原位升级到新版」链路：
+
+1. 手动触发 `workflow_dispatch` 时传入 `from_tag` / `to_tag`（形如 `v1.3.51`、`v1.3.52`）；定时触发（每周一 03:00 UTC）自动从 GitHub Releases 取最近两个非预发布版本。
+2. 脚本经 GitHub Release API 查找两个版本的 `Haoyue-Rust-Setup-<版本>-win-x64.exe` 与 `SHA256SUMS.txt`，逐个核对 SHA-256 后在 Windows runner 上静默安装 `FromTag`，断言安装目录 exe 的 `ProductVersion` 与 `runtime\haoyue.exe` 拉起。
+3. 原位静默安装 `ToTag` 后再次断言版本与 Runtime，最后执行卸载清理。
+4. 工作流采用最小权限、Action SHA 固定、checkout 关闭凭据持久化，`from_tag` / `to_tag` 经环境变量注入脚本避免模板注入。
 
 ## 平台支持范围
 

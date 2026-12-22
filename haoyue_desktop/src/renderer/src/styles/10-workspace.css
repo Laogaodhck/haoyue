@@ -1,0 +1,237 @@
+/* 由 styles.css 按功能域拆分（原行 8328-8562）；请保持分层导入顺序。 */
+
+/* ===== 层 7 · 右侧工作区：页签、Diff、浏览、后台任务 ===== */
+/* ============================================================
+   统一工作区面板（WorkDock）：Git 更改 / 提交记录 / 工具活动 以
+   页签切换，互不叠开；两个内容组件以 embedded 模式宿主，只渲染
+   主体。头部按钮的激活态也在此统一。
+   ============================================================ */
+
+.work-dock {
+  position: relative;
+  z-index: 6;
+  display: grid;
+  flex: 0 0 auto;
+  width: min(var(--work-dock-width), 100%);
+  grid-template-rows: 52px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface-raised);
+  border-left: 1px solid var(--border);
+  /* 豆包式面板：与 workspace-main 顶部圆角呼应的左上圆角，贴边感弱化。 */
+  border-top-left-radius: 14px;
+}
+
+.work-dock.is-resizing,
+.work-dock.is-resizing * {
+  user-select: none;
+}
+
+.work-dock-resize-handle {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 8px;
+  cursor: col-resize;
+}
+
+.work-dock-resize-handle::after {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 2px;
+  height: 34px;
+  content: '';
+  background: var(--border-strong);
+  border-radius: 2px;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.work-dock-resize-handle:hover::after,
+.work-dock.is-resizing .work-dock-resize-handle::after {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.work-dock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px 0 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.work-dock-tabs {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+/* 豆包式胶囊页签：激活为软色胶囊，替代原下划线式 IDE 页签。 */
+.work-dock-tabs button {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  height: 32px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.work-dock-tabs button:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.work-dock-tabs button.active {
+  color: var(--accent);
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+}
+
+.work-dock-tab-badge {
+  display: inline-grid;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 5px;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 14%, transparent));
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.work-dock-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.work-dock-body {
+  display: grid;
+  min-height: 0;
+}
+
+.work-dock-pane {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* --- embedded 内容组件：去外壳、占满 dock --- */
+.git-panel.is-embedded,
+.tools-panel.is-embedded {
+  width: 100%;
+  z-index: auto;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.git-panel.is-embedded {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.tools-panel.is-embedded {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+/* --- 浏览页签：地址栏 + <webview> 可视浏览 --- */
+.browser-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+  padding: 8px;
+}
+
+.browser-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.browser-address-form {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 9px;
+  height: 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.browser-address-form:focus-within {
+  border-color: var(--accent);
+}
+
+.browser-address-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.browser-address {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 12.5px;
+}
+
+.browser-error {
+  flex: none;
+  margin: 0;
+  padding: 7px 10px;
+  color: var(--danger, #e5534b);
+  background: color-mix(in srgb, var(--danger, #e5534b) 10%, transparent);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* webview 是自定义元素，默认 display:inline-flex，必须显式撑满剩余高度。 */
+.browser-view {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* Tauri：该节点只是测量边界的占位元素，真正的画面由覆盖其上的原生子 WebView 绘制。 */
+.browser-view-native {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* --- header 工具按钮激活态（面板开着时对应按钮点亮） --- */
+.icon-button.is-active {
+  color: var(--accent);
+  background: var(--accent-soft, color-mix(in srgb, var(--accent) 12%, transparent));
+}
+

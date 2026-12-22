@@ -153,12 +153,12 @@ fn open_log_file(log_dir: &Path) -> Option<File> {
         return None;
     }
     let path = log_dir.join("daemon.log");
-    if let Ok(metadata) = fs::metadata(&path) {
-        if metadata.len() > MAX_LOG_BYTES {
-            let prev = log_dir.join("daemon.prev.log");
-            let _ = fs::remove_file(&prev);
-            let _ = fs::rename(&path, &prev);
-        }
+    if let Ok(metadata) = fs::metadata(&path)
+        && metadata.len() > MAX_LOG_BYTES
+    {
+        let prev = log_dir.join("daemon.prev.log");
+        let _ = fs::remove_file(&prev);
+        let _ = fs::rename(&path, &prev);
     }
     OpenOptions::new().create(true).append(true).open(path).ok()
 }

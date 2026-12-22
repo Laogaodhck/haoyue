@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use hmac::{Hmac, KeyInit, Mac};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::Sha256;
 use tauri::{AppHandle, Emitter};
 use tokio::io::{
@@ -17,7 +17,7 @@ use tokio::io::{
 };
 use tokio::sync::{mpsc, oneshot};
 
-use crate::models::{DaemonMessage, DaemonState, DAEMON_ERROR_CODES, DAEMON_PROTOCOL_VERSION};
+use crate::models::{DAEMON_ERROR_CODES, DAEMON_PROTOCOL_VERSION, DaemonMessage, DaemonState};
 
 /// 与契约的 terminal 事件保持一致（daemon-contract.test.ts 双向校验）。
 pub const TERMINAL_EVENTS: &[&str] = &["pong", "result", "done", "cancelled", "error", "bye"];
@@ -496,10 +496,10 @@ impl DaemonClient {
         let line = format!("{}\n", payload);
         if write_tx.send(line).is_err() {
             let mut inner = self.inner.lock().unwrap();
-            if let Some(pending) = inner.pending.remove(&id) {
-                if let Some(timer) = pending.timer {
-                    timer.abort();
-                }
+            if let Some(pending) = inner.pending.remove(&id)
+                && let Some(timer) = pending.timer
+            {
+                timer.abort();
             }
             return Err(DaemonError::unknown("Daemon connection closed"));
         }
@@ -674,22 +674,22 @@ fn settle_handshake(response: Value) -> Result<Option<String>, DaemonError> {
         ));
     }
     let mut protocol_version = None;
-    if let Ok(info) = serde_json::from_str::<Value>(data) {
-        if let Some(version) = info.get("version").and_then(Value::as_str) {
-            protocol_version = Some(version.to_string());
-            let daemon_major = version.split('.').next().unwrap_or("");
-            let client_major = DAEMON_PROTOCOL_VERSION.split('.').next().unwrap_or("");
-            if daemon_major != client_major {
-                return Err(DaemonError::new(
-                    "versionMismatch",
-                    format!(
-                        "协议版本不兼容（Breaking Change）：daemon={version}，desktop={DAEMON_PROTOCOL_VERSION}。请升级 haoyue desktop 或 daemon。"
-                    ),
-                ));
-            }
-            if let Some(warning) = info.get("versionWarning").and_then(Value::as_str) {
-                eprintln!("[daemon] {warning}");
-            }
+    if let Ok(info) = serde_json::from_str::<Value>(data)
+        && let Some(version) = info.get("version").and_then(Value::as_str)
+    {
+        protocol_version = Some(version.to_string());
+        let daemon_major = version.split('.').next().unwrap_or("");
+        let client_major = DAEMON_PROTOCOL_VERSION.split('.').next().unwrap_or("");
+        if daemon_major != client_major {
+            return Err(DaemonError::new(
+                "versionMismatch",
+                format!(
+                    "协议版本不兼容（Breaking Change）：daemon={version}，desktop={DAEMON_PROTOCOL_VERSION}。请升级 haoyue desktop 或 daemon。"
+                ),
+            ));
+        }
+        if let Some(warning) = info.get("versionWarning").and_then(Value::as_str) {
+            eprintln!("[daemon] {warning}");
         }
     }
     Ok(protocol_version)
@@ -737,10 +737,8 @@ async fn reader_task(
                 message.request_method = Some(pending.method.clone());
             }
             is_terminal = TERMINAL_EVENTS.contains(&message.event.as_str());
-            if is_terminal {
-                if let Some(pending) = inner.pending.remove(&message.id) {
-                    resolve = Some((pending.tx, pending.method));
-                }
+            if is_terminal && let Some(pending) = inner.pending.remove(&message.id) {
+                resolve = Some((pending.tx, pending.method));
             }
         }
 
@@ -796,7 +794,7 @@ pub async fn probe_connection(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
 
     fn test_sink() -> Arc<TestSink> {
         Arc::new(TestSink::default())
@@ -1094,12 +1092,13 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(900));
         // 迟到回复只会作为普通事件转发（客户端已无 pending 条目），不会造成 panic/重复完成。
         tokio::time::sleep(Duration::from_millis(700)).await;
-        assert!(sink
-            .messages
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|m| m.event == "result" && m.data == "late"));
+        assert!(
+            sink.messages
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|m| m.event == "result" && m.data == "late")
+        );
         server.abort();
     }
 
@@ -1188,17 +1187,20 @@ mod tests {
         let daemon = client(port, sink.clone());
         let state = daemon.connect().await;
         assert!(!state.connected);
-        assert!(state
-            .error
-            .as_deref()
-            .unwrap_or("")
-            .contains("协议版本不兼容"));
-        assert!(sink
-            .states
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|s| s.error.is_some()));
+        assert!(
+            state
+                .error
+                .as_deref()
+                .unwrap_or("")
+                .contains("协议版本不兼容")
+        );
+        assert!(
+            sink.states
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| s.error.is_some())
+        );
         server.abort();
     }
 

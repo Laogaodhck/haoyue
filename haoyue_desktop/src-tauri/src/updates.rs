@@ -729,11 +729,58 @@ fn launch_windows_install_script(script: &str, hook: Option<&Path>) -> Result<()
         .map_err(|error| error.to_string())
 }
 
+/// 安装器 Authenticode 校验结果判定（纯函数，便于单测）。
+/// - `Valid`：证书链与哈希均有效，放行；
+/// - `NotSigned`：未配置签名强制要求的构建允许（兼容未配置证书的灰度版本）；
+///   当构建期设置了 `HAOYUE_REQUIRE_SIGNED_UPDATE=1`（Release 配置证书时注入）则拒绝；
+/// - 其余状态（`HashMismatch` / `NotTrusted` / `UnknownError` 等）：一律拒绝，
+///   避免被替换或证书链异常的安装器被静默执行。
+fn installer_signature_verdict(status: &str, require_signed: bool) -> Result<(), String> {
+    match status.trim() {
+        "Valid" => Ok(()),
+        "NotSigned" if !require_signed => Ok(()),
+        "NotSigned" => Err("安装器未签名，当前发布通道要求 Authenticode 签名".into()),
+        other => Err(format!("安装器 Authenticode 校验失败：{other}")),
+    }
+}
+
+/// 调用 Windows 自带的 `Get-AuthenticodeSignature` 校验安装器签名。
+/// 这里只依赖系统组件，不引入额外 crate；校验在 SHA-256 摘要比对之后、拉起安装器之前执行。
+#[cfg(target_os = "windows")]
+fn verify_windows_installer_signature(installer: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let output = Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference='Stop'; (Get-AuthenticodeSignature -LiteralPath $env:HAOYUE_SIGNATURE_TARGET).Status.ToString()",
+        ])
+        .env("HAOYUE_SIGNATURE_TARGET", installer)
+        .stdin(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|error| format!("无法启动 Authenticode 校验：{error}"))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("Authenticode 校验命令失败：{}", stderr.trim()));
+    }
+    let status = String::from_utf8_lossy(&output.stdout);
+    let require_signed = matches!(option_env!("HAOYUE_REQUIRE_SIGNED_UPDATE"), Some("1"));
+    installer_signature_verdict(&status, require_signed)
+}
+
 #[cfg(target_os = "windows")]
 fn spawn_windows_installer(installer: &Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|error| error.to_string())?;
     let script = build_windows_install_script(&installer.to_string_lossy(), &exe.to_string_lossy());
     let hook = std::env::var_os("HAOYUE_INSTALL_SCRIPT_OUT").map(PathBuf::from);
+    if hook.is_none() {
+        verify_windows_installer_signature(installer)?;
+    }
     launch_windows_install_script(&script, hook.as_deref())
 }
 
@@ -783,11 +830,7 @@ pub fn compare_versions(left: &str, right: &str) -> i64 {
     if b_pre.is_empty() {
         return -1;
     }
-    if a_pre < b_pre {
-        -1
-    } else {
-        1
-    }
+    if a_pre < b_pre { -1 } else { 1 }
 }
 
 pub fn is_newer_version(latest: &str, current: &str) -> bool {
@@ -1004,15 +1047,8 @@ pub(crate) fn cleanup_download_dir(dir: &Path, keep_filename: &str) {
     }
 }
 
-/// 解析镜像前缀列表：仅接受 `https://` 开头、以 `/` 结尾、无空白/控制字符的前缀；
-/// 环境变量未设置时使用默认镜像；显式设为空串或 `none` 表示禁用镜像。
-pub fn parse_download_mirrors(raw: Option<&str>) -> Vec<String> {
-    let Some(raw) = raw else {
-        return DEFAULT_DOWNLOAD_MIRRORS
-            .iter()
-            .map(|prefix| prefix.to_string())
-            .collect();
-    };
+/// 解析一段逗号分隔的镜像前缀：仅接受 `https://` 开头、以 `/` 结尾、无空白/控制字符的前缀。
+fn parse_mirror_list(raw: &str) -> Vec<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
         return Vec::new();
@@ -1037,6 +1073,26 @@ pub fn parse_download_mirrors(raw: Option<&str>) -> Vec<String> {
         }
     }
     out
+}
+
+/// 解析镜像前缀列表：仅接受 `https://` 开头、以 `/` 结尾、无空白/控制字符的前缀；
+/// 运行期环境变量 `HAOYUE_DOWNLOAD_MIRRORS` 优先；未设置时优先使用构建期注入的
+/// 自有对象存储/CDN 前缀 `HAOYUE_OFFICIAL_MIRROR_BASE`，最后才回退到兼容镜像。
+/// 显式设为空串或 `none` 表示禁用镜像。
+pub fn parse_download_mirrors(raw: Option<&str>) -> Vec<String> {
+    if let Some(raw) = raw {
+        return parse_mirror_list(raw);
+    }
+    if let Some(official) = option_env!("HAOYUE_OFFICIAL_MIRROR_BASE") {
+        let official = parse_mirror_list(official);
+        if !official.is_empty() {
+            return official;
+        }
+    }
+    DEFAULT_DOWNLOAD_MIRRORS
+        .iter()
+        .map(|prefix| prefix.to_string())
+        .collect()
 }
 
 /// 读取当前生效的下载镜像前缀（`HAOYUE_DOWNLOAD_MIRRORS` 未设置时使用默认镜像）。
@@ -1149,12 +1205,12 @@ pub(crate) fn resolve_expected_sha256_blocking(
     ) {
         Ok(sums_text) => match parse_sha256sums(&sums_text, filename) {
             Some(from_sums) => {
-                if let Some(anchor) = anchored_target {
-                    if !anchor.eq_ignore_ascii_case(&from_sums) {
-                        return Err(failed(format!(
-                            "SHA256SUMS.txt 与官方资产摘要不一致（清单 {from_sums}，官方 {anchor}）"
-                        )));
-                    }
+                if let Some(anchor) = anchored_target
+                    && !anchor.eq_ignore_ascii_case(&from_sums)
+                {
+                    return Err(failed(format!(
+                        "SHA256SUMS.txt 与官方资产摘要不一致（清单 {from_sums}，官方 {anchor}）"
+                    )));
                 }
                 Ok(from_sums)
             }
@@ -1185,10 +1241,10 @@ fn parse_content_range(header: &str) -> Option<(u64, u64, Option<u64>)> {
         "*" => None,
         value => Some(value.parse::<u64>().ok()?),
     };
-    if let Some(total) = total {
-        if end >= total {
-            return None;
-        }
+    if let Some(total) = total
+        && end >= total
+    {
+        return None;
     }
     Some((start, end, total))
 }
@@ -1299,14 +1355,14 @@ fn download_payload_attempt(
         }
         _ => return failed(format!("下载安装包失败：HTTP {status}")),
     };
-    if let Some(total) = total {
-        if transferred > total {
-            return if resume_offset > 0 {
-                DownloadAttempt::RetryFresh
-            } else {
-                failed("下载数据超出预期大小".into())
-            };
-        }
+    if let Some(total) = total
+        && transferred > total
+    {
+        return if resume_offset > 0 {
+            DownloadAttempt::RetryFresh
+        } else {
+            failed("下载数据超出预期大小".into())
+        };
     }
     let mut file = if resume_offset > 0 {
         match fs::OpenOptions::new().append(true).open(part_path) {
@@ -1383,12 +1439,12 @@ fn download_payload_attempt(
         let _ = fs::remove_file(part_path);
         return failed("下载到的安装包为空".into());
     }
-    if let Some(total) = total {
-        if transferred != total {
-            return failed(format!(
-                "下载不完整（{transferred}/{total} 字节，已保留断点可重试续传）"
-            ));
-        }
+    if let Some(total) = total
+        && transferred != total
+    {
+        return failed(format!(
+            "下载不完整（{transferred}/{total} 字节，已保留断点可重试续传）"
+        ));
     }
     let actual_hash = match sha256_file_blocking(part_path) {
         Ok(hash) => hash,
@@ -1571,10 +1627,10 @@ pub async fn query_latest_version(app: &AppHandle, force: bool) -> UpdateCheckRe
     if !force {
         let state = app.state::<AppState>();
         let cached = state.update_cache.lock().unwrap().clone();
-        if let Some((at, result)) = cached {
-            if at.elapsed() < CHECK_INTERVAL {
-                return result;
-            }
+        if let Some((at, result)) = cached
+            && at.elapsed() < CHECK_INTERVAL
+        {
+            return result;
         }
     }
     let result = tauri::async_runtime::spawn_blocking(|| check_for_update_blocking(APP_VERSION))
@@ -1707,7 +1763,9 @@ mod tests {
         assert_eq!(info.release_date.as_deref(), Some("2026-12-20T08:00:00Z"));
         assert_eq!(
             info.installer_url.as_deref(),
-            Some("https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Rust-Setup-1.4.0-win-x64.exe")
+            Some(
+                "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Rust-Setup-1.4.0-win-x64.exe"
+            )
         );
         assert_eq!(
             info.checksums_url.as_deref(),
@@ -1715,7 +1773,9 @@ mod tests {
         );
         assert_eq!(
             info.cuda_extension_url.as_deref(),
-            Some("https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip")
+            Some(
+                "https://github.com/Laogaodhck/haoyue/releases/download/v1.4.0/Haoyue-Cuda12-Extension-1.4.0-win-x64.zip"
+            )
         );
         assert_eq!(info.cuda_extension_size, Some(123456789));
         assert_eq!(
@@ -1777,6 +1837,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn installer_signature_verdict_accepts_valid_and_gates_unsigned() {
+        assert!(installer_signature_verdict("Valid", true).is_ok());
+        assert!(installer_signature_verdict("Valid", false).is_ok());
+        assert!(installer_signature_verdict("NotSigned", false).is_ok());
+        assert!(installer_signature_verdict("NotSigned", true).is_err());
+        for bad in ["HashMismatch", "NotTrusted", "UnknownError", ""] {
+            assert!(
+                installer_signature_verdict(bad, false).is_err(),
+                "{bad} 必须拒绝"
+            );
+        }
+    }
+
     #[cfg(target_os = "windows")]
     #[test]
     fn windows_install_script_is_silent_and_relaunches() {
@@ -1826,11 +1900,11 @@ mod tests {
         launch_windows_install_script(&script, None).expect("无钩子时应真实拉起 cmd.exe");
         let mut content = String::new();
         for _ in 0..100 {
-            if let Ok(text) = fs::read_to_string(&marker) {
-                if text.contains("launched") {
-                    content = text;
-                    break;
-                }
+            if let Ok(text) = fs::read_to_string(&marker)
+                && text.contains("launched")
+            {
+                content = text;
+                break;
             }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
@@ -2314,10 +2388,10 @@ mod tests {
                     if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
                         break;
                     }
-                    if let Some((name, value)) = line.split_once(':') {
-                        if name.trim().eq_ignore_ascii_case("range") {
-                            range_header = Some(value.trim().to_string());
-                        }
+                    if let Some((name, value)) = line.split_once(':')
+                        && name.trim().eq_ignore_ascii_case("range")
+                    {
+                        range_header = Some(value.trim().to_string());
                     }
                 }
                 let path = request_line

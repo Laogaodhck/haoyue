@@ -10,7 +10,7 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, Runtime};
 use tokio::io::AsyncReadExt;
 
-use crate::log::{redact_log_secrets, DaemonLogSink};
+use crate::log::{DaemonLogSink, redact_log_secrets};
 use crate::notify::show_notification;
 use crate::paths;
 use crate::state::AppState;
@@ -106,7 +106,7 @@ async fn stop_child(
                 return StopOutcome {
                     exited_on_own: true,
                     exit_code: status.code(),
-                }
+                };
             }
             Ok(None) => {}
             Err(_) => break,
@@ -760,7 +760,7 @@ mod tests {
     #[tokio::test]
     async fn watch_loop_reaps_child_schedules_backoff_and_fires_restart_on_mock_runtime() {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        use tauri::test::{mock_app, MockRuntime};
+        use tauri::test::{MockRuntime, mock_app};
 
         let app = mock_app();
         let daemon = Arc::new(crate::daemon::DaemonClient::with_sink(

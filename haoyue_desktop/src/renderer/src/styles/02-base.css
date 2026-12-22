@@ -1,0 +1,37 @@
+/* 由 styles.css 按功能域拆分（原行 136-170）；请保持分层导入顺序。 */
+
+/* ===== 层 2 · 基础元素：按钮 / 表单控件 / 焦点环 ===== */
+button,
+textarea,
+input,
+select {
+  color: inherit;
+  font: inherit;
+  letter-spacing: 0;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  border: 0;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease,
+    box-shadow 160ms ease, opacity 140ms ease;
+}
+
+button:not(:disabled),
+a {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+textarea:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 2px;
+}
+

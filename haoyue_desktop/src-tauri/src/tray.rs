@@ -8,13 +8,13 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 use crate::notify::show_notification;
-use crate::state::{main_window, send_app_action, show_main_window, AppState};
+use crate::state::{AppState, main_window, send_app_action, show_main_window};
 
 const TRAY_ID: &str = "main";
 
@@ -106,22 +106,22 @@ async fn recent_tray_sessions(app: &AppHandle) -> Vec<TraySessionRow> {
         parse_session_rows(&response.data, &mut collected);
     }
 
-    if let Ok(response) = daemon.request("project.list", json!({}), Some(5_000)).await {
-        if let Ok(Value::Array(projects)) = serde_json::from_str::<Value>(&response.data) {
-            for project in projects.into_iter().take(8) {
-                let Some(path) = project.get("path").and_then(Value::as_str) else {
-                    continue;
-                };
-                if let Ok(sessions) = daemon
-                    .request(
-                        "session.list",
-                        json!({ "workspace": path, "includeArchived": false }),
-                        Some(5_000),
-                    )
-                    .await
-                {
-                    parse_session_rows(&sessions.data, &mut collected);
-                }
+    if let Ok(response) = daemon.request("project.list", json!({}), Some(5_000)).await
+        && let Ok(Value::Array(projects)) = serde_json::from_str::<Value>(&response.data)
+    {
+        for project in projects.into_iter().take(8) {
+            let Some(path) = project.get("path").and_then(Value::as_str) else {
+                continue;
+            };
+            if let Ok(sessions) = daemon
+                .request(
+                    "session.list",
+                    json!({ "workspace": path, "includeArchived": false }),
+                    Some(5_000),
+                )
+                .await
+            {
+                parse_session_rows(&sessions.data, &mut collected);
             }
         }
     }
@@ -292,10 +292,10 @@ async fn build_tray_menu(app: &AppHandle) -> Option<Menu<Wry>> {
 /// 重建并应用托盘菜单（实时最近会话）。
 pub async fn refresh_tray_menu(app: &AppHandle) {
     LAST_REFRESH_MS.store(crate::util::now_millis() as u64, Ordering::SeqCst);
-    if let Some(menu) = build_tray_menu(app).await {
-        if let Some(tray) = app.tray_by_id(TRAY_ID) {
-            let _ = tray.set_menu(Some(menu));
-        }
+    if let Some(menu) = build_tray_menu(app).await
+        && let Some(tray) = app.tray_by_id(TRAY_ID)
+    {
+        let _ = tray.set_menu(Some(menu));
     }
 }
 
@@ -341,13 +341,13 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             crate::state::shutdown_and_exit(app.clone());
         }
         other => {
-            if let Some(session_id) = other.strip_prefix("session:") {
-                if !session_id.is_empty() {
-                    send_app_action(
-                        app,
-                        json!({ "type": "open-session", "sessionId": session_id }),
-                    );
-                }
+            if let Some(session_id) = other.strip_prefix("session:")
+                && !session_id.is_empty()
+            {
+                send_app_action(
+                    app,
+                    json!({ "type": "open-session", "sessionId": session_id }),
+                );
             }
         }
     }

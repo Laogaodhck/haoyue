@@ -17,12 +17,17 @@ jobs:
     name: Validate version
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Check version consistency
         shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            python3 version.py check --tag "${{ github.ref_name }}"
+          if [ "$REF_TYPE" = "tag" ]; then
+            python3 version.py check --tag "$REF_NAME"
           else
             python3 version.py check
           fi
@@ -34,12 +39,15 @@ jobs:
     env:
       HAS_NPM_TOKEN: ${{ secrets.NPM_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # 跟随 global.json 的精确 SDK 版本（锁文件含 SDK 隐式包版本，SDK 漂移即 NU1004）。
-      - uses: actions/setup-dotnet@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
       - name: Build and pack CLI packages
         if: github.ref_type != 'tag' || env.HAS_NPM_TOKEN != 'true'
@@ -49,7 +57,7 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: python publish_npm.py --rids win-x64,win-arm64,linux-x64,linux-arm64,osx-x64,osx-arm64 --pack --publish --release-assets dist/cli
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: cli
           path: dist/cli/*
@@ -84,35 +92,43 @@ jobs:
       CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # 跟随 global.json 的精确 SDK 版本（锁文件含 SDK 隐式包版本，SDK 漂移即 NU1004）。
-      - uses: actions/setup-dotnet@v6
-      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: haoyue_desktop/pnpm-lock.yaml
+          package-manager-cache: false
       - name: Install desktop dependencies
         working-directory: haoyue_desktop
         run: pnpm install --frozen-lockfile
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.98.1
           components: rustfmt, clippy
       - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: haoyue_desktop/src-tauri -> target
+          lookup-only: true
       - name: Build desktop installers
         run: python build.py --platform windows --target all --use-current-version --skip-install
       - name: Build Rust shell installer (Tauri NSIS)
         # runtime/win-x64 已由上一步 build.py 发布到 haoyue_desktop/runtime；pnpm desktop:rust:dist
         # 生成 CPU 精简 runtime-slim/win-x64（剔除 cuda12 原生后端）供安装器打包，并把 cuda12
         # 单独打成 Haoyue-Cuda12-Extension-<版本>-win-x64.zip 作为按需下载资产（应用内「关于」安装）。
+        # 配置签名证书时编译期启用安装器签名强制校验；配置仓库变量 HAOYUE_OFFICIAL_MIRROR_BASE
+        # 时把自有对象存储/CDN 作为应用内下载的优先镜像（替代第三方兼容镜像）。
         working-directory: haoyue_desktop
+        env:
+          HAOYUE_REQUIRE_SIGNED_UPDATE: ${{ secrets.WINDOWS_CSC_LINK != '' && '1' || '' }}
+          HAOYUE_OFFICIAL_MIRROR_BASE: ${{ vars.HAOYUE_OFFICIAL_MIRROR_BASE }}
         run: pnpm desktop:rust:dist
       - name: Smoke test Rust shell installer (silent install + launch + uninstall)
         shell: pwsh
@@ -195,7 +211,7 @@ jobs:
           if ($proc.HasExited) { Write-Error "desktop app exited within 30s of launch (exit code $($proc.ExitCode))" }
           Write-Host "desktop app alive after 30s (pid $($proc.Id)) — smoke passed"
           Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-windows
           path: dist/desktop-win/*
@@ -209,17 +225,18 @@ jobs:
       ELECTRON_MIRROR: https://github.com/electron/electron/releases/download/
       ELECTRON_BUILDER_BINARIES_MIRROR: https://github.com/electron-userland/electron-builder-binaries/releases/download/
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # 跟随 global.json 的精确 SDK 版本（锁文件含 SDK 隐式包版本，SDK 漂移即 NU1004）。
-      - uses: actions/setup-dotnet@v6
-      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: haoyue_desktop/pnpm-lock.yaml
+          package-manager-cache: false
       - name: Install desktop dependencies
         working-directory: haoyue_desktop
         run: pnpm install --frozen-lockfile
@@ -229,7 +246,7 @@ jobs:
         run: |
           mkdir -p dist/desktop-linux
           cp publish/Haoyue-*.tar.gz publish/Haoyue-*.deb publish/Haoyue-*.rpm dist/desktop-linux/
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-linux
           path: dist/desktop-linux/*
@@ -242,19 +259,31 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: dist
           merge-multiple: true
+      - name: Generate CycloneDX SBOM
+        run: python3 tools/generate_sbom.py --output dist/sbom.cdx.json
       - name: Generate SHA256SUMS.txt
         working-directory: dist
         run: |
           sha256sum * > /tmp/SHA256SUMS.txt
           mv /tmp/SHA256SUMS.txt .
           cat SHA256SUMS.txt
+      - name: Attest release artifacts (SLSA build provenance)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "${{ github.ref_name }}" --title "Haoyue ${{ github.ref_name }}" --generate-notes dist/*
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release create "$RELEASE_TAG" --title "Haoyue $RELEASE_TAG" --generate-notes dist/*

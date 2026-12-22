@@ -664,12 +664,12 @@ fn cleanup_new_file_if_empty(directory: &Path, patch: &RevertDiffItem) {
     if !created_file_marker_matches(&patch.diff) {
         return;
     }
-    if let Ok(target) = resolve_patch_target(directory, &patch.file_path) {
-        if let Ok(metadata) = fs::metadata(&target) {
-            if metadata.is_file() && metadata.len() == 0 {
-                let _ = fs::remove_file(&target);
-            }
-        }
+    if let Ok(target) = resolve_patch_target(directory, &patch.file_path)
+        && let Ok(metadata) = fs::metadata(&target)
+        && metadata.is_file()
+        && metadata.len() == 0
+    {
+        let _ = fs::remove_file(&target);
     }
 }
 
@@ -853,10 +853,12 @@ mod tests {
         assert!(kinds.contains(&"AWS 访问密钥"));
         assert!(kinds.contains(&"口令赋值"));
         assert!(kinds.contains(&"API 密钥/令牌"));
-        assert!(result
-            .findings
-            .iter()
-            .all(|f| !f.file.contains("node_modules")));
+        assert!(
+            result
+                .findings
+                .iter()
+                .all(|f| !f.file.contains("node_modules"))
+        );
         let aws = result
             .findings
             .iter()

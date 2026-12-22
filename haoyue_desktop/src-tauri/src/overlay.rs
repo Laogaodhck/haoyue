@@ -107,8 +107,8 @@ pub fn handle_escape_pressed(app: &AppHandle) {
         let registry = state.hotkeys.lock().unwrap();
         let shared = registry.escape_session.clone();
         drop(registry);
-        let current = shared.lock().unwrap().clone();
-        current
+
+        shared.lock().unwrap().clone()
     };
     hide_overlay(app, true);
     if let Some(session_id) = session_id {
@@ -168,10 +168,8 @@ pub fn schedule_hide_overlay(app: &AppHandle) {
                 true
             }
         };
-        if still_inactive {
-            if let Some(window) = app_handle.get_webview_window(OVERLAY_LABEL) {
-                let _ = window.hide();
-            }
+        if still_inactive && let Some(window) = app_handle.get_webview_window(OVERLAY_LABEL) {
+            let _ = window.hide();
         }
     });
     state.overlay.lock().unwrap().hide_timer = Some(timer);

@@ -4,6 +4,16 @@
 
 ## [未发布]
 
+### 工程护栏与架构加固（技术栈改进建议 P1/P2/P3 全部落地）
+
+- **Rust 命令层模块化与统一错误类型**：将 925 行单文件 `commands.rs` 按领域拆为 `commands/` 下 `mod.rs`、`error.rs`、`app.rs`、`update.rs`、`system.rs`、`assets_cmd.rs`、`project_cmd.rs`、`browser_cmd.rs`、`daemon_cmd.rs`（仍为 71 个 Tauri 命令，`commands::*` 导出路径不变）；新增 `CommandError` / `CommandResult<T>`（IPC 仍序列化为字符串，前端无感知），统一 20 处命令错误签名。Rust 升级到 `edition = "2024"`，新增根目录 `rust-toolchain.toml` 固定 `1.98.1`，工作流同步固定工具链版本。
+- **更新安装与下载安全加固**：Windows 拉起安装器前用系统 `Get-AuthenticodeSignature` 校验签名——`Valid` 放行、`NotSigned` 仅在构建期未设置 `HAOYUE_REQUIRE_SIGNED_UPDATE=1` 时放行、其余状态一律拒绝；Release 配置签名证书后自动注入该强制开关。镜像解析新增构建期自有源优先：`HAOYUE_OFFICIAL_MIRROR_BASE`（镜像前缀，Release 从仓库变量读取）存在时优先于默认第三方镜像，运行期 `HAOYUE_DOWNLOAD_MIRRORS` 仍可覆盖或禁用；所有源继续以官方资产 `digest` 与 `SHA256SUMS.txt` 校验。
+- **供应链与流水线安全**：新增 `src-tauri/deny.toml`，CI 通过 `cargo-deny` 检查 bans / licenses / sources / advisories；Release 生成 CycloneDX 1.5 SBOM（`tools/generate_sbom.py`，覆盖 pnpm / Cargo / NuGet 锁文件，`dist/sbom.cdx.json` 纳入 `SHA256SUMS.txt`）并通过 `actions/attest-build-provenance` 产出构建来源证明；全部工作流的第三方 Action 固定到 40 位 commit SHA，checkout 关闭凭据持久化（`persist-credentials: false`），补齐最小权限，修复 Release 标签拼入脚本的模板注入；新增 `workflows` CI 作业运行 `actionlint` 与 `zizmor`。
+- **契约防漂移与前端样式拆分**：`generate-contract.mjs --check` 校验契约快照；新增 `check-tauri-contract.mjs`（`pnpm guard:tauri-contract`）校验「`generate_handler!` 注册 ↔ `#[tauri::command]` 实现 ↔ `tauri-bridge.ts` invoke」三方一致（71 注册 / 61 桥接 / 71 实现）；`styles.css`（8576 行）拆为入口 + `styles/01-tokens.css` 至 `11-responsive.css`，单文件样式预算由 9000 下调至 2000（最大文件 1902 行），`App.vue` 维持 1833 行 / 预算 1850。
+- **数据层与可观测性**：daemon 日志新增 `AsyncLocal` 关联 ID，RPC 分发日志统一前缀 `[cid=...]` 并记录 RPC 失败异常；SQLite 新增在线 `BackupTo`（`BackupDatabase` + `PRAGMA integrity_check`）；WebServer 连接字符串显式配置 `Mode=ReadWriteCreate` / 连接池 / 外键 / 超时，迁移后设置 `journal_mode=WAL`、`synchronous=NORMAL`、`busy_timeout=10000`、`foreign_keys=ON`。
+- **N-1 → N 升级冒烟工作流**：新增 `haoyue_desktop/scripts/upgrade-smoke.ps1` 与 `.github/workflows/desktop-upgrade-smoke.yml`（手动指定版本或每周自动取最近两个正式版），下载并校验 SHA-256 后静默安装旧版 → 断言版本与 Runtime 拉起 → 原位安装新版 → 再断言 → 卸载。
+- **测试**：Rust `cargo test` 105 → 106（新增安装器签名判定测试）；`haoyue_tests` 1433 → 1435（新增 `DatabaseMaintenanceTests` 与日志关联 ID 测试）；Vitest 保持 643 用例 / 78 文件；`cargo fmt` / `clippy -D warnings` / `pnpm lint` / `pnpm typecheck` / `pnpm build` 与 `cargo deny check bans licenses sources`（本地离线）均通过，`zizmor` clean；`cargo deny` advisories 需在 CI 联网拉取 RustSec 数据库。
+
 ## [1.3.52] - 2026-12-21
 
 ### 桌面端 Rust / Tauri 2 原生壳

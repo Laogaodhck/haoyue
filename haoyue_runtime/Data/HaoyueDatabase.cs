@@ -33,6 +33,33 @@ public sealed class HaoyueDatabase
 
     public string FilePath { get; }
 
+    /// <summary>
+    /// 使用 SQLite 在线备份 API 生成一致性快照（源库在 WAL 模式下运行中也可安全备份）。
+    /// 写入完成后执行 <c>PRAGMA integrity_check</c>，结果不是 <c>ok</c> 时抛错，避免留下损坏备份。
+    /// 供手动备份/升级前快照/恢复演练复用，Runtime 与 WebServer 的 SQLite 维护策略保持一致。
+    /// </summary>
+    public void BackupTo(string destinationPath)
+    {
+        var target = Path.GetFullPath(destinationPath);
+        var directory = Path.GetDirectoryName(target);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        var destinationConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = target,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        }.ToString();
+        using var source = OpenConnection();
+        using var destination = new SqliteConnection(destinationConnectionString);
+        destination.Open();
+        source.BackupDatabase(destination);
+        using var check = destination.CreateCommand();
+        check.CommandText = "PRAGMA integrity_check;";
+        var result = check.ExecuteScalar()?.ToString();
+        if (!string.Equals(result, "ok", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"SQLite 备份完整性校验失败：{result}");
+    }
+
     public SqliteConnection OpenConnection()
     {
         var connection = new SqliteConnection(_connectionString);

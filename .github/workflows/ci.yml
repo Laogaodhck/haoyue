@@ -9,20 +9,25 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   dotnet:
     name: .NET build & test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       # 不指定 dotnet-version：setup-dotnet 读仓库根的 global.json（精确版本 + rollForward: disable）。
       # 原因：锁文件记录了 SDK **隐式注入**的两个包版本（Microsoft.NET.ILLink.Tasks、
       # Microsoft.AspNetCore.App.Internal.Assets），它们跟 SDK 捆绑的运行时补丁号绑定
       # （SDK 10.0.401 → 运行时 10.0.12 → 这两个包也是 10.0.12）。CI 用 10.0.x 拉到更新补丁，
       # 它们会变成 10.0.13，--locked-mode 直接 NU1004。升级 SDK 的姿势见 RELEASING.md。
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
       - name: Cache NuGet packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
@@ -82,7 +87,7 @@ jobs:
           /p:ThresholdType=line%2Cbranch
           /p:ThresholdStat=total
       - name: Upload coverage
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dotnet-coverage
           path: coverage/*.cobertura.xml
@@ -104,10 +109,12 @@ jobs:
     name: Linux build & test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
       - name: Cache NuGet packages
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
@@ -120,7 +127,7 @@ jobs:
         run: dotnet build Haoyue.slnx -c Release --no-restore
       - name: Test
         run: dotnet test Haoyue.slnx -c Release --no-build
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: TS SDK integration test
@@ -133,8 +140,10 @@ jobs:
     name: Connector server tests (python)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.13'
       - name: Install pytest
@@ -159,17 +168,23 @@ jobs:
       run:
         working-directory: haoyue_desktop
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: haoyue_desktop/pnpm-lock.yaml
       - name: Install
         run: pnpm install --frozen-lockfile
+      - name: Check daemon contract generation is in sync
+        run: pnpm contract:check
+      - name: Check Tauri command/bridge parity
+        run: pnpm guard:tauri-contract
       - name: Audit production dependencies
         # 只对生产依赖设 high 门槛（dev 链的告警不阻塞），发现高危即 CI 失败。
         # 固定 npm 官方源（镜像源无 audit 端点）；pnpm 的失败输出已包含 GHSA 链接与
@@ -191,11 +206,12 @@ jobs:
       - name: Typecheck & build
         run: pnpm build
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.98.1
           components: rustfmt, clippy
       - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: haoyue_desktop/src-tauri -> target
       - name: Prepare runtime placeholder for tauri-build
@@ -207,6 +223,13 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - name: Rust clippy (deny warnings)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+      - name: Rust supply-chain deny (licenses / bans / sources / advisories)
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Run cargo-deny
+        working-directory: haoyue_desktop/src-tauri
+        run: cargo deny check bans licenses sources advisories
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: E2E smoke (Playwright Electron)
@@ -232,22 +255,25 @@ jobs:
       run:
         working-directory: haoyue_desktop
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: haoyue_desktop/pnpm-lock.yaml
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: 1.98.1
           components: rustfmt, clippy
       - name: Cache Rust build
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: haoyue_desktop/src-tauri -> target
       - name: Install desktop dependencies
@@ -312,7 +338,7 @@ jobs:
           if (Test-Path (Join-Path $dir "uninstall.exe")) {
             Start-Process -FilePath (Join-Path $dir "uninstall.exe") -ArgumentList "/S" -Wait
           }
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: desktop-rust-windows
           path: |
@@ -327,12 +353,14 @@ jobs:
     runs-on: windows-latest
     if: github.event_name == 'push'
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: pnpm
@@ -359,3 +387,18 @@ jobs:
           if ($proc.HasExited) { Write-Error "desktop app exited within 30s of launch (exit code $($proc.ExitCode))" }
           Write-Host "desktop app alive after 30s (pid $($proc.Id)) — smoke passed"
           Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+  workflows:
+    name: Workflow lint (actionlint + zizmor)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - name: Install zizmor
+        run: python -m pip install --quiet zizmor==1.33.1
+      - name: Audit GitHub Actions workflows (zizmor)
+        run: zizmor --persona regular .github/workflows

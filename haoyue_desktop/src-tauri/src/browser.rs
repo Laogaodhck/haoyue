@@ -232,12 +232,11 @@ fn emit_blocked(app: &AppHandle, url: &str, reason: &str) {
 }
 
 fn current_rules(app: &AppHandle) -> Vec<crate::web_guard::WebRule> {
-    let rules = {
+    {
         let state = app.state::<AppState>();
-        let cached = state.web_rules.lock().unwrap().clone();
-        cached
-    };
-    rules
+
+        state.web_rules.lock().unwrap().clone()
+    }
 }
 
 fn set_error(app: &AppHandle, url: &str, reason: String) {
@@ -372,10 +371,10 @@ mod native_history {
             }
             // 页内 history.pushState/replaceState 不会触发 page load，用 WebView2 的 Source
             // 修正地址栏当前条目，避免地址栏停留在旧 URL。
-            if let Some(url) = source {
-                if update_history_url(&mut guard, url) {
-                    changed = true;
-                }
+            if let Some(url) = source
+                && update_history_url(&mut guard, url)
+            {
+                changed = true;
             }
             changed
         };

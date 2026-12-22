@@ -458,9 +458,11 @@ mod tests {
         let preview = preview_docx(&files(&[("word/document.xml", xml)])).unwrap();
         assert_eq!(preview.kind, "html");
         assert!(preview.content.contains("<h1>标题 &amp; 概览</h1>"));
-        assert!(preview
-            .content
-            .contains("<p>正文 &lt;script&gt;alert(1)&lt;/script&gt;</p>"));
+        assert!(
+            preview
+                .content
+                .contains("<p>正文 &lt;script&gt;alert(1)&lt;/script&gt;</p>")
+        );
         assert!(!preview.content.contains("<script>"));
         assert!(preview.content.contains("<h1>封面</h1>"));
         assert_eq!(preview.content.matches("<p>").count(), 1);
@@ -490,9 +492,11 @@ mod tests {
         ]))
         .unwrap();
         assert!(preview.content.contains("<h4>工作表 1</h4>"));
-        assert!(preview
-            .content
-            .contains("<tr><td>共享</td><td></td><td>内联 &amp; 文本</td></tr>"));
+        assert!(
+            preview
+                .content
+                .contains("<tr><td>共享</td><td></td><td>内联 &amp; 文本</td></tr>")
+        );
         assert!(preview.content.contains("<tr><td></td><td>42</td></tr>"));
     }
 

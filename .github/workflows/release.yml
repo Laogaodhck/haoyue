@@ -119,6 +119,10 @@ jobs:
         with:
           workspaces: haoyue_desktop/src-tauri -> target
           lookup-only: true
+      - name: Prepare runtime placeholder for tauri-build
+        # tauri.windows.conf.json 声明的 resources 在编译期必须存在；本作业只做 fmt/clippy/test，不产出真实 Runtime。
+        working-directory: haoyue_desktop
+        run: node -e "const fs=require('fs');for(const d of ['runtime/win-x64','runtime-slim/win-x64'])fs.mkdirSync(d,{recursive:true})"
       - name: Rust verify (fmt/clippy/test)
         working-directory: haoyue_desktop/src-tauri
         run: |

@@ -30,6 +30,7 @@ public sealed partial class Agent
         public required bool ReadOnlyMode { get; init; }
         public required CancellationToken Ct { get; init; }
         public required string? SkillTriggerContext { get; init; }
+    public string? AutoRecallContext { get; init; }
 
         public readonly Stopwatch Clock = Stopwatch.StartNew();
         public bool Mutated;
@@ -246,7 +247,7 @@ public sealed partial class Agent
         {
             s.CachedSystemPrompt = await ComposeSystemPromptAsync(
                 s.Workspace, model, tools, effectiveNetworkEnabled, s.SkillTriggerContext, expertId, s.Ct,
-                s.Session.Header.Id, s.Session.Messages.Count <= 1).ConfigureAwait(false);
+                s.Session.Header.Id, s.Session.Messages.Count <= 1, s.UserMessage.Text).ConfigureAwait(false);
             s.CachedToolSchemaTokens = ContextPlanner.EstimateToolTokens(
                 tools.Select(t => new ToolDefinition(t.Name, t.Description, t.ParameterSchema)).ToList());
             s.CachedPromptKey = promptKey;
@@ -260,9 +261,10 @@ public sealed partial class Agent
         var calibration = TokenCalibration(model);
         // M-C: 视觉回合只保留最近的图（去重 + 总量/token 预算），不再把全部
         // 历史截图每步重传——延迟/费用随会话线性增长的核心缺口。
-        var source = requiresVision
+        IReadOnlyList<ChatMessage> source = requiresVision
             ? PruneVisionHistory(s.Session.Messages, VisionImageTokenBudget(model))
             : WithoutImages(s.Session.Messages);
+        source = InjectAutoRecallContext(source, s.UserMessage, s.AutoRecallContext);
         var history = ContextPlanner.FitToWindow(
             source, model.Model, systemPrompt, windowCeiling, calibration, s.CachedToolSchemaTokens);
         // Context compaction: when plain trimming would have to drop history, first
@@ -293,6 +295,7 @@ public sealed partial class Agent
             source = requiresVision
                 ? PruneVisionHistory(s.Session.Messages, VisionImageTokenBudget(model))
                 : WithoutImages(s.Session.Messages);
+            source = InjectAutoRecallContext(source, s.UserMessage, s.AutoRecallContext);
             history = ContextPlanner.FitToWindow(
                 source, model.Model, systemPrompt, windowCeiling, calibration, s.CachedToolSchemaTokens);
         }

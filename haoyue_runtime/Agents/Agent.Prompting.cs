@@ -16,7 +16,7 @@ public sealed partial class Agent
     private async Task<string> ComposeSystemPromptAsync(
         WorkspaceInfo workspace, ModelInfo model, IReadOnlyList<ITool> tools, bool networkEnabled,
         string? skillTriggerContext = null, string? expertId = null, CancellationToken ct = default,
-        string? sessionId = null, bool isSessionStart = false)
+        string? sessionId = null, bool isSessionStart = false, string? currentInput = null)
     {
         var memory = workspaceManager.LoadMemory(workspace);
         var agentsMd = workspaceManager.LoadAgentInstructions(workspace);
@@ -58,24 +58,29 @@ public sealed partial class Agent
         // turn so the composed-prompt cache stays consistent.
         if (!string.IsNullOrWhiteSpace(skillTriggerContext))
             variables["user_message"] = skillTriggerContext;
+        // 项目事实选择只看当前问题本身，而不是用于技能粘性的多轮窗口：
+        // 多轮窗口里残留的旧话题会稀释当前问题的相关性，导致注入的是「上一轮的事实」。
+        variables["current_input"] = currentInput ?? skillTriggerContext ?? "";
+        variables["expert_id"] = expertId ?? "";
         var context = new PromptRenderContext
         {
             Variables = variables,
             WorkspaceRoot = workspace.Root,
+            Workspace = workspace,
             ProjectKinds = workspace.ProjectKinds,
             WorkspaceConfig = workspace.Config,
+            InjectedBudget = injectedBudget,
         };
         var basePrompt = await promptComposer.ComposeAsync(context, ct).ConfigureAwait(false);
-        // 结构化规则：每回合重新读取，保存后下一回合即生效；标题即「哪些规则生效了」。
+        // 结构化规则与专家身份已注册为稳定槽位贡献（Workspace / System），
+        // 不再拼在 Skill 槽之后——否则每回合技能触发集一变，后面的规则全文也要
+        // 一起重新 prefill，破坏 KV / prompt cache 的最长公共前缀。
+        // 命中记录仍按回合写，供规则使用统计展示。
         var effectiveRules = ManagedRulesStore.Effective(workspace);
         if (effectiveRules.Count > 0)
-        {
-            var rendered = ManagedRulesStore.RenderEffectiveText(workspace);
-            basePrompt += "\n\n## 工作区规则（设置中启用，按优先级排序）\n\n"
-                + ContextPlanner.FitInjectedText(rendered, injectedBudget, label: "rules.json");
             ManagedRulesStore.RecordHits(workspace, effectiveRules.Select(rule => rule.Id), sessionId);
-        }
         // 会话开始钩子：首回合注入上下文；失败一律按告警处理，不阻断会话。
+        // 放在提示词最尾部（动态区），只在首回合出现，不影响后续回合的稳定前缀。
         if (isSessionStart && sessionId is { Length: > 0 })
         {
             try
@@ -102,19 +107,6 @@ public sealed partial class Agent
             {
                 // 钩子是增强能力：任何异常都不应阻止会话开始。
             }
-        }
-        var expert = ExpertCatalog.Find(expertId);
-        if (expert is not null)
-        {
-            basePrompt += $"""
-
-## 专家模式
-
-你现在以「{expert.Avatar} {expert.Name}（{expert.Id}）」的专家身份与用户协作，该身份优先于默认人格。
-以下是此专家的角色设定与工作准则：
-
-{expert.Prompt.Trim()}
-""";
         }
         return basePrompt;
     }

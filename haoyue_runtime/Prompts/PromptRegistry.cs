@@ -1,14 +1,17 @@
+using Haoyue.Runtime.Workspaces;
+
 namespace Haoyue.Runtime.Prompts;
 
 /// <summary>Composition order of the final system prompt.</summary>
 /// <remarks>
-/// Slot order doubles as cache-stability order. The Skill slot is the ONLY segment
-/// whose content changes turn-to-turn (trigger gating + declare_skill), so it must
-/// come LAST: a change then invalidates only the skill segment itself, while the
-/// stable prefix (system → developer → workspace → tool schemas → memory) — by far
-/// the largest chunk, the tool manifest alone is thousands of tokens — keeps its
-/// KV/prompt-cache prefix across turns. Skills placed mid-prompt re-prefilled the
-/// entire tool schema and memory on every trigger-set change.
+/// Slot order doubles as cache-stability order. The stable prefix is
+/// System → Developer → Workspace (incl. rules / AGENTS.md) → Tool → Memory.
+/// Two trailing slots may vary without touching that prefix:
+///   • Skill — trigger-gated skill catalog/bodies and declared skills;
+///   • Turn — per-turn dynamic context (project facts selected from the current
+///     message). Keeping dynamic facts AFTER the stable memory block means a turn
+///     with different facts only invalidates the tail, not the multi-thousand-token
+///     tool manifest + memory prefix.
 /// </remarks>
 public enum PromptSlot
 {
@@ -18,6 +21,7 @@ public enum PromptSlot
     Tool = 4,
     Memory = 5,
     Skill = 6,
+    Turn = 7,
 }
 
 /// <summary>Context handed to prompt contributors when the final prompt is assembled.</summary>
@@ -25,8 +29,11 @@ public sealed class PromptRenderContext
 {
     public required IReadOnlyDictionary<string, string> Variables { get; init; }
     public string? WorkspaceRoot { get; init; }
+    public WorkspaceInfo? Workspace { get; init; }
     public IReadOnlyList<string> ProjectKinds { get; init; } = [];
     public Configuration.WorkspaceConfig? WorkspaceConfig { get; init; }
+    /// <summary>Per-fragment token budget used by injected rules/memory/instructions.</summary>
+    public int InjectedBudget { get; init; } = Agents.ContextPlanner.MaxInjectedFragmentTokens;
 }
 
 /// <summary>One source of prompt text (system file, skill, MCP server, memory…).</summary>
@@ -150,6 +157,7 @@ public sealed class PromptComposer(IPromptProvider prompts, IPromptRegistry regi
                 PromptSlot.Skill => 30,
                 PromptSlot.Tool => 20,
                 PromptSlot.Memory => 40,
+                PromptSlot.Turn => 45,
                 _ => 0,
             };
 }

@@ -525,13 +525,14 @@ public sealed class FactsStore
     /// <summary>注入用的事实选择结果：选中集、活跃总数与本批上限。</summary>
     public sealed record FactSelection(IReadOnlyList<FactEntry> Facts, int ActiveTotal, int TopK);
 
+    /// <summary>
+    /// 事实检索/冲突判定共用的词项切分。早期版本只按空格与标点切分，整句中文
+    /// （「数据库连接怎么配置」）会变成一个词，与中文事实几乎零重合——事实注入
+    /// 命中率因此退化成「按置信度补位」。现统一复用 <see cref="KnowledgeSearchRanker.ExtractTerms"/>
+    /// （FormKC + 去问句填充词 + 有意义二元切片），中英文自然句都能按内容词重合。
+    /// </summary>
     internal static IReadOnlyList<string> Tokenize(string text) =>
-        text.ToLowerInvariant()
-            .Split([.. new[] { ' ', '\t', '\n', '\r', ',', '，', '。', '、', ';', '；', ':', '：', '(', ')', '"', '\'' }],
-                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(token => token.Length > 0)
-            .Distinct()
-            .ToList();
+        KnowledgeSearchRanker.ExtractTerms(text);
 
     private static List<FactEntry> Load(string root)
     {

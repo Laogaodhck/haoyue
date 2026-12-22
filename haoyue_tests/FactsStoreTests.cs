@@ -180,6 +180,20 @@ public sealed class FactsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SelectForInjection_ChineseQuestion_MatchesUnspacedFact()
+    {
+        _store.Add(_dir, "数据库连接字符串在 appsettings.json 的 ConnectionStrings 节点配置", "database", confidence: 0.9);
+        _store.Add(_dir, "前端依赖统一用 pnpm 安装", "frontend", confidence: 0.9);
+        _store.Add(_dir, "回答尽量简洁", "style", confidence: 0.95);
+
+        // 中文整句没有空格：旧分词会把整句当成一个词，与事实零重合而退回按置信度补位。
+        var selection = _store.SelectForInjection(_dir, "请问数据库连接应该怎么配置？", topK: 1);
+
+        var picked = Assert.Single(selection.Facts);
+        Assert.Equal("数据库连接字符串在 appsettings.json 的 ConnectionStrings 节点配置", picked.Content);
+    }
+
+    [Fact]
     public void SelectForInjection_WithoutQuery_FallsBackToConfidenceOrder()
     {
         _store.Add(_dir, "低置信推断", confidence: 0.4);

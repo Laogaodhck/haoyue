@@ -229,9 +229,21 @@ public static class KnowledgeTuning
         {
             if (!File.Exists(path)) return (false, [], new FileStamp(DateTime.MinValue, 0));
             var stamp = StatOf(path);
-            var entries = new Dictionary<string, string[]>(StringComparer.Ordinal);
-            foreach (var rawLine in File.ReadAllLines(path, Encoding.UTF8))
-            {
+                var entries = new Dictionary<string, string[]>(StringComparer.Ordinal);
+                // 共享读：外部编辑器或测试正在写同义词文件时，不能因为本线程读文件
+                // 独占句柄而让写方收到 IOException（Windows 下 File.ReadAllLines 默认
+                // 只允许其他读者共享，不允许写者进入）。
+                string[] lines;
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                           FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    var list = new List<string>();
+                    while (reader.ReadLine() is { } line) list.Add(line);
+                    lines = [.. list];
+                }
+                foreach (var rawLine in lines)
+                {
                 var line = rawLine.Trim();
                 if (line.Length == 0 || line.StartsWith('#')) continue;
 
@@ -295,5 +307,10 @@ public static class KnowledgeTuning
         ["密钥"] = ["key"],
         ["乱码"] = ["编码"],
         ["编码"] = ["乱码"],
+        ["位置"] = ["目录", "路径", "地址"],
+        ["目录"] = ["路径", "位置"],
+        ["路径"] = ["目录", "位置"],
+        ["pnpm"] = ["包管理", "包管理器"],
+        ["npm"] = ["包管理", "包管理器"],
     };
 }

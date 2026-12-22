@@ -55,55 +55,200 @@ public static class KnowledgeSearchRanker
         return false;
     }
 
-    /// <summary>Normalizes the query, expands synonyms and slices CJK words into bigrams.</summary>
+    private static readonly char[] QuerySeparators =
+        [' ', '\t', '\n', '\r', ',', '，', '。', '?', '？', '!', '！', '、', ';', '；', '：',
+         '(', ')', '（', '）', '[', ']', '【', '】', '{', '}', '“', '”', '"', '\'', '‘', '’', '《', '》'];
+
+    /// <summary>
+    /// Chinese question/filler phrases stripped before tokenization. Without this,
+    /// a polite question like 「连接字符串应该怎么配置」 spends half its bigrams on
+    /// 「怎么」「应该」 and any entry mentioning those fillers ties with the real answer.
+    /// Longest phrases are matched first so 「怎么办」 is not split into 「怎么」+「办」.
+    /// </summary>
+    private static readonly string[] CjkStopPhrases =
+    [
+        "什么时候", "为什么", "怎么样", "怎么办", "是不是", "有没有", "有哪些", "是什么", "在哪里", "的时候",
+        "怎么", "如何", "怎样", "什么", "哪里", "哪个", "哪些", "请问", "是否", "能否", "可以",
+        "应该", "需要", "一下", "这个", "那个", "这些", "那些", "我们", "你们", "他们", "帮我",
+        "告诉", "说明", "介绍", "解释", "关于", "对于", "以及", "或者", "但是", "因为", "所以",
+        "怎么做", "怎么做", "该如何",
+    ];
+
+    /// <summary>Standalone CJK/English filler tokens ignored when they are a whole word.</summary>
+    private static readonly HashSet<string> StopWords = new(StringComparer.Ordinal)
+    {
+        "的", "了", "呢", "吧", "啊", "呀", "吗", "么", "着", "过", "和", "与", "及", "或", "在", "是",
+        "有", "把", "被", "给", "让", "对", "就", "也", "都", "还", "很", "太", "更", "最", "不", "没",
+        "a", "an", "the", "is", "are", "was", "were", "be", "to", "of", "in", "on", "for", "and", "or",
+        "how", "what", "why", "where", "which", "can", "could", "should", "would", "do", "does", "did",
+        "i", "we", "you", "it", "this", "that", "with", "from", "about", "me", "please", "there",
+    };
+
+    /// <summary>Bigrams made purely of question scaffolding — never emitted as tokens.</summary>
+    private static readonly HashSet<string> StopBigrams = new(StringComparer.Ordinal)
+    {
+        "怎么", "么办", "么样", "如何", "怎样", "什么", "哪里", "哪个", "哪些", "是否", "能否", "可以",
+        "应该", "需要", "一下", "这个", "那个", "这些", "那些", "我们", "你们", "他们", "请问", "告诉",
+        "说明", "介绍", "解释", "关于", "对于", "以及", "或者", "但是", "因为", "所以", "时候", "多少",
+        "是不是", "有没有", "有哪些", "是什么", "在哪里", "为什么", "怎么样", "怎么办",
+    };
+
+    private static readonly HashSet<char> TrailingParticles = ['的', '了', '呢', '吧', '啊', '呀', '吗', '么'];
+
+    /// <summary>Splits normalized text on whitespace and sentence punctuation, keeping URL/path/code characters intact.</summary>
+    internal static IReadOnlyList<string> SplitQueryWords(string normalized) =>
+        normalized.Split(QuerySeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>Strips leading/trailing modal particles from a segment ("配置的" → "配置").</summary>
+    private static string TrimParticles(string segment)
+    {
+        var start = 0;
+        var end = segment.Length;
+        while (start < end && TrailingParticles.Contains(segment[start])) start++;
+        while (end > start && TrailingParticles.Contains(segment[end - 1])) end--;
+        return segment[start..end];
+    }
+
+    /// <summary>Splits a CJK word around question/filler phrases, yielding the content-bearing segments.</summary>
+    private static IReadOnlyList<string> SplitCjkSegments(string word)
+    {
+        var segments = new List<string>();
+        var current = new StringBuilder();
+        var i = 0;
+        while (i < word.Length)
+        {
+            string? matched = null;
+            foreach (var phrase in CjkStopPhrases)
+            {
+                if (i + phrase.Length <= word.Length && word.AsSpan(i, phrase.Length).SequenceEqual(phrase))
+                {
+                    matched = phrase;
+                    break;
+                }
+            }
+            if (matched is not null)
+            {
+                if (current.Length > 0)
+                {
+                    segments.Add(current.ToString());
+                    current.Clear();
+                }
+                i += matched.Length;
+            }
+            else
+            {
+                current.Append(word[i]);
+                i++;
+            }
+        }
+        if (current.Length > 0) segments.Add(current.ToString());
+        return segments;
+    }
+
+    /// <summary>Meaningful CJK bigrams of one segment; stop bigrams and non-CJK slices are skipped.</summary>
+    private static IEnumerable<string> CjkBigrams(string segment)
+    {
+        for (var i = 0; i + 2 <= segment.Length; i++)
+        {
+            var gram = segment.Substring(i, 2);
+            if (!ContainsCjk(gram) || StopBigrams.Contains(gram)) continue;
+            yield return gram;
+        }
+    }
+
+    /// <summary>
+    /// Normalizes the query, splits on sentence punctuation, removes question/filler
+    /// phrases and merges synonyms. Every meaningful segment and CJK bigram becomes its
+    /// OWN token, so coverage is real: a long question now needs most of its content
+    /// terms to match instead of one common bigram counting as a full hit.
+    /// </summary>
     public static IReadOnlyList<KnowledgeQueryToken> BuildTokens(string? query)
     {
         var normalized = Normalize(query);
         if (normalized.Length == 0) return [];
 
-        var rawTokens = normalized.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var synonyms = KnowledgeTuning.Synonyms;
         var tokens = new List<KnowledgeQueryToken>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var raw in rawTokens)
+        void Emit(string term, bool allowFuzzy)
         {
-            var exact = new List<string>();
+            if (term.Length == 0 || StopWords.Contains(term) || StopBigrams.Contains(term)) return;
+            if (!seen.Add(term)) return;
+
+            var exact = new List<string> { term };
             var fuzzy = new List<string>();
+            if (allowFuzzy && term.Length >= 2 && term.Length <= 8) fuzzy.Add(term);
 
-            // The raw word plus its synonyms are matched as whole strings…
-            var words = new List<string> { raw };
-            if (synonyms.TryGetValue(raw, out var rawSynonyms)) words.AddRange(rawSynonyms);
-
-            foreach (var word in words)
+            if (synonyms.TryGetValue(term, out var termSynonyms))
             {
-                if (word.Length == 0) continue;
-                if (seen.Add("e:" + word)) exact.Add(word);
-                if (word.Length >= 2 && word.Length <= 8 && seen.Add("f:" + word)) fuzzy.Add(word);
-
-                // …while multi-char CJK words are additionally sliced into
-                // sliding 2-char bigrams so partial question phrasing ("怎么",
-                // "如何" interrupting) still matches entry substrings. Bigrams
-                // also get synonym expansion — "登入失败" slices into "登入",
-                // which then also matches "登录" titles with title weight.
-                if (word.Length > 2 && ContainsCjk(word))
+                foreach (var synonym in termSynonyms)
                 {
-                    for (var i = 0; i + 2 <= word.Length; i++)
-                    {
-                        var gram = word.Substring(i, 2);
-                        if (seen.Add("e:" + gram)) exact.Add(gram);
-                        if (synonyms.TryGetValue(gram, out var gramSynonyms))
-                        {
-                            foreach (var synonym in gramSynonyms)
-                                if (seen.Add("e:" + synonym)) exact.Add(synonym);
-                        }
-                    }
+                    if (synonym.Length == 0) continue;
+                    if (!exact.Contains(synonym, StringComparer.Ordinal)) exact.Add(synonym);
+                    if (allowFuzzy && synonym.Length >= 2 && synonym.Length <= 8
+                        && !fuzzy.Contains(synonym, StringComparer.Ordinal))
+                        fuzzy.Add(synonym);
                 }
             }
+            tokens.Add(new KnowledgeQueryToken(exact, fuzzy));
+        }
 
-            if (exact.Count > 0) tokens.Add(new KnowledgeQueryToken(exact, fuzzy));
+        foreach (var raw in SplitQueryWords(normalized))
+        {
+            if (raw.Length == 0 || StopWords.Contains(raw)) continue;
+
+            if (ContainsCjk(raw) && raw.Length > 2)
+            {
+                var segments = SplitCjkSegments(raw)
+                    .Select(TrimParticles)
+                    .Where(segment => segment.Length > 0)
+                    .ToList();
+                if (segments.Count == 0) continue;
+                foreach (var segment in segments)
+                {
+                    if (StopWords.Contains(segment)) continue;
+                    Emit(segment, allowFuzzy: true);
+                    if (!ContainsCjk(segment) || segment.Length <= 2) continue;
+                    foreach (var bigram in CjkBigrams(segment))
+                        Emit(bigram, allowFuzzy: false);
+                }
+            }
+            else
+            {
+                Emit(raw, allowFuzzy: true);
+            }
         }
         return tokens;
+    }
+
+    /// <summary>
+    /// Shared symmetric term extraction for relevance scoring outside knowledge search
+    /// (project facts, conflict detection): normalized words + stopword-free CJK
+    /// bigrams, so an unspaced Chinese question overlaps a Chinese fact sentence.
+    /// </summary>
+    public static IReadOnlyList<string> ExtractTerms(string? text)
+    {
+        var normalized = Normalize(text);
+        if (normalized.Length == 0) return [];
+
+        var terms = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in SplitQueryWords(normalized))
+        {
+            if (raw.Length == 0 || StopWords.Contains(raw)) continue;
+            terms.Add(raw);
+            if (!ContainsCjk(raw) || raw.Length <= 2) continue;
+
+            foreach (var segment in SplitCjkSegments(raw).Select(TrimParticles))
+            {
+                if (segment.Length == 0 || StopWords.Contains(segment)) continue;
+                terms.Add(segment);
+                if (!ContainsCjk(segment) || segment.Length <= 2) continue;
+                foreach (var bigram in CjkBigrams(segment))
+                    if (!StopWords.Contains(bigram)) terms.Add(bigram);
+            }
+        }
+        return terms.ToList();
     }
 
     /// <summary>

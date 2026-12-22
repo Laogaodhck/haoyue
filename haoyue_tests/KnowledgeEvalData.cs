@@ -63,6 +63,18 @@ internal static class KnowledgeEvalData
         ("F-负例", "完全无关的查询词组", []),
         // G: typos handled by the edit-distance fallback on title/tags.
         ("G-错别字", "pinpm", ["包管理约定"]),
+        // H: polite / natural long questions — filler phrases must not dilute coverage.
+        ("H-自然长问句", "请问数据库连接字符串应该怎么配置？", ["数据库连接"]),
+        ("H-自然长问句", "端口被占用了应该怎么处理", ["端口冲突"]),
+        ("H-自然长问句", "怎么把项目发布上线到服务器", ["部署流程"]),
+        ("H-自然长问句", "日志文件一般放在什么位置", ["日志位置"]),
+        ("H-自然长问句", "卸载软件后残留文件怎么清理", ["卸载步骤"]),
+        ("H-自然长问句", "Windows 终端中文乱码如何解决", ["中文编码"]),
+        ("H-自然长问句", "Docker 容器启动失败怎么办", ["部署流程"]),
+        ("H-自然长问句", "安装依赖的时候 pnpm 报错了怎么办", ["包管理约定"]),
+        ("H-自然长问句", "怎么让 GPT 模型 API key 生效", ["API 密钥"]),
+        ("F-负例", "今天天气怎么样", []),
+        ("F-负例", "如何预约会议室", []),
     ];
 
     /// <summary>负例查询（语料里确实没有答案），混合通道必须依旧返回空。</summary>

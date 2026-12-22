@@ -4,6 +4,7 @@ using Haoyue.Runtime.Configuration;
 using Haoyue.Runtime.Coordination;
 using Haoyue.Runtime.Data;
 using Haoyue.Runtime.Events;
+using Haoyue.Runtime.Experts;
 using Haoyue.Runtime.Extensions;
 using Haoyue.Runtime.Mcp;
 using Haoyue.Runtime.Prompts;
@@ -252,6 +253,37 @@ public sealed class HaoyueRuntime : IAsyncDisposable, IDisposable
             return ValueTask.FromResult(prompts.TryGet("builtin/agents_md"));
         }));
 
+        // 结构化规则（设置中启用的优先级规则）：作为 Workspace 稳定槽注入，
+        // 不随技能触发集或当前问题变化。每回合重新读取规则文件，保存后下一回合生效。
+        registry.Register(new PromptContribution("workspace-rules", PromptSlot.Workspace, DegradeRank: 10, Resolver: (ctx, _) =>
+        {
+            if (ctx.Workspace is not { } workspace) return ValueTask.FromResult<string?>(null);
+            var effective = ManagedRulesStore.Effective(workspace);
+            if (effective.Count == 0) return ValueTask.FromResult<string?>(null);
+            var rendered = ManagedRulesStore.RenderEffectiveText(workspace);
+            var text = "\n\n## 工作区规则（设置中启用，按优先级排序）\n\n"
+                + ContextPlanner.FitInjectedText(rendered, ctx.InjectedBudget, label: "rules.json");
+            return ValueTask.FromResult<string?>(text);
+        }));
+
+        // 专家模式身份设定：会话固定，放在 System 稳定槽（此前拼在提示词最尾部，
+        // 技能一变化就会一起失效；现在随稳定前缀一起复用 KV / prompt cache）。
+        registry.Register(new PromptContribution("expert-mode", PromptSlot.System, DegradeRank: 10, Resolver: (ctx, _) =>
+        {
+            var expertId = ctx.Variables.TryGetValue("expert_id", out var id) ? id : null;
+            var expert = ExpertCatalog.Find(expertId);
+            if (expert is null) return ValueTask.FromResult<string?>(null);
+            return ValueTask.FromResult<string?>($"""
+
+## 专家模式
+
+你现在以「{expert.Avatar} {expert.Name}（{expert.Id}）」的专家身份与用户协作，该身份优先于默认人格。
+以下是此专家的角色设定与工作准则：
+
+{expert.Prompt.Trim()}
+""");
+        }));
+
         // Workspace memory (MEMORY.md), injected through the builtin/memory template.
         // Manual mode appends a read-only contract so the user stays the sole editor.
         registry.Register(new PromptContribution("memory", PromptSlot.Memory, DegradeRank: 10, Resolver: (ctx, _) =>
@@ -269,19 +301,23 @@ public sealed class HaoyueRuntime : IAsyncDisposable, IDisposable
         registry.Register(new PromptContribution("knowledge", PromptSlot.Memory, (_, _) =>
             ValueTask.FromResult<string?>(prompts.TryGet("builtin/knowledge")), DegradeRank: 40));
 
-        // 记忆分层·项目事实层（FactsStore）：带来源/置信度/过期时间的短句事实，
-        // 注入排在 MEMORY.md 之后（DegradeRank 11 vs 10，预算紧张时先丢事实层）。
-        // 不再整块灌入：按当前用户消息的相关性取 top-K（无关事实只会稀释提示），
-        // 用户明确给出的事实（source=user）保底带上，选中集同时回写使用信号供衰减用。
-        registry.Register(new PromptContribution("project-facts", PromptSlot.Memory, DegradeRank: 11, Resolver: (ctx, _) =>
+        // 记忆分层·项目事实层（FactsStore）：带来源/置信度/过期时间的短句事实。
+        // 按当前用户消息本身（current_input，而非含旧话题的多轮技能窗口）取 top-K；
+        // 用户明确给出的事实（source=user）保底带上，选中集回写使用信号供衰减用。
+        // 放在 Turn 动态槽（Skill 之后）：事实随问题变化只会让尾部重新 prefill，
+        // 稳定前缀（系统指令 + 工具 schema + MEMORY.md + 技能目录）保持命中缓存。
+        registry.Register(new PromptContribution("project-facts", PromptSlot.Turn, DegradeRank: 11, Resolver: (ctx, _) =>
         {
             if (ctx.WorkspaceRoot is null) return ValueTask.FromResult<string?>(null);
             FactsStore.FactSelection selection;
             try
             {
+                var query = ctx.Variables.TryGetValue("current_input", out var current) && !string.IsNullOrWhiteSpace(current)
+                    ? current
+                    : ctx.Variables.TryGetValue("user_message", out var message) ? message : null;
                 selection = new FactsStore().SelectForInjection(
                     ctx.WorkspaceRoot,
-                    ctx.Variables.TryGetValue("user_message", out var message) ? message : null,
+                    query,
                     configStore.Config.Agent.FactsInjectTopK);
             }
             catch (Exception)

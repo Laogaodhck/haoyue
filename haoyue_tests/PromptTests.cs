@@ -118,6 +118,40 @@ public sealed class PromptTests : IDisposable
     }
 
     [Fact]
+    public async Task Composer_TurnFactsAfterSkill_KeepStablePrefixAcrossTurns()
+    {
+        using var provider = new FilePromptProvider([MakeRoot("empty-turn")]);
+        var registry = new PromptRegistry();
+        registry.Register(new PromptContribution("sys", PromptSlot.System,
+            (_, _) => ValueTask.FromResult<string?>("SYSTEM")));
+        registry.Register(new PromptContribution("tool", PromptSlot.Tool,
+            (_, _) => ValueTask.FromResult<string?>("TOOLS")));
+        registry.Register(new PromptContribution("mem", PromptSlot.Memory,
+            (_, _) => ValueTask.FromResult<string?>("MEMORY")));
+        registry.Register(new PromptContribution("skill", PromptSlot.Skill,
+            (_, _) => ValueTask.FromResult<string?>("SKILL")));
+        registry.Register(new PromptContribution("facts", PromptSlot.Turn,
+            (ctx, _) => ValueTask.FromResult<string?>("FACTS " + ctx.Variables["current_input"])));
+
+        var composer = new PromptComposer(provider, registry);
+        var first = await composer.ComposeAsync(new PromptRenderContext
+        {
+            Variables = new Dictionary<string, string> { ["current_input"] = "数据库连接" },
+        });
+        var second = await composer.ComposeAsync(new PromptRenderContext
+        {
+            Variables = new Dictionary<string, string> { ["current_input"] = "部署流程" },
+        });
+
+        // 事实随当前问题变化，但只能落在 Skill 之后的 Turn 槽；稳定前缀（含工具与记忆）逐字节一致。
+        Assert.True(first.IndexOf("SKILL", StringComparison.Ordinal) < first.IndexOf("FACTS 数据库连接", StringComparison.Ordinal));
+        var skillEnd = first.IndexOf("SKILL", StringComparison.Ordinal) + "SKILL".Length;
+        Assert.Equal(first[..skillEnd], second[..skillEnd]);
+        Assert.Contains("FACTS 部署流程", second);
+        Assert.DoesNotContain("FACTS 数据库连接", second);
+    }
+
+    [Fact]
     public void Registry_Unregister_RemovesContribution()
     {
         var registry = new PromptRegistry();

@@ -4,11 +4,20 @@
 
 ## [未发布]
 
+### 回复命中率专项（P1 / P2 / P3 全部实施，2026-12-23）
+
+- **知识检索精度（P1）**：`KnowledgeSearchRanker` 改为按句读标点切词、按最长优先剥离中英文问句填充词（请问 / 怎么 / 如何 / 应该 / 的时候等），每个内容片段与 CJK 二元词独立计 token；长问句需要多数内容词命中，不再被单个公共二元词拉满覆盖率。补充「位置 / 目录 / 路径 / 地址」「pnpm / npm → 包管理」同义词；检索评测集由 24 条扩至 35 条（自然长问句与负例），当前 HitRate@1 / HitRate@3 / MRR / 负例拒绝率均 100%，旧基线 HitRate@1/3 为 51.4%；混合检索双通道均 100%。
+- **项目事实注入（P1）**：`FactsStore.Tokenize` 复用 `KnowledgeSearchRanker.ExtractTerms`（FormKC + 去填充词 + 中文二元切片），中文整句无空格的问题可命中相关事实而不是退回按置信度补位；`project-facts` 按当前用户输入 `current_input` 选择（不再使用含旧话题的多轮技能窗口）。
+- **知识自动召回（P1）**：`Agent.Recall.cs` 在回合开始按当前问题从工作区知识库确定性召回覆盖率 ≥34% 的 top 3 条目，以 `#id`/标题/摘要附到仅本次请求的用户消息副本尾部（不写入会话；窗口预算计入）；存储或排序异常静默降级。
+- **提示词前缀缓存（P2）**：新增 `PromptSlot.Turn`，`project-facts` 移到 `Skill` 之后；`workspace-rules` 与 `expert-mode` 移入 `Workspace` / `System` 稳定槽位，不再拼在 Skill 槽之后，技能或事实变化只重算尾部，保留工具 schema、MEMORY.md、规则与专家设定的最长公共前缀供 KV / prompt cache 复用。
+- **回答契约与稳定性（P2/P3）**：`builtin/knowledge.txt` 增加检索改写、先答问题再给依据、引用条目标题/`#id`、冲突并列说明；`KnowledgeTuning.TryRead` 改为共享读（`FileShare.ReadWrite | FileShare.Delete`），避免 Windows 同义词文件热更新与并发读取互相锁文件。
+- **验证**：`dotnet test Haoyue.slnx -c Release` 全绿（`haoyue_tests` 1443 通过，新增 6 条；`haoyue_cli_tests` 27 通过）；README / README_EN 计数同步 1443；未发新版本。
+
 ## [1.3.53] - 2026-12-23
 
 本次发布汇总第十四轮技术栈加固与第十五轮项目核查改进，无破坏性变更。
 
-- **依赖安全**：pnpm.overrides 将 mermaid 传递依赖 s-toolkit 提升到 >=1.53.1（锁文件解析 1.54.0），修复 GHSA-mc5p-3gj7-h877 高危公告；pnpm audit --prod --audit-level high 通过。
+- **依赖安全**：pnpm.overrides 将 mermaid 传递依赖 es-toolkit 提升到 >=1.53.1（锁文件解析 1.54.0），修复 GHSA-mc5p-3gj7-h877 高危公告；pnpm audit --prod --audit-level high 通过。
 
 ### 技术栈核查改进（P1 / P2 / P3 全部实施，2026-12-23）
 

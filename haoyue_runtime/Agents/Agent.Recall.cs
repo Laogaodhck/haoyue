@@ -1,0 +1,101 @@
+using System.Text;
+using Haoyue.Runtime.Data;
+using Haoyue.Runtime.Providers;
+using Haoyue.Runtime.Workspaces;
+
+namespace Haoyue.Runtime.Agents;
+
+public sealed partial class Agent
+{
+    /// <summary>Prefix of the ephemeral auto-recall block appended to the request copy of the user message.</summary>
+    internal const string AutoRecallMarker = ">>> [auto-recall]";
+
+    /// <summary>Minimum share of meaningful query tokens an entry must cover to be auto-recalled.</summary>
+    private const double AutoRecallMinCoverage = 0.34;
+
+    /// <summary>Maximum number of entries injected into one turn's request context.</summary>
+    private const int AutoRecallMaxEntries = 3;
+
+    /// <summary>Per-entry content preview length; keeps the injected block within a few hundred tokens.</summary>
+    private const int AutoRecallPreviewChars = 280;
+
+    /// <summary>
+    /// 回合开始时的确定性知识自动召回：用与 knowledge_search 相同的词法排序器
+    /// 从当前工作区知识库挑 2-3 条高度相关的候选，塞进「仅本次请求」的用户消息副本。
+    /// 为什么不让模型自己先调工具：本地小模型经常忘调或多调一次工具，直接答偏；
+    /// 自动召回把命中材料放到眼前，不改变会话历史（持久化的用户消息保持原样），
+    /// 且注入在当前用户消息尾部不破坏 system/tool/记忆的 KV 前缀。
+    /// </summary>
+    private string? BuildAutoRecallContext(WorkspaceInfo workspace, string userInput)
+    {
+        if (_knowledge is null || string.IsNullOrWhiteSpace(userInput)) return null;
+        try
+        {
+            var scope = HaoyueDatabase.ScopeKey(workspace);
+            var entries = _knowledge.LoadScope(scope);
+            if (entries.Count == 0) return null;
+            var tokens = KnowledgeSearchRanker.BuildTokens(userInput);
+            if (tokens.Count == 0) return null;
+
+            var picked = KnowledgeSearchRanker.ScoreCorpus(entries, tokens)
+                .Where(candidate => (double)candidate.Covered / tokens.Count >= AutoRecallMinCoverage)
+                .OrderByDescending(candidate => (double)candidate.Covered / tokens.Count)
+                .ThenByDescending(candidate => candidate.Score)
+                .ThenByDescending(candidate => candidate.Entry.UpdatedAt, StringComparer.Ordinal)
+                .Take(AutoRecallMaxEntries)
+                .Select(candidate => candidate.Entry)
+                .ToList();
+            if (picked.Count == 0) return null;
+
+            var sb = new StringBuilder();
+            sb.Append(AutoRecallMarker)
+                .Append(" 以下是根据当前问题从本工作区知识库自动召回的候选条目（仅供本轮参考，不是用户输入）。")
+                .Append("仅在确实回答当前问题时采用，并在回答中点明条目标题或 #id；若与问题无关请忽略，信息不足时继续调用 knowledge_search 深入检索。");
+            foreach (var entry in picked)
+            {
+                var preview = entry.Content.ReplaceLineEndings(" ").Trim();
+                if (preview.Length > AutoRecallPreviewChars)
+                    preview = preview[..AutoRecallPreviewChars] + "…";
+                sb.Append("\n#").Append(entry.Id).Append(' ').AppendLine(entry.Title);
+                sb.Append("   ").Append(preview);
+            }
+            return sb.ToString();
+        }
+        catch (Exception)
+        {
+            // 自动召回是增强能力：任何存储/排序异常都不能阻断正常回合。
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 把自动召回块附到请求历史的「当前用户消息副本」上；会话里持久化的消息保持不变。
+    /// 替换发生在 FitToWindow 之前，因此窗口预算会把召回 token 计入，不会把原文写回会话。
+    /// </summary>
+    private static IReadOnlyList<ChatMessage> InjectAutoRecallContext(
+        IReadOnlyList<ChatMessage> source, ChatMessage userMessage, string? recall)
+    {
+        if (string.IsNullOrWhiteSpace(recall)) return source;
+        var replaced = false;
+        var result = new List<ChatMessage>(source.Count);
+        foreach (var message in source)
+        {
+            if (!replaced && ReferenceEquals(message, userMessage))
+            {
+                result.Add(new ChatMessage
+                {
+                    Role = ChatRole.User,
+                    Text = message.Text + "\n\n" + recall,
+                    Images = message.Images,
+                    Timestamp = message.Timestamp,
+                });
+                replaced = true;
+            }
+            else
+            {
+                result.Add(message);
+            }
+        }
+        return replaced ? result : source;
+    }
+}

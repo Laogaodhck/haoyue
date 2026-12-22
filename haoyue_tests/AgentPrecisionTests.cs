@@ -17,6 +17,29 @@ namespace Haoyue.Tests;
 public sealed class AgentPrecisionTests
 {
     [Fact]
+    public async Task AutoRecall_AttachesRelevantKnowledgeToRequestCopy_NotSession()
+    {
+        using var harness = await AgentHarness.CreateAsync(
+            ScriptedSteps(new LlmCompletion { Text = "连接字符串在 appsettings.json 配置" }));
+        harness.Runtime.Knowledge.Save(
+            HaoyueDatabase.ScopeKey(harness.Workspace),
+            "数据库连接",
+            "数据库连接字符串在 appsettings.json 的 ConnectionStrings 节点配置。",
+            "database");
+
+        var result = await harness.RunAsync("请问数据库连接字符串应该怎么配置？");
+
+        Assert.Equal("连接字符串在 appsettings.json 配置", result.Text);
+        var request = Assert.Single(harness.Requests);
+        var sentUser = request.Messages.Last(m => m.Role == ChatRole.User);
+        Assert.Contains(Agent.AutoRecallMarker, sentUser.Text);
+        Assert.Contains("数据库连接", sentUser.Text);
+        // 自动召回只存在于本次请求副本：会话里持久化的用户原文不被污染。
+        Assert.Equal("请问数据库连接字符串应该怎么配置？", harness.Session.Messages[0].Text);
+        Assert.DoesNotContain(Agent.AutoRecallMarker, harness.Session.Messages[0].Text);
+    }
+
+    [Fact]
     public async Task EmptyAnswer_NudgeOnce_ThenRecover()
     {
         using var harness = await AgentHarness.CreateAsync(
@@ -618,18 +641,21 @@ public sealed class AgentPrecisionTests
     }
 
     private sealed class AgentHarness(
-        ConfigStore store, HaoyueRuntime runtime, AgentSession session, WorkspaceInfo workspace) : IDisposable
+        ConfigStore store, HaoyueRuntime runtime, AgentSession session, WorkspaceInfo workspace,
+        ScriptedClientFactory capture) : IDisposable
     {
         public ConfigStore Store { get; } = store;
+        public HaoyueRuntime Runtime { get; } = runtime;
         public AgentSession Session { get; } = session;
         public WorkspaceInfo Workspace { get; } = workspace;
+        public List<LlmRequest> Requests => capture.Requests;
 
         public async Task<AgentTurnResult> RunAsync(string input) =>
-            await runtime.Agent.RunTurnAsync(Session, Workspace, input, CancellationToken.None);
+            await Runtime.Agent.RunTurnAsync(Session, Workspace, input, CancellationToken.None);
 
         public void Dispose()
         {
-            runtime.Dispose();
+            Runtime.Dispose();
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             if (Directory.Exists(Workspace.Root)) Directory.Delete(Workspace.Root, true);
         }
@@ -664,7 +690,7 @@ public sealed class AgentPrecisionTests
             });
             var session = runtime.Sessions.Create(workspace, networkEnabled: false);
             await Task.CompletedTask;
-            return new AgentHarness(store, runtime, session, workspace);
+            return new AgentHarness(store, runtime, session, workspace, capture);
         }
     }
 }

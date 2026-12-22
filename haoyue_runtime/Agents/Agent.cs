@@ -53,13 +53,15 @@ public sealed partial class Agent(
     IToolExecutionPolicy? toolPolicy = null,
     Data.ModelTokenStats? tokenStats = null,
     ApprovalRegistry? approvals = null,
-    string? modelOverride = null)
+    string? modelOverride = null,
+    Data.KnowledgeStore? knowledge = null)
 {
     private readonly ISkillManager? _skills = skills;
     private readonly TurnUndoRegistry? _undoRegistry = undoRegistry;
     private readonly IToolExecutionPolicy _toolPolicy = toolPolicy ?? new Tools.ToolExecutionPolicy();
     private readonly Data.ModelTokenStats? _tokenStats = tokenStats;
     private readonly ApprovalRegistry? _approvals = approvals;
+    private readonly Data.KnowledgeStore? _knowledge = knowledge;
     /// <summary>子智能体配置的模型覆盖（provider/model、模型 id 或别名）；null = 活动模型。</summary>
     private readonly string? _modelOverride = string.IsNullOrWhiteSpace(modelOverride) ? null : modelOverride.Trim();
     // H-E: per-model 校准系数的进程内缓存（DB 行极小，一次读取后本进程复用；
@@ -152,6 +154,8 @@ public sealed partial class Agent(
         // recent user turns) so multi-turn tasks keep their skills; computed once per
         // turn and shared by the tool policy and the composed prompt.
         var skillTriggerContext = BuildSkillTriggerContext(session.Messages, turnMessageIndex, userInput);
+        // 知识自动召回：仅作为本次模型请求的上下文附在当前用户消息副本尾部，不写入会话。
+        var autoRecallContext = BuildAutoRecallContext(workspace, userInput);
         // N5: model-pulled skills (declare_skill) never leak across turns — the shared
         // manager (CLI) is reset here; isolated turn runtimes get a fresh manager anyway.
         _skills?.ResetTurnDeclarations();
@@ -181,6 +185,7 @@ public sealed partial class Agent(
             ReadOnlyMode = AgentModeExtensions.Parse(workspace.Config?.Mode ?? agentConfig.Mode).IsReadOnly(),
             Ct = ct,
             SkillTriggerContext = skillTriggerContext,
+            AutoRecallContext = autoRecallContext,
             // Vision relevance is tracked incrementally (see turnHasImagesFlag) instead of
             // rescanning history: after a compaction the scan range becomes ambiguous, and
             // images from earlier turns must not drag a text-only turn onto a vision model.

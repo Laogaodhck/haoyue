@@ -274,7 +274,7 @@ jobs:
       - name: Generate SHA256SUMS.txt
         working-directory: dist
         run: |
-          sha256sum * > /tmp/SHA256SUMS.txt
+          sha256sum -- * > /tmp/SHA256SUMS.txt
           mv /tmp/SHA256SUMS.txt .
           cat SHA256SUMS.txt
       - name: Attest release artifacts (SLSA build provenance)

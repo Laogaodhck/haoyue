@@ -1,4 +1,4 @@
 # Python 开发/测试依赖（供 Dependabot pip 生态与本地开发者使用）
 # CI 仍按需安装最小集合；升级依赖时同步更新本文件。
 pytest>=8
-Pillow>=10
+Pillow>=13.0.0

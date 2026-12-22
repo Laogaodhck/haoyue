@@ -4,6 +4,10 @@
 
 ## [未发布]
 
+## [1.3.53] - 2026-12-23
+
+本次发布汇总第十四轮技术栈加固与第十五轮项目核查改进，无破坏性变更。
+
 ### 技术栈核查改进（P1 / P2 / P3 全部实施，2026-12-23）
 
 - **发布门禁与标签溯源（P1）**：Release 流水线在 `validate` 后新增 `verify` 作业（`Release gate (tag provenance + lint/format/test)`），标签发布必须满足「提交是 `main` 祖先」且「该提交最新已完成的 `ci.yml` 运行结论为 `success`」，随后执行 `version.py check`、.NET `locked-mode` 还原/构建/契约生成校验/全量测试、前端 `lint / format:check / typecheck / test:coverage / contract:check / guard:components / guard:tauri-contract / build`、Rust `fmt / clippy -D warnings / test`；`cli`、`desktop-windows`、`desktop-linux` 均依赖 `validate` 与 `verify`。CI `desktop` 作业新增 `format:check` 与 `test:coverage`（v8 阈值：lines 40 / branches 35 / functions 33 / statements 38，覆盖含 `.ts/.vue` 的全部源码；生成文件 `daemon-contract.gen.ts` 不参与 Prettier）。

@@ -4,6 +4,7 @@ import { requestJson } from './daemon-json'
 import { exportDiagnosticsToFile } from './diagnostics-export'
 import { loadModelCatalog, newProvider } from './model-catalog'
 import type { FileAttachment, ImageAttachment } from './types'
+import { buildAskSelectionPrompt } from './selection-actions'
 
 /**
  * 桌面端 P0 集成的渲染侧胶水：
@@ -17,6 +18,7 @@ import type { FileAttachment, ImageAttachment } from './types'
 
 export interface ComposerBridge {
   getState(): { value: string; images: ImageAttachment[]; files: FileAttachment[] }
+  setValue(nextValue: string): void
   populate(nextValue: string, nextImages?: ImageAttachment[], nextFiles?: FileAttachment[]): void
   focus(): void
 }
@@ -201,6 +203,19 @@ export function useDesktopIntegrations(deps: DesktopIntegrationDeps) {
           }
         }
         break
+      case 'ask-selection': {
+        const prompt = buildAskSelectionPrompt(action.text ?? '')
+        if (!prompt) {
+          deps.notify('划词提问', '未检测到选中文字，请先在目标应用中选中文字')
+          break
+        }
+        const composer = deps.composer()
+        if (!composer) break
+        composer.setValue(prompt)
+        composer.focus()
+        deps.notify('已引用选中文字', '补充你的问题后发送')
+        break
+      }
       case 'export-diagnostics':
         await exportDiagnostics()
         break

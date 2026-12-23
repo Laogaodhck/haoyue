@@ -32,6 +32,7 @@ import ConversationToolActivity from './ConversationToolActivity.vue'
 import { collectMediaPaths } from '../conversation-media'
 import { useSpeechPlayback } from '../use-speech-playback'
 import { normalizeSelection, type SelectionActionId } from '../selection-actions'
+import { buildFollowUpSuggestions } from '../follow-up-suggestions'
 
 /**
  * 单条消息气泡：左侧元信息、正文（Markdown/纯文本）、附件、媒体产物、
@@ -68,6 +69,8 @@ const emit = defineEmits<{
   restoreVersion: [message: ChatMessage]
   /** 豆包式划词快捷操作：把选中的消息文本交给 App 填入输入框。 */
   quickAction: [payload: { action: SelectionActionId; text: string }]
+  /** 豆包式回答后追问建议：把建议提示词交给 App 填入输入框。 */
+  followUp: [prompt: string]
 }>()
 
 // 1.2 版本链里有可恢复的历史回答时，user 气泡给出「恢复历史回答」入口。
@@ -190,6 +193,13 @@ const systemKind = computed<'memory' | 'verify' | null>(() => {
   if (content.startsWith('The automatic verification step failed')) return 'verify'
   return null
 })
+
+/** 只在最后一条已完成的助手回答下方展示追问建议；系统卡片与错误回答不展示。 */
+const followUps = computed(() =>
+  props.showFooter && !props.streaming && !systemKind.value && props.message.state !== 'error' && props.message.content
+    ? buildFollowUpSuggestions(props.message.content)
+    : []
+)
 
 const systemMeta = computed(() => {
   switch (systemKind.value) {
@@ -524,6 +534,19 @@ function previewImage(id: string, name: string): void {
           {{ formatMessageTime(message.createdAt) }}
         </span>
       </footer>
+      <div v-if="followUps.length" class="follow-up-row" role="group" aria-label="追问建议">
+        <span class="follow-up-label">接着问：</span>
+        <button
+          v-for="item in followUps"
+          :key="item.id"
+          type="button"
+          class="follow-up-chip"
+          :title="item.prompt"
+          @click="emit('followUp', item.prompt)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
     </div>
   </article>
 

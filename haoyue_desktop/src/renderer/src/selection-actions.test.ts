@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildAskSelectionPrompt,
   buildSelectionPrompt,
   normalizeSelection,
   quoteMarkdown,
@@ -35,6 +36,14 @@ describe('selection actions (豆包式划词快捷操作)', () => {
     expect(buildSelectionPrompt('summarize', text)).toContain('不超过 5 条要点')
     expect(buildSelectionPrompt('polish', text)).toContain('润色下面这段内容')
     expect(buildSelectionPrompt('quote', text)).toBe(`> ${text}\n\n`)
+  })
+
+  it('builds ask-selection prompt with quoted text and question placeholder', () => {
+    expect(buildAskSelectionPrompt('  ')).toBe('')
+    const prompt = buildAskSelectionPrompt('第一行\n第二行')
+    expect(prompt).toContain('请针对下面选中的内容回答问题：')
+    expect(prompt).toContain('> 第一行\n> 第二行')
+    expect(prompt.endsWith('问题：')).toBe(true)
   })
 
   it('returns empty prompt for empty selection and caps over-long selections', () => {

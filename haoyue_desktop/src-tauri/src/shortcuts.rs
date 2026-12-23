@@ -24,14 +24,21 @@ use crate::notify::show_notification;
 use crate::state::{AppState, send_app_action};
 
 #[allow(dead_code)]
-pub const SHORTCUT_IDS: [&str; 4] = ["toggle-window", "new-task", "screenshot", "open-assets"];
+pub const SHORTCUT_IDS: [&str; 5] = [
+    "toggle-window",
+    "new-task",
+    "screenshot",
+    "open-assets",
+    "ask-selection",
+];
 
-fn shortcut_defs() -> [(&'static str, &'static str, &'static str); 4] {
+fn shortcut_defs() -> [(&'static str, &'static str, &'static str); 5] {
     [
         ("toggle-window", "显示 / 隐藏窗口", "Control+Alt+Space"),
         ("new-task", "新建任务", "Control+Alt+N"),
         ("screenshot", "截图提问", "Control+Alt+Shift+S"),
         ("open-assets", "产物中心", "Control+Alt+A"),
+        ("ask-selection", "划词提问", "Control+Alt+Q"),
     ]
 }
 
@@ -154,6 +161,29 @@ fn run_action(app: &AppHandle, action: &str) {
                     Ok(Err(error)) => show_notification(&app_handle, "截图提问失败", &error),
                     Err(error) => {
                         show_notification(&app_handle, "截图提问失败", &error.to_string())
+                    }
+                }
+            });
+        }
+        "ask-selection" => {
+            let app_handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let result =
+                    tauri::async_runtime::spawn_blocking(crate::selection::capture_selected_text)
+                        .await;
+                match result {
+                    Ok(Ok(text)) if !text.trim().is_empty() => send_app_action(
+                        &app_handle,
+                        json!({ "type": "ask-selection", "text": text }),
+                    ),
+                    Ok(Ok(_)) => show_notification(
+                        &app_handle,
+                        "划词提问",
+                        "未检测到选中文字，请先在目标应用中选中文字再按快捷键",
+                    ),
+                    Ok(Err(error)) => show_notification(&app_handle, "划词提问失败", &error),
+                    Err(error) => {
+                        show_notification(&app_handle, "划词提问失败", &error.to_string())
                     }
                 }
             });

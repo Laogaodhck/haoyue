@@ -10,6 +10,11 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
+        input: {
+          index: resolve('src/preload/index.ts'),
+          // 悬浮球独立窗口使用最小预加载脚本，只暴露打开主窗口。
+          ball: resolve('src/preload/ball.ts')
+        },
         output: {
           format: 'cjs',
           entryFileNames: '[name].cjs'
@@ -35,7 +40,8 @@ export default defineConfig({
           index: resolve('src/renderer/index.html'),
           // Tauri 审批弹窗 / 边缘浮层独立窗口也走 Vite 打包，以便使用 @tauri-apps/api 模块。
           approval: resolve('src/renderer/approval.html'),
-          overlay: resolve('src/renderer/overlay.html')
+          overlay: resolve('src/renderer/overlay.html'),
+          ball: resolve('src/renderer/ball.html')
         }
       }
     }

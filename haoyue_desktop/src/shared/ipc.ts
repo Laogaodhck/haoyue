@@ -367,6 +367,7 @@ export interface AppAction {
     | 'new-task'
     | 'open-session'
     | 'screenshot'
+    | 'ask-selection'
     | 'export-diagnostics'
     | 'open-assets'
     | 'open-onboarding'
@@ -377,6 +378,8 @@ export interface AppAction {
   callId?: string
   /** 截图提问时主进程落盘的 PNG 绝对路径。 */
   path?: string
+  /** 划词提问时从前台应用取到的选中文字。 */
+  text?: string
 }
 
 export interface StartupItemState {
@@ -389,7 +392,7 @@ export interface StartupItemState {
 }
 
 export interface ShortcutBindingState {
-  id: 'toggle-window' | 'new-task' | 'screenshot' | 'open-assets'
+  id: 'toggle-window' | 'new-task' | 'screenshot' | 'open-assets' | 'ask-selection'
   label: string
   accelerator: string
   defaultAccelerator: string

@@ -219,11 +219,19 @@ function saveComposerDraft(threadId?: string): void {
 }
 
 /** 豆包式划词快捷操作：把「解释/翻译/总结/润色/引用」提示词填入输入框，保留用户编辑与确认。 */
-function onSelectionQuickAction(payload: { action: SelectionActionId; text: string }): void {
-  const prompt = buildSelectionPrompt(payload.action, payload.text)
+function fillComposerPrompt(prompt: string): void {
   if (!prompt || !composer.value) return
   composer.value.setValue(prompt)
   if (activeThread.value) saveComposerDraft(activeThread.value.id)
+  composer.value.focus()
+}
+
+function onSelectionQuickAction(payload: { action: SelectionActionId; text: string }): void {
+  fillComposerPrompt(buildSelectionPrompt(payload.action, payload.text))
+}
+
+function onFollowUpSuggestion(prompt: string): void {
+  fillComposerPrompt(prompt)
 }
 const conversationSelectionToken = { value: 0 }
 
@@ -1391,6 +1399,7 @@ watch(theme, applyTheme)
                       @restore-version="chatActions.restoreVersion"
                       @thumbs-down="feedbackNegative"
                       @quick-action="onSelectionQuickAction"
+                      @follow-up="onFollowUpSuggestion"
                     />
                   </div>
                 </template>
@@ -1413,6 +1422,7 @@ watch(theme, applyTheme)
                     @restore-version="chatActions.restoreVersion"
                     @thumbs-down="feedbackNegative"
                     @quick-action="onSelectionQuickAction"
+                    @follow-up="onFollowUpSuggestion"
                   />
                 </template>
               </template>

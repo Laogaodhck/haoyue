@@ -197,3 +197,9 @@ pub fn open_path(path: String) -> String {
         Err(error) => error.to_string(),
     }
 }
+
+/// 悬浮球点击：打开并聚焦主窗口（供悬浮球独立页面直接 invoke）。
+#[tauri::command]
+pub fn floating_ball_open_main(app: AppHandle) {
+    crate::state::show_main_window(&app);
+}

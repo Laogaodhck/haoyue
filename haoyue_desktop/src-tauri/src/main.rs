@@ -19,6 +19,7 @@ mod connection;
 mod daemon;
 mod envdetect;
 mod events;
+mod floating_ball;
 mod log;
 mod models;
 mod notify;
@@ -27,6 +28,7 @@ mod overlay;
 mod paths;
 mod project;
 mod screenshot;
+mod selection;
 mod shortcuts;
 mod state;
 mod supervisor;
@@ -197,6 +199,7 @@ fn main() {
             app.manage(state);
 
             create_main_window(&handle)?;
+            floating_ball::create(&handle);
             tray::create_tray(&handle);
             shortcuts::init_shortcuts(&handle);
             updates::spawn_auto_check(handle.clone());
@@ -277,6 +280,7 @@ fn main() {
             commands::window_toggle_maximize,
             commands::window_maximized,
             commands::window_close,
+            commands::floating_ball_open_main,
             commands::e2e_show_approval,
             commands::e2e_runtime_probe,
         ])

@@ -4,6 +4,13 @@
 
 ## [未发布]
 
+### 豆包功能对标：全局划词提问 / 桌面悬浮球 / 追问建议（P1 / P2 / P3，2026-12-23）
+
+- **全局划词热键（P1）**：新增快捷键 `ask-selection`（默认 `Control+Alt+Q`，设置页自动出现「划词提问」），在任意前台应用选中文字后读取选区并打开主窗口，填入带引用块与「问题：」占位的可编辑提示词（不自动发送）。Electron 侧经隐藏 PowerShell 发送 Ctrl+C 并读取剪贴板（`src/main/selection-capture.ts`）；Tauri 侧用 `windows-sys` 原生 `keybd_event` + `GetClipboardSequenceNumber` / `CF_UNICODETEXT` 读取（`src-tauri/src/selection.rs`），先延迟 80ms 避让热键修饰键、仅在剪贴板序号变化后取值，非 Windows 返回明确不支持提示；未选中文字时发系统通知。
+- **桌面悬浮球（P2）**：Electron 与 Tauri 双壳各新增 64×64 透明置顶小窗 `floating-ball`（主屏右下角，`ball.html` + `FloatingBall.vue`），外圈可拖动、中心按钮点击打开并聚焦主窗口（Electron 专用 `ball.cjs` preload + IPC，Tauri 命令 `floating_ball_open_main`，能力文件与多页构建同步）；E2E 模式（`HAOYUE_E2E=1`）自动跳过，避免干扰截图冒烟。
+- **回答后追问建议（P3）**：新增 `follow-up-suggestions.ts` 纯函数规则，按回答含代码块 / 编号步骤 / 长文（≥600 字）/ 普通短答生成 2–3 个追问 chip（如「解释这段代码」「检查潜在问题」「展开第 1 步」「压缩成 3 条要点」「再详细一点」）；`ConversationMessage.vue` 最后一条完成的助手回答下方展示，点击经 `followUp` 事件上抛，`App.vue` 复用输入框填充与草稿保存并聚焦，不自动发送；错误回答、系统卡片与流式期间不展示。
+- **验证**：新增 `selection-capture.test.ts` 3 条、`follow-up-suggestions.test.ts` 5 条、`selection-actions.test.ts` 补 `buildAskSelectionPrompt` 1 条；`pnpm test` 657 通过（81 文件）、`pnpm typecheck` / `pnpm lint` / `pnpm format:check` / `pnpm guard:components`（App.vue 1831 行）/ `pnpm guard:tauri-contract`（72 命令）/ `pnpm build` 均通过；`cargo test` 109 通过；README / README_EN 与迁移说明计数同步 657 / 81 / 109。
+
 ### 回复准确性专项（P1 / P2 / P3，2026-12-23）
 
 - **项目事实注入精度（P1）**：带当前问题时只注入与问题有词面重合的事实，不再用低相关的高置信事实补位（无查询时才按置信度补）；相关命中不足时由模型调用 `fact_search`，避免无关事实误导回答。

@@ -63,3 +63,10 @@ export function buildSelectionPrompt(action: SelectionActionId, raw: string): st
       return ''
   }
 }
+
+/** 全局划词提问：把前台应用选中的文字作为引用填入输入框，等待用户补充问题。 */
+export function buildAskSelectionPrompt(raw: string): string {
+  const quote = quoteMarkdown(raw)
+  if (!quote) return ''
+  return `请针对下面选中的内容回答问题：\n\n${quote}\n\n问题：`
+}

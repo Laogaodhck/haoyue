@@ -68,6 +68,7 @@ import {
   writeConnectionSettings,
   type ConnectionSettings
 } from './connection-settings.js'
+import { captureSelectedText } from './selection-capture.js'
 import { openDaemonLogSink, readDaemonLogTail } from './daemon-log.js'
 import {
   createGitBranch,
@@ -129,10 +130,15 @@ function mergedConnectionUpdate(update: ConnectionUpdate): ConnectionSettings {
 // H26: one-time "minimize to tray or quit" explanation, remembered via a flag file.
 const trayFlagPath = (): string => join(app.getPath('userData'), 'tray-close-explained')
 let mainWindow: BrowserWindow | null = null
+let floatingBallWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let trayRefreshTimer: NodeJS.Timeout | null = null
 let isQuitting = false
 let updateManager: UpdateManager | null = null
+
+ipcMain.on('floating-ball:open-main', () => {
+  showMainWindow()
+})
 // 产物目录监听：工作区 `.haoyue/outputs` 有新产物时防抖通知渲染进程刷新。
 const assetWatchers = new Map<string, FSWatcher>()
 let assetWatchTimer: NodeJS.Timeout | null = null
@@ -770,6 +776,20 @@ async function captureScreenshotForAsk(): Promise<void> {
   }
 }
 
+/** 全局快捷键：划词提问（读取前台应用选中文字，填入输入框引用块）。 */
+async function captureSelectionForAsk(): Promise<void> {
+  try {
+    const text = await captureSelectedText()
+    if (!text) {
+      showNativeNotification('划词提问', '未检测到选中文字，请先在目标应用中选中文字再按快捷键')
+      return
+    }
+    sendAppAction({ type: 'ask-selection', text })
+  } catch (error) {
+    showNativeNotification('划词提问失败', error instanceof Error ? error.message : String(error))
+  }
+}
+
 interface ShortcutDef {
   id: ShortcutBindingState['id']
   label: string
@@ -801,6 +821,12 @@ const SHORTCUT_DEFS: ShortcutDef[] = [
     label: '产物中心',
     defaultAccelerator: 'Control+Alt+A',
     run: () => sendAppAction({ type: 'open-assets' })
+  },
+  {
+    id: 'ask-selection',
+    label: '划词提问',
+    defaultAccelerator: 'Control+Alt+Q',
+    run: () => void captureSelectionForAsk()
   }
 ]
 let shortcutStates: ShortcutBindingState[] = SHORTCUT_DEFS.map((def) => ({
@@ -987,6 +1013,43 @@ function showScheduleNativeNotification(message: DaemonMessage): void {
     return
   }
   showNativeNotification('计划任务完成', `「${name}」已完成`)
+}
+
+/** 豆包式桌面悬浮球：64×64 透明置顶小窗，常驻主屏右下角。 */
+function createFloatingBallWindow(): void {
+  if (floatingBallWindow || process.env.HAOYUE_E2E === '1') return
+  const size = 64
+  const { workArea } = screen.getPrimaryDisplay()
+  floatingBallWindow = new BrowserWindow({
+    width: size,
+    height: size,
+    x: workArea.x + workArea.width - size - 24,
+    y: workArea.y + workArea.height - size - 88,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    alwaysOnTop: true,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/ball.cjs'),
+      sandbox: false,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+  floatingBallWindow.setAlwaysOnTop(true, 'floating')
+  floatingBallWindow.once('ready-to-show', () => floatingBallWindow?.showInactive())
+  floatingBallWindow.on('closed', () => {
+    floatingBallWindow = null
+  })
+  const rendererUrl = process.env['ELECTRON_RENDERER_URL']
+  if (rendererUrl) void floatingBallWindow.loadURL(`${rendererUrl}/ball.html`)
+  else void floatingBallWindow.loadFile(join(__dirname, '../renderer/ball.html'))
 }
 
 function createWindow(): void {
@@ -1466,6 +1529,7 @@ if (!hasSingleInstanceLock) {
       })
     }
     createWindow()
+    createFloatingBallWindow()
     registerGlobalShortcuts()
     const updaterEnabled =
       app.isPackaged && (process.platform === 'win32' || process.platform === 'linux') && process.env.HAOYUE_E2E !== '1'

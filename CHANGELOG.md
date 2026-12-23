@@ -20,6 +20,13 @@
 - **回答路径引用核对（P1）**：最终回答中反引号 `路径:行号`（带目录分隔符）指向工作区不存在的文件时，注入一次 `[path refs]` 要求核对或删除无法确认的引用，避免编造代码位置；裸文件名与 URL 不误报。
 - **验证**：新增 3 条测试（自动召回同源分片上限与来源标注、缺失路径引用提示一次、存在路径不触发提示）；`dotnet test Haoyue.slnx -c Release` 全绿（`haoyue_tests` 1450 通过、`haoyue_cli_tests` 27 通过）；README / README_EN 计数同步 1450。
 
+### 豆包功能对标：消息划词快捷操作（P1，2026-12-23）
+
+- **划词工具条**：`ConversationMessage.vue` 捕获消息正文内非空选区（≥2 字），在选区上方浮出 `SelectionToolbar.vue`——「解释 / 翻译 / 总结 / 润色 / 引用」五个动作；滚动、窗口缩放、点击外部或 Esc 自动关闭，流式回答期间不弹出。
+- **提示词构造**：新增纯函数 `selection-actions.ts`：选区统一换行、去首尾空白、折叠多余空行并按 4000 字截断；多行文本逐行加 `> ` 保持 Markdown 引用块；五个动作分别生成带引用块的提示词，「引用」只填引用块由用户补问题。
+- **输入框衔接**：`App.vue` 接收 `quickAction` 事件后经 `Composer.setValue` 填入输入框并聚焦、同步当前任务草稿，不自动发送，保留用户编辑与确认。
+- **验证**：新增 `selection-actions.test.ts` 5 条（动作顺序、选区规整、多行引用、各动作提示词、空值与超长截断）；`pnpm test` 648 通过（79 文件）、`pnpm typecheck`、`pnpm lint`、`pnpm format:check`、`pnpm guard:components` 均通过；README / README_EN 计数同步 648。
+
 ## [1.3.54] - 2026-12-23
 
 本次发布汇总第十六轮「回复命中率」专项改进，无破坏性变更。

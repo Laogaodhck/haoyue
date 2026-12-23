@@ -15,7 +15,7 @@ import {
   Trash2,
   Volume2
 } from '@lucide/vue'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ChatMessage } from '../types'
 import {
   classifyModelError,
@@ -25,11 +25,13 @@ import {
   stripModelErrorBlock
 } from '../app-helpers'
 import ImagePreviewDialog from './ImagePreviewDialog.vue'
+import SelectionToolbar from './SelectionToolbar.vue'
 import MarkdownMessage from './MarkdownMessage.vue'
 import ConversationAttachments from './ConversationAttachments.vue'
 import ConversationToolActivity from './ConversationToolActivity.vue'
 import { collectMediaPaths } from '../conversation-media'
 import { useSpeechPlayback } from '../use-speech-playback'
+import { normalizeSelection, type SelectionActionId } from '../selection-actions'
 
 /**
  * 单条消息气泡：左侧元信息、正文（Markdown/纯文本）、附件、媒体产物、
@@ -64,6 +66,8 @@ const emit = defineEmits<{
   delete: [message: ChatMessage]
   /** 1.2 恢复此提示的历史回答（取版本链中最近一个 assistant 版本）。 */
   restoreVersion: [message: ChatMessage]
+  /** 豆包式划词快捷操作：把选中的消息文本交给 App 填入输入框。 */
+  quickAction: [payload: { action: SelectionActionId; text: string }]
 }>()
 
 // 1.2 版本链里有可恢复的历史回答时，user 气泡给出「恢复历史回答」入口。
@@ -91,8 +95,78 @@ let copyTimer: ReturnType<typeof setTimeout> | undefined
 // 朗读（豆包语音同源 TTS）：合成 → 播放，再次点击停止；状态与音频元素在组合式里。
 const { speaking, speakError, toggle: speakContent } = useSpeechPlayback(() => props.message.content)
 
+// 豆包式划词工具条：只捕获本消息内、非空且不少于 2 字的选区。
+const articleRef = ref<HTMLElement | null>(null)
+const selectionAnchor = ref<{ top: number; left: number } | null>(null)
+let selectionText = ''
+let selectionRaw = ''
+
+function hideSelection(): void {
+  selectionAnchor.value = null
+  selectionText = ''
+  selectionRaw = ''
+}
+
+function handleSelectionEnd(): void {
+  if (typeof window === 'undefined' || props.streaming) return
+  const selection = window.getSelection()
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+    hideSelection()
+    return
+  }
+  const range = selection.getRangeAt(0)
+  const host = articleRef.value
+  if (!host || !host.contains(range.commonAncestorContainer)) {
+    hideSelection()
+    return
+  }
+  const raw = selection.toString()
+  const normalized = normalizeSelection(raw)
+  if (normalized.length < 2) {
+    hideSelection()
+    return
+  }
+  const rect = range.getBoundingClientRect()
+  if (rect.width === 0 && rect.height === 0) {
+    hideSelection()
+    return
+  }
+  selectionRaw = raw
+  selectionText = normalized
+  selectionAnchor.value = { top: rect.top, left: rect.left + rect.width / 2 }
+}
+
+function pickSelection(action: SelectionActionId): void {
+  if (!selectionText) return
+  emit('quickAction', { action, text: selectionRaw })
+  hideSelection()
+  window.getSelection()?.removeAllRanges()
+}
+
+function onDocumentMouseDown(event: MouseEvent): void {
+  if (!selectionAnchor.value) return
+  const target = event.target
+  if (target instanceof Element && target.closest('.selection-toolbar')) return
+  hideSelection()
+}
+
+function onDocumentKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && selectionAnchor.value) hideSelection()
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', onDocumentMouseDown)
+  document.addEventListener('keydown', onDocumentKeyDown)
+  window.addEventListener('scroll', hideSelection, true)
+  window.addEventListener('resize', hideSelection)
+})
+
 onBeforeUnmount(() => {
   if (copyTimer) clearTimeout(copyTimer)
+  document.removeEventListener('mousedown', onDocumentMouseDown)
+  document.removeEventListener('keydown', onDocumentKeyDown)
+  window.removeEventListener('scroll', hideSelection, true)
+  window.removeEventListener('resize', hideSelection)
 })
 
 async function copyContent(): Promise<void> {
@@ -186,10 +260,13 @@ function previewImage(id: string, name: string): void {
 </script>
 <template>
   <article
+    ref="articleRef"
     :data-message-id="message.id"
     v-if="!message.content?.startsWith('>>> [output truncated]')"
     class="message"
     :class="[`message-${message.role}`, { dimmed }]"
+    @mouseup="handleSelectionEnd"
+    @keyup="handleSelectionEnd"
   >
     <!-- user: either a real message or a system-injected card -->
     <template v-if="message.role === 'user'">
@@ -450,6 +527,7 @@ function previewImage(id: string, name: string): void {
     </div>
   </article>
 
+  <SelectionToolbar v-if="!streaming" :anchor="selectionAnchor" @pick="pickSelection" @dismiss="hideSelection" />
   <ImagePreviewDialog :src="preview?.src" :name="preview?.name" @close="preview = null" />
 </template>
 

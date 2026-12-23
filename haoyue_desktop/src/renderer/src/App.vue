@@ -89,6 +89,7 @@ import { createRunMessageTurn, regenerateMessage as regenerateMessageAction } fr
 import { createRuntimeStateLoader } from './app-runtime-loader'
 import { readScrollPosition, saveScrollPosition } from './scroll-memory'
 import { dropDraft, loadDrafts, persistDrafts as persistDraftsToStorage } from './thread-drafts'
+import { buildSelectionPrompt, type SelectionActionId } from './selection-actions'
 import { createViewHistory } from './view-history'
 import { createConversationSearch } from './conversation-search'
 import { useConversationScroll } from './use-conversation-scroll'
@@ -215,6 +216,14 @@ function saveComposerDraft(threadId?: string): void {
     composerDrafts.set(threadId, { text: state.value, images: state.images, files: state.files })
   }
   persistDrafts()
+}
+
+/** 豆包式划词快捷操作：把「解释/翻译/总结/润色/引用」提示词填入输入框，保留用户编辑与确认。 */
+function onSelectionQuickAction(payload: { action: SelectionActionId; text: string }): void {
+  const prompt = buildSelectionPrompt(payload.action, payload.text)
+  if (!prompt || !composer.value) return
+  composer.value.setValue(prompt)
+  if (activeThread.value) saveComposerDraft(activeThread.value.id)
 }
 const conversationSelectionToken = { value: 0 }
 
@@ -1381,6 +1390,7 @@ watch(theme, applyTheme)
                       @delete="chatActions.deleteMessage"
                       @restore-version="chatActions.restoreVersion"
                       @thumbs-down="feedbackNegative"
+                      @quick-action="onSelectionQuickAction"
                     />
                   </div>
                 </template>
@@ -1402,6 +1412,7 @@ watch(theme, applyTheme)
                     @delete="chatActions.deleteMessage"
                     @restore-version="chatActions.restoreVersion"
                     @thumbs-down="feedbackNegative"
+                    @quick-action="onSelectionQuickAction"
                   />
                 </template>
               </template>

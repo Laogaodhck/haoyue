@@ -65,6 +65,64 @@ public sealed class AgentPrecisionTests
     }
 
     [Fact]
+    public async Task AutoRecall_LimitsChunksPerSource_ToKeepEvidenceDiverse()
+    {
+        using var harness = await AgentHarness.CreateAsync(
+            ScriptedSteps(new LlmCompletion { Text = "连接字符串在 appsettings.json 配置" }));
+        var scope = HaoyueDatabase.ScopeKey(harness.Workspace);
+        var notebook = harness.Runtime.Knowledge.EnsureDefaultNotebook(scope);
+        var (source, _) = harness.Runtime.Knowledge.SaveSource(
+            scope, notebook, "text", "部署手册", null, "数据库连接字符串在 appsettings.json 配置。");
+        harness.Runtime.Knowledge.ReplaceSourceChunks(scope, source.Id, [
+            "数据库连接字符串在 appsettings.json 配置。",
+            "数据库连接字符串在 appsettings.json 配置。",
+            "数据库连接字符串在 appsettings.json 配置。",
+        ], null);
+
+        await harness.RunAsync("请问数据库连接字符串应该怎么配置？");
+
+        var sentUser = harness.Requests.Single().Messages.Last(m => m.Role == ChatRole.User);
+        Assert.Contains(Agent.AutoRecallMarker, sentUser.Text);
+        Assert.Contains("来源：部署手册", sentUser.Text);
+        // 同一导入文档最多召回 2 片，第三片让位给其他证据，避免长文档占满上下文。
+        Assert.DoesNotContain("第3/3部分", sentUser.Text);
+    }
+
+    [Fact]
+    public async Task FinalAnswer_MissingPathRef_NudgesOnce()
+    {
+        using var harness = await AgentHarness.CreateAsync(ScriptedSteps(
+            new LlmCompletion { Text = "请查看 `src/ghost.cs:42` 的实现。" },
+            new LlmCompletion { Text = "该路径不存在，请提供实际文件。" }));
+
+        var result = await harness.RunAsync("解释实现");
+
+        Assert.Equal("该路径不存在，请提供实际文件。", result.Text);
+        var nudge = harness.Session.Messages.SingleOrDefault(m =>
+            m.Role == ChatRole.User && m.Text.Contains("[path refs]"));
+        Assert.NotNull(nudge);
+        Assert.Contains("src/ghost.cs:42", nudge.Text);
+        Assert.Equal(2, harness.Requests.Count);
+    }
+
+    [Fact]
+    public async Task FinalAnswer_ExistingPathRef_NoNudge()
+    {
+        using var harness = await AgentHarness.CreateAsync(
+            ScriptedSteps(new LlmCompletion { Text = "见 `src/demo.cs:1`。" }));
+        var dir = Path.Combine(harness.Workspace.Root, "src");
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "demo.cs"), "class Demo {}");
+
+        var result = await harness.RunAsync("解释实现");
+
+        Assert.Equal("见 `src/demo.cs:1`。", result.Text);
+        Assert.DoesNotContain(harness.Session.Messages, m =>
+            m.Role == ChatRole.User && m.Text.Contains("[path refs]"));
+        Assert.Single(harness.Requests);
+    }
+
+    [Fact]
     public async Task KnowledgeSearchMiss_NudgesOneQueryRewriteBeforeConcluding()
     {
         using var harness = await AgentHarness.CreateAsync(ScriptedSteps(

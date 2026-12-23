@@ -16,6 +16,9 @@ public sealed partial class Agent
     /// <summary>Relative floor: weaker candidates below 60% of the best match's coverage are dropped.</summary>
     private const double AutoRecallRelativeFloor = 0.6;
 
+    /// <summary>Cap entries from one imported source so a long document's chunks cannot crowd out other evidence.</summary>
+    private const int AutoRecallMaxPerSource = 2;
+
     /// <summary>Maximum number of entries injected into one turn's request context.</summary>
     private const int AutoRecallMaxEntries = 3;
 
@@ -55,14 +58,23 @@ public sealed partial class Agent
             if (ranked.Count == 0) return null;
             // 相对下限：命中很强时顺手带进 0.34 左右的弱相关条目会稀释上下文、诱导答偏。
             var relativeFloor = Math.Max(AutoRecallMinCoverage, ranked[0].Coverage * AutoRecallRelativeFloor);
-            var picked = ranked
-                .Where(item => item.Coverage >= relativeFloor)
-                .Take(AutoRecallMaxEntries)
-                .Select(item => item.Entry)
-                .ToList();
-            if (picked.Count == 0) return null;
-
             var attribution = _knowledge.AttributionMap(scope);
+            var picked = new List<KnowledgeEntry>();
+            var perSource = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var item in ranked)
+            {
+                if (item.Coverage < relativeFloor) break;
+                if (attribution.TryGetValue(item.Entry.Id, out var info)
+                    && !string.IsNullOrWhiteSpace(info.SourceTitle))
+                {
+                    perSource.TryGetValue(info.SourceTitle, out var count);
+                    if (count >= AutoRecallMaxPerSource) continue;
+                    perSource[info.SourceTitle] = count + 1;
+                }
+                picked.Add(item.Entry);
+                if (picked.Count >= AutoRecallMaxEntries) break;
+            }
+            if (picked.Count == 0) return null;
             var sb = new StringBuilder();
             sb.Append(AutoRecallMarker)
                 .Append(" 以下是根据当前问题从本工作区知识库自动召回的候选条目（仅供本轮参考，不是用户输入）。")

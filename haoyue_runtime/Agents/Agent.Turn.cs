@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Haoyue.Runtime.Configuration;
 using Haoyue.Runtime.Daemon;
 using Haoyue.Runtime.Events;
@@ -62,6 +63,7 @@ public sealed partial class Agent
         public bool AnswerCompletenessNudged;
         public bool KnowledgeRetryNudged;
         public bool KnowledgeGroundingNudged;
+        public bool PathRefsNudged;
         /// <summary>最近一次 knowledge_search 是否以 0 命中结束（用于一次性改写查询再检索）。</summary>
         public bool LastKnowledgeSearchMissed;
         /// <summary>本回合 knowledge_search 实际返回过的条目，用于最终回答的引用落地检查。</summary>
@@ -184,6 +186,38 @@ public sealed partial class Agent
             if (title.Length > 0 && answer.Contains(title, StringComparison.OrdinalIgnoreCase)) return true;
         }
         return false;
+    }
+
+    private static readonly Regex BacktickCodeRef = new(@"`([^`\r\n]{2,200})`", RegexOptions.Compiled);
+
+    /// <summary>
+    /// 扫描最终回答里 `路径:行号` 形式的反引号引用，返回工作区中不存在的条目。
+    /// 只校验带目录分隔符的路径（裸文件名可能是全局配置或文档示例，不误报）。
+    /// </summary>
+    private static List<string> FindMissingFileRefs(WorkspaceInfo workspace, string answer)
+    {
+        var missing = new List<string>();
+        foreach (Match match in BacktickCodeRef.Matches(answer))
+        {
+            var span = match.Groups[1].Value.Trim();
+            if (span.Contains("://", StringComparison.Ordinal) || span.Contains(' ') || span.Contains('$')) continue;
+            var colon = span.LastIndexOf(':');
+            if (colon <= 1 || colon == span.Length - 1) continue;
+            if (!span[(colon + 1)..].All(char.IsDigit)) continue;
+            var path = span[..colon].Trim();
+            if (!path.Contains('/') && !path.Contains('\\')) continue;
+            string full;
+            try
+            {
+                full = Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(workspace.Root, path));
+            }
+            catch (Exception)
+            {
+                continue;
+            }
+            if (!File.Exists(full) && !Directory.Exists(full)) missing.Add(span);
+        }
+        return missing.Distinct(StringComparer.OrdinalIgnoreCase).Take(5).ToList();
     }
 
     /// <summary>
@@ -501,6 +535,21 @@ public sealed partial class Agent
                 + "采用了就注明条目标题或 #id；没有采用就说明检索结果不相关，再给出有依据的回答。"));
             events.Publish(new WarningEvent("最终回答未引用检索到的知识条目，已注入引用落地核对提示。"));
             return true;
+        }
+
+        // 路径引用核对：回答里 `路径:行号` 指向不存在的文件时要求模型核对，避免编造代码位置。
+        if (!s.PathRefsNudged && completion.Text.Length > 0 && !s.WrapUpRequested)
+        {
+            var missingRefs = FindMissingFileRefs(s.Workspace, completion.Text);
+            if (missingRefs.Count > 0)
+            {
+                s.PathRefsNudged = true;
+                sessionStore.Append(s.Session, ChatMessage.User(
+                    $">>> [path refs] 最终回答引用了工作区中不存在的文件路径：{string.Join("、", missingRefs)}。"
+                    + "请用读取/搜索工具核对真实路径后修正引用，或删除无法确认的路径与行号；不要编造代码位置。"));
+                events.Publish(new WarningEvent($"最终回答引用了 {missingRefs.Count} 个不存在的文件路径，已注入路径核对提示。"));
+                return true;
+            }
         }
         var lateGuidance = AppendSteering(s.Session, s.Steering);
         if (lateGuidance.Count > 0)

@@ -458,8 +458,9 @@ public sealed class FactsStore
     }
 
     /// <summary>
-    /// 本回合要注入的事实：先从活跃集里按相关性取 top-K，再保底带上若干条用户明确给出的事实，
-    /// 并把最终选中的事实标记为「已使用」。返回的 <see cref="FactSelection"/> 带上活跃总数，
+    /// 本回合要注入的事实：先从活跃集里按相关性取 top-K（带查询时不拿无关事实补位，
+    /// 无查询时才按置信度补），再保底带上若干条用户明确给出的事实，并把最终选中的
+    /// 事实标记为「已使用」。返回的 <see cref="FactSelection"/> 带上活跃总数，
     /// 让注入文本能如实说明「还有 N 条没带进来，可用 fact_search 取」。
     /// </summary>
     public FactSelection SelectForInjection(string root, string? query, int topK)
@@ -488,8 +489,9 @@ public sealed class FactsStore
                 .ToList();
 
             var picked = ranked.Where(pair => pair.Score > 0).Take(topK).Select(pair => pair.Fact).ToList();
-            // 相关命中不足 K 条时按置信度补位：小库不该因为措辞不同就一条都不注入。
-            if (picked.Count < topK)
+            // 无查询（会话首轮/空输入）才按置信度补位；带当前问题时宁可不注入，
+            // 也不要把低相关事实塞进提示词误导回答——相关命中不足时模型可调 fact_search。
+            if (picked.Count < topK && string.IsNullOrWhiteSpace(query))
             {
                 var chosen = picked.Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
                 picked.AddRange(ranked

@@ -40,6 +40,74 @@ public sealed class AgentPrecisionTests
     }
 
     [Fact]
+    public async Task AutoRecall_DropsWeakCandidates_WhenStrongMatchExists()
+    {
+        using var harness = await AgentHarness.CreateAsync(
+            ScriptedSteps(new LlmCompletion { Text = "连接字符串在 appsettings.json 配置" }));
+        var scope = HaoyueDatabase.ScopeKey(harness.Workspace);
+        harness.Runtime.Knowledge.Save(
+            scope,
+            "数据库连接",
+            "数据库连接字符串在 appsettings.json 的 ConnectionStrings 节点配置。",
+            "database");
+        harness.Runtime.Knowledge.Save(
+            scope,
+            "数据库连接配置说明",
+            "这里是数据库连接配置说明。",
+            "database");
+
+        await harness.RunAsync("请问数据库连接字符串应该怎么配置？");
+
+        var sentUser = harness.Requests.Single().Messages.Last(m => m.Role == ChatRole.User);
+        Assert.Contains("数据库连接", sentUser.Text);
+        // 弱相关条目覆盖率低于最佳命中的 60%，不再顺手塞进自动召回稀释上下文。
+        Assert.DoesNotContain("数据库连接配置说明", sentUser.Text);
+    }
+
+    [Fact]
+    public async Task KnowledgeSearchMiss_NudgesOneQueryRewriteBeforeConcluding()
+    {
+        using var harness = await AgentHarness.CreateAsync(ScriptedSteps(
+            ToolCall("k1", "knowledge_search", """{"query":"完全不存在的主题词"}"""),
+            new LlmCompletion { Text = "知识库中没有相关记录。" },
+            ToolCall("k2", "knowledge_search", """{"query":"核心词"}"""),
+            new LlmCompletion { Text = "仍未找到相关记录，按通用知识回答。" }));
+
+        var result = await harness.RunAsync("完全不存在的主题词怎么处理？");
+
+        Assert.Equal("仍未找到相关记录，按通用知识回答。", result.Text);
+        var nudge = harness.Session.Messages.SingleOrDefault(m =>
+            m.Role == ChatRole.User && m.Text.Contains("[knowledge retry]"));
+        Assert.NotNull(nudge);
+        Assert.Equal(4, harness.Requests.Count);
+        Assert.NotNull(harness.Session.Messages.SingleOrDefault(m => m.ToolCallId == "k1" && m.Role == ChatRole.Tool));
+        Assert.NotNull(harness.Session.Messages.SingleOrDefault(m => m.ToolCallId == "k2" && m.Role == ChatRole.Tool));
+    }
+
+    [Fact]
+    public async Task KnowledgeSearchHit_NudgesOnceWhenAnswerOmitsCitation()
+    {
+        using var harness = await AgentHarness.CreateAsync(ScriptedSteps(
+            ToolCall("k1", "knowledge_search", """{"query":"数据库连接字符串"}"""),
+            new LlmCompletion { Text = "连接字符串在 appsettings.json 配置。" },
+            new LlmCompletion { Text = "根据知识条目 #1 数据库连接：连接字符串在 appsettings.json 配置。" }));
+        var scope = HaoyueDatabase.ScopeKey(harness.Workspace);
+        harness.Runtime.Knowledge.Save(
+            scope,
+            "数据库连接",
+            "数据库连接字符串在 appsettings.json 的 ConnectionStrings 节点配置。",
+            "database");
+
+        var result = await harness.RunAsync("随便问问");
+
+        Assert.Contains("数据库连接", result.Text);
+        var nudge = harness.Session.Messages.SingleOrDefault(m =>
+            m.Role == ChatRole.User && m.Text.Contains("[knowledge grounding]"));
+        Assert.NotNull(nudge);
+        Assert.Equal(3, harness.Requests.Count);
+    }
+
+    [Fact]
     public async Task EmptyAnswer_NudgeOnce_ThenRecover()
     {
         using var harness = await AgentHarness.CreateAsync(

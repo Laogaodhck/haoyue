@@ -13,6 +13,9 @@ public sealed partial class Agent
     /// <summary>Minimum share of meaningful query tokens an entry must cover to be auto-recalled.</summary>
     private const double AutoRecallMinCoverage = 0.34;
 
+    /// <summary>Relative floor: weaker candidates below 60% of the best match's coverage are dropped.</summary>
+    private const double AutoRecallRelativeFloor = 0.6;
+
     /// <summary>Maximum number of entries injected into one turn's request context.</summary>
     private const int AutoRecallMaxEntries = 3;
 
@@ -37,16 +40,29 @@ public sealed partial class Agent
             var tokens = KnowledgeSearchRanker.BuildTokens(userInput);
             if (tokens.Count == 0) return null;
 
-            var picked = KnowledgeSearchRanker.ScoreCorpus(entries, tokens)
-                .Where(candidate => (double)candidate.Covered / tokens.Count >= AutoRecallMinCoverage)
-                .OrderByDescending(candidate => (double)candidate.Covered / tokens.Count)
-                .ThenByDescending(candidate => candidate.Score)
-                .ThenByDescending(candidate => candidate.Entry.UpdatedAt, StringComparer.Ordinal)
+            var ranked = KnowledgeSearchRanker.ScoreCorpus(entries, tokens)
+                .Select(candidate => new
+                {
+                    candidate.Entry,
+                    Candidate = candidate,
+                    Coverage = (double)candidate.Covered / tokens.Count,
+                })
+                .Where(item => item.Coverage >= AutoRecallMinCoverage)
+                .OrderByDescending(item => item.Coverage)
+                .ThenByDescending(item => item.Candidate.Score)
+                .ThenByDescending(item => item.Entry.UpdatedAt, StringComparer.Ordinal)
+                .ToList();
+            if (ranked.Count == 0) return null;
+            // 相对下限：命中很强时顺手带进 0.34 左右的弱相关条目会稀释上下文、诱导答偏。
+            var relativeFloor = Math.Max(AutoRecallMinCoverage, ranked[0].Coverage * AutoRecallRelativeFloor);
+            var picked = ranked
+                .Where(item => item.Coverage >= relativeFloor)
                 .Take(AutoRecallMaxEntries)
-                .Select(candidate => candidate.Entry)
+                .Select(item => item.Entry)
                 .ToList();
             if (picked.Count == 0) return null;
 
+            var attribution = _knowledge.AttributionMap(scope);
             var sb = new StringBuilder();
             sb.Append(AutoRecallMarker)
                 .Append(" 以下是根据当前问题从本工作区知识库自动召回的候选条目（仅供本轮参考，不是用户输入）。")
@@ -57,6 +73,9 @@ public sealed partial class Agent
                 if (preview.Length > AutoRecallPreviewChars)
                     preview = preview[..AutoRecallPreviewChars] + "…";
                 sb.Append("\n#").Append(entry.Id).Append(' ').AppendLine(entry.Title);
+                if (attribution.TryGetValue(entry.Id, out var source)
+                    && !string.IsNullOrWhiteSpace(source.SourceTitle))
+                    sb.Append("   来源：").AppendLine(source.SourceTitle);
                 sb.Append("   ").Append(preview);
             }
             return sb.ToString();

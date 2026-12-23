@@ -182,7 +182,7 @@ public sealed class FactConflictArbitrationTests : IDisposable
             new FactsStore().Add(globalWorkspace.Root, "后端技术栈是 Spring Boot 3 与 GraphQL", "stack", confidence: 0.6);
 
             var session = runtime.Sessions.Create(globalWorkspace);
-            var result = await runtime.Agent.RunTurnAsync(session, globalWorkspace, "你好", CancellationToken.None);
+            var result = await runtime.Agent.RunTurnAsync(session, globalWorkspace, "前端和后端技术栈是什么？", CancellationToken.None);
             Assert.Null(result.Error);
 
             var system = capture.Requests.Select(r => r.System).Last(s => s is not null)!;

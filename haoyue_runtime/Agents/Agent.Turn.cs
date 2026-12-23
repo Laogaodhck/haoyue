@@ -60,6 +60,12 @@ public sealed partial class Agent
         public bool NoProgressNudged;
         public bool RedundantCallNudged;
         public bool AnswerCompletenessNudged;
+        public bool KnowledgeRetryNudged;
+        public bool KnowledgeGroundingNudged;
+        /// <summary>最近一次 knowledge_search 是否以 0 命中结束（用于一次性改写查询再检索）。</summary>
+        public bool LastKnowledgeSearchMissed;
+        /// <summary>本回合 knowledge_search 实际返回过的条目，用于最终回答的引用落地检查。</summary>
+        public readonly List<(long Id, string Title)> KnowledgeHits = [];
         public bool WrapUpRequested;
         public readonly HashSet<string> QuarantinedCalls = new(StringComparer.OrdinalIgnoreCase);
 
@@ -89,6 +95,13 @@ public sealed partial class Agent
         sessionStore.Append(s.Session, execution.Message);
         if (execution.Message.ToolSuccess)
         {
+            if (string.Equals(call.Name, "knowledge_search", StringComparison.OrdinalIgnoreCase))
+            {
+                s.LastKnowledgeSearchMissed = execution.Message.Text.StartsWith(
+                    "No knowledge entries matched", StringComparison.Ordinal);
+                if (!s.LastKnowledgeSearchMissed)
+                    CollectKnowledgeHits(s, execution.Message.Text);
+            }
             s.ConsecutiveFailures = 0;
             s.FailureSignature = "";
             var successCall = $"{call.Name}|{ToolArguments.Signature(call.ArgumentsJson)}";
@@ -145,6 +158,32 @@ public sealed partial class Agent
                     $"工具 {call.Name} 的这次调用（工具 + 相同参数）已加入本回合隔离名单："
                     + $"同签名连续失败 {s.ConsecutiveFailures} 次后停止执行，换参数或换工具即可继续。"));
         }
+    }
+
+    /// <summary>解析 knowledge_search 结果文本中的 `#id 标题` 行，记录本回合实际返回过的条目。</summary>
+    private static void CollectKnowledgeHits(TurnState s, string text)
+    {
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r').Trim();
+            if (line.Length < 3 || line[0] != '#') continue;
+            var space = line.IndexOf(' ');
+            if (space <= 1 || !long.TryParse(line.AsSpan(1, space - 1), out var id)) continue;
+            var title = line[(space + 1)..].Trim();
+            if (title.Length == 0 || s.KnowledgeHits.Any(hit => hit.Id == id)) continue;
+            s.KnowledgeHits.Add((id, title));
+        }
+    }
+
+    /// <summary>最终回答是否引用了任一检索条目的 #id 或标题。</summary>
+    private static bool MentionsAnyKnowledgeHit(string answer, List<(long Id, string Title)> hits)
+    {
+        foreach (var (id, title) in hits)
+        {
+            if (answer.Contains($"#{id}", StringComparison.Ordinal)) return true;
+            if (title.Length > 0 && answer.Contains(title, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     /// <summary>
@@ -431,6 +470,36 @@ public sealed partial class Agent
             sessionStore.Append(s.Session, ChatMessage.User(
                 $">>> [answer completeness] 本回合修改了 {s.Scope.Changes.Count} 个文件（{names}），但最终回答没有提到这些改动。请补充：改动了哪些文件、各自做了什么。"));
             events.Publish(new WarningEvent("最终回答未提及已修改的文件，已注入回答完整性提示。"));
+            return true;
+        }
+
+        // 知识检索零命中补救：小模型常把一次空结果当成「知识库没有」，直接凭印象作答。
+        // 没有自动召回兜底时，强制改写一次查询（更短核心词/同义词）再下结论，每回合仅一次。
+        if (s.LastKnowledgeSearchMissed && !s.KnowledgeRetryNudged
+            && string.IsNullOrEmpty(s.AutoRecallContext) && !s.WrapUpRequested)
+        {
+            s.KnowledgeRetryNudged = true;
+            sessionStore.Append(s.Session, ChatMessage.User(
+                ">>> [knowledge retry] 上一次知识检索没有命中。不要仅凭一次空结果就断言知识库没有答案："
+                + "请从问题中提取 2-4 个更短的核心名词、命令或同义词，再调用一次 knowledge_search；"
+                + "若第二次仍未命中，再如实说明未检索到，并给出有依据的回答。"));
+            events.Publish(new WarningEvent("知识检索未命中，已要求改写查询再检索一次。"));
+            return true;
+        }
+
+        // 知识引用落地：本轮 knowledge_search 确实返回过条目，但最终回答只字未提条目标题/#id，
+        // 要求模型核对一遍回答与检索内容是否一致（采用了则注明依据，没采用则说明不相关）。
+        if (s.KnowledgeHits.Count > 0 && !s.KnowledgeGroundingNudged
+            && completion.Text.Length > 0 && !s.WrapUpRequested
+            && !MentionsAnyKnowledgeHit(completion.Text, s.KnowledgeHits))
+        {
+            s.KnowledgeGroundingNudged = true;
+            var refs = string.Join("、", s.KnowledgeHits.Take(3).Select(hit => $"#{hit.Id} {hit.Title}"));
+            sessionStore.Append(s.Session, ChatMessage.User(
+                $">>> [knowledge grounding] 本回合 knowledge_search 返回了可用条目（{refs}），"
+                + "但最终回答没有提到任何条目标题或 #id。请核对回答中的事实是否与这些条目一致："
+                + "采用了就注明条目标题或 #id；没有采用就说明检索结果不相关，再给出有依据的回答。"));
+            events.Publish(new WarningEvent("最终回答未引用检索到的知识条目，已注入引用落地核对提示。"));
             return true;
         }
         var lateGuidance = AppendSteering(s.Session, s.Steering);

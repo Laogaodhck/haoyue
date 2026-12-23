@@ -194,6 +194,19 @@ public sealed class FactsStoreTests : IDisposable
     }
 
     [Fact]
+    public void SelectForInjection_WithQuery_DoesNotPadWithUnrelatedHighConfidenceFacts()
+    {
+        _store.Add(_dir, "无关的厨房偏好", "life", confidence: 0.99);
+        _store.Add(_dir, "回答尽量简洁", "style", confidence: 0.95);
+
+        // 带当前问题时宁可不注入，也不拿无关的高置信事实补位误导回答。
+        var selection = _store.SelectForInjection(_dir, "今天天气怎么样", topK: 2);
+
+        Assert.Empty(selection.Facts);
+        Assert.Equal(2, selection.ActiveTotal);
+    }
+
+    [Fact]
     public void SelectForInjection_WithoutQuery_FallsBackToConfidenceOrder()
     {
         _store.Add(_dir, "低置信推断", confidence: 0.4);

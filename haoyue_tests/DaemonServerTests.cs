@@ -100,7 +100,8 @@ public sealed class DaemonServerTests : IAsyncDisposable
             r["id"]!.GetValue<long>() == 1 && r["event"]!.GetValue<string>() == "done");
 
         var text = await WaitForDaemonLogLineAsync(
-            line => line.Contains("[WARN] GPU 后端缺失，本地推理退化为 CPU", StringComparison.Ordinal));
+            content => content.Contains("[WARN] GPU 后端缺失，本地推理退化为 CPU", StringComparison.Ordinal)
+                && content.Contains("[ERROR] MCP 连接失败 | connect ECONNREFUSED", StringComparison.Ordinal));
         Assert.Contains("[ERROR] MCP 连接失败 | connect ECONNREFUSED", text, StringComparison.Ordinal);
     }
 

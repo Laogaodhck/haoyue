@@ -44,5 +44,5 @@ codegen-units = 4
 
 [target."cfg(windows)".dependencies]
 webview2-com = "0.39.1"
-windows-core = "0.62.2"
+windows-core = "0.101.0"
 windows-sys = { version = "0.101.0", features = ["Win32_System_SystemInformation", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_UI_Input_KeyboardAndMouse"] }

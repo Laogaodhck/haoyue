@@ -290,13 +290,21 @@ async function resolveCertificateFile(link, tempPrefix) {
 }
 
 function runPowerShell(script, extraEnv) {
+  // 父进程（如 pwsh 7 / CI）的 PSModulePath 可能指向 PowerShell 7 的模块目录，
+  // Windows PowerShell 5.1 继承后会无法加载 Microsoft.PowerShell.Security（ConvertTo-SecureString
+  // / Import-PfxCertificate 报 CouldNotAutoloadMatchingModule）。移除该变量让 powershell.exe
+  // 使用系统默认模块路径。
+  const env = { ...process.env, ...extraEnv };
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === 'psmodulepath') delete env[key];
+  }
   const result = spawnSync(
     'powershell.exe',
     ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
     {
       stdio: ['ignore', 'pipe', 'pipe'],
       encoding: 'utf8',
-      env: { ...process.env, ...extraEnv },
+      env,
     },
   );
   if (result.error) throw new Error(`调用 PowerShell 失败：${result.error.message}`);

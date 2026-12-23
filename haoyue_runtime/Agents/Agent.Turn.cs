@@ -77,6 +77,8 @@ public sealed partial class Agent
         public int TruncatedSteps;
         public bool ReachedMaxSteps;
         public bool EmptyAnswerNudged;
+        /// <summary>最近一次已告知用户的自动提升档位，避免同一档位每步重复提示。</summary>
+        public ReasoningLevel? AnnouncedAutoReasoning;
         public string? CachedPromptKey;
         public string CachedSystemPrompt = "";
         public int CachedToolSchemaTokens;
@@ -142,7 +144,7 @@ public sealed partial class Agent
         if (s.ConsecutiveFailures == RepeatedFailureNudgeThreshold)
         {
             sessionStore.Append(s.Session, ChatMessage.User(
-                $">>> [repeated tool failure] 工具 {call.Name} 已用相同参数连续失败 {s.ConsecutiveFailures} 次。请停止原样重试：先用读取类工具确认文件与环境的当前状态，再调整参数或换一种方法完成任务。"));
+                $">>> [repeated tool failure] 工具 {call.Name} 已用相同参数连续失败 {s.ConsecutiveFailures} 次。请先做简短反思再行动：① 失败现象与最可能的根因是什么？② 当前证据支持或推翻了哪个假设？③ 下一步最小的验证动作是什么？停止原样重试：先用读取类工具确认文件与环境的当前状态，再调整参数或换一种方法完成任务。"));
             events.Publish(new WarningEvent(
                 $"工具 {call.Name} 连续失败 {s.ConsecutiveFailures} 次，已注入策略纠偏提示。"));
         }
@@ -150,7 +152,7 @@ public sealed partial class Agent
         {
             s.StrategyPivotNudged = true;
             sessionStore.Append(s.Session, ChatMessage.User(
-                $">>> [strategy pivot] 工具 {call.Name} 已用相同参数连续失败 {s.ConsecutiveFailures} 次，当前方法大概率不可行。请彻底改变思路：换用其他工具或方式完成这一步、先阅读相关文件与文档弄清上下文、或重新拆解问题，而不是继续微调同样的参数。"));
+                $">>> [strategy pivot] 工具 {call.Name} 已用相同参数连续失败 {s.ConsecutiveFailures} 次，当前方法大概率不可行。请按顺序反思并换策略：① 列出当前假设与已有证据，指出哪条假设已被证伪；② 给出至少两个备选方案并比较代价；③ 选一个方案执行并说明如何验证；④ 若原计划不再成立，调用 update_plan 重排步骤。彻底改变思路：换用其他工具或方式完成这一步、先阅读相关文件与文档弄清上下文、或重新拆解问题，而不是继续微调同样的参数。"));
             events.Publish(new WarningEvent(
                 $"工具 {call.Name} 连续失败 {s.ConsecutiveFailures} 次，已注入换策略提示。"));
             // H-D 硬动作：提示之外把该调用签名加入回合级隔离名单——后续同参调用
@@ -373,8 +375,29 @@ public sealed partial class Agent
                 source, model.Model, systemPrompt, windowCeiling, calibration, s.CachedToolSchemaTokens);
         }
 
+        var requestedReasoning = reasoningLevel ?? s.Config.ReasoningLevel;
+        var effectiveReasoning = AgentReasoningPolicy.Resolve(
+            requestedReasoning,
+            new ReasoningSignals(
+                s.ConsecutiveFailures,
+                s.StrategyPivotNudged,
+                s.NoProgressNudged,
+                s.RepairAttempts > 0,
+                AgentHeuristics.LooksLikeMultiStepTask(s.UserMessage.Text)));
+        if (effectiveReasoning != requestedReasoning && s.AnnouncedAutoReasoning != effectiveReasoning)
+        {
+            s.AnnouncedAutoReasoning = effectiveReasoning;
+            events.Publish(new StatusEvent(
+                $"思考深度已自动提升：{requestedReasoning.ToWireValue()} → {effectiveReasoning.ToWireValue()}"));
+        }
+
         events.Publish(new StatusEvent("Thinking"));
-        PublishWorkflow(s.Step, "think", "思考");
+        PublishWorkflow(
+            s.Step,
+            "think",
+            effectiveReasoning != requestedReasoning
+                ? $"思考（深度 {effectiveReasoning.ToWireValue()}）"
+                : "思考");
         if (s.Step == 1 && s.UserMessage.Images is { Count: > 0 })
             foreach (var image in s.UserMessage.Images)
                 events.Publish(new ImageViewedEvent(image.Id, image.Name, image.MediaType));
@@ -385,7 +408,7 @@ public sealed partial class Agent
         {
             completion = await StreamOnceAsync(
                 model, s.Workspace, systemPrompt, history, tools,
-                reasoningLevel ?? s.Config.ReasoningLevel, requiresVision, s.Ct,
+                effectiveReasoning, requiresVision, s.Ct,
                 calibration, s.CachedToolSchemaTokens).ConfigureAwait(false);
         }
         catch (LlmException ex) when (ContextWindowCalibrator.IsContextOverflow(ex.Message))
@@ -709,7 +732,7 @@ public sealed partial class Agent
                 {
                     s.NoProgressNudged = true;
                     sessionStore.Append(s.Session, ChatMessage.User(
-                        $">>> [no progress] 本回合已调用 {s.ToolCallCount} 次工具但没有产生任何文件改动，也没有制定计划。请自我检查：用 update_plan 把剩余工作拆解为明确步骤；若任务只需要调研，直接总结发现并回答用户；若当前方法行不通，换一种思路。"));
+                        $">>> [no progress] 本回合已调用 {s.ToolCallCount} 次工具但没有产生任何文件改动，也没有制定计划。请先停下反思：① 任务目标是什么？② 已确认哪些事实、还缺哪些关键证据？③ 下一步最小的可验证动作是什么？然后用 update_plan 把剩余工作拆解为明确步骤并写清每步完成标准；若任务只需要调研，直接总结发现并回答用户；若当前方法行不通，换一种思路。"));
                     events.Publish(new WarningEvent(
                         $"已连续调用 {s.ToolCallCount} 次工具但无任何文件改动，已注入进度自检提示。"));
                 }

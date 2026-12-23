@@ -56,7 +56,10 @@
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    transform 120ms ease;
 }
 
 .user-file-chip:hover {
@@ -150,6 +153,25 @@
   color: var(--accent);
 }
 
+.thinking-label {
+  flex: none;
+}
+
+.thinking-preview {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thinking-toggle svg:last-child {
+  flex: none;
+  margin-left: auto;
+}
+
 .thinking-toggle svg:last-child {
   transition: transform 150ms ease;
 }
@@ -159,7 +181,9 @@
 }
 
 .thinking-content {
+  max-height: 240px;
   margin: 0 0 10px;
+  overflow-y: auto;
   color: var(--text-secondary);
   font-size: 12.5px;
   line-height: 1.65;
@@ -228,7 +252,7 @@
   object-fit: cover;
 }
 
-.image-view-row>span:not(.image-view-thumbnail) {
+.image-view-row > span:not(.image-view-thumbnail) {
   flex: 0 0 auto;
   font-size: 12px;
 }
@@ -256,20 +280,20 @@
   background: transparent;
 }
 
-.tool-row>svg {
+.tool-row > svg {
   flex: 0 0 auto;
   color: var(--text-muted);
 }
 
-.tool-row>svg.spin {
+.tool-row > svg.spin {
   color: var(--accent);
 }
 
-.tool-row>svg.tool-error {
+.tool-row > svg.tool-error {
   color: var(--danger);
 }
 
-.tool-row>span {
+.tool-row > span {
   flex: 0 0 auto;
   font-weight: 600;
   white-space: nowrap;
@@ -364,7 +388,7 @@
   border-bottom: 1px solid var(--border);
 }
 
-.change-card-header>svg {
+.change-card-header > svg {
   flex: 0 0 auto;
   color: var(--accent);
 }
@@ -436,7 +460,7 @@
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: 'Cascadia Code', Consolas, monospace;
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -480,7 +504,6 @@
 }
 
 @keyframes pulse {
-
   0%,
   70%,
   100% {
@@ -546,19 +569,19 @@
   box-shadow: 0 5px 14px rgb(0 0 0 / 8%);
 }
 
-.starter-prompt-card[data-tone="blue"] {
+.starter-prompt-card[data-tone='blue'] {
   --starter-accent: #258ff4;
 }
 
-.starter-prompt-card[data-tone="purple"] {
+.starter-prompt-card[data-tone='purple'] {
   --starter-accent: #9255ed;
 }
 
-.starter-prompt-card[data-tone="green"] {
+.starter-prompt-card[data-tone='green'] {
   --starter-accent: #12a150;
 }
 
-.starter-prompt-card[data-tone="orange"] {
+.starter-prompt-card[data-tone='orange'] {
   --starter-accent: #ee5b24;
 }
 
@@ -622,11 +645,11 @@
   font-size: 1.05em;
 }
 
-.markdown-body> :first-child {
+.markdown-body > :first-child {
   margin-top: 0;
 }
 
-.markdown-body> :last-child {
+.markdown-body > :last-child {
   margin-bottom: 0;
 }
 
@@ -681,7 +704,7 @@
 .markdown-body code:not(pre code) {
   padding: 0.12em 0.38em;
   color: var(--text);
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 0.88em;
   background: var(--surface-hover);
   border: 1px solid var(--border);
@@ -723,7 +746,7 @@
   min-height: 34px;
   padding: 0 11px 0 14px;
   color: #abb2bf;
-  font-family: "Cascadia Code", Consolas, monospace;
+  font-family: 'Cascadia Code', Consolas, monospace;
   font-size: 11px;
   border-bottom: 1px solid #2d3139;
 }
@@ -748,7 +771,7 @@
 }
 
 .code-block code {
-  font-family: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
   font-size: 12.5px;
   line-height: 1.65;
 }
@@ -792,4 +815,3 @@
   color: #e3978e;
   background: #38211f;
 }
-

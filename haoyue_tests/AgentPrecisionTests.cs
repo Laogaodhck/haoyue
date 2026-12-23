@@ -482,6 +482,59 @@ public sealed class AgentPrecisionTests
         Assert.Single(pivots);
         Assert.Contains("read_file", pivots[0].Text);
         Assert.Contains("4 次", pivots[0].Text);
+        Assert.Contains("反思", pivots[0].Text);
+    }
+
+    [Fact]
+    public async Task AdaptiveReasoning_EscalatesAfterRepeatedToolFailures()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"haoyue-missing-{Guid.NewGuid():N}.txt");
+        var args = $$"""{"path":"{{missing.Replace("\\", "\\\\")}}"}""";
+        using var harness = await AgentHarness.CreateAsync(ScriptedSteps(
+            ToolCall("c1", "read_file", args),
+            ToolCall("c2", "read_file", args),
+            new LlmCompletion { Text = "反思后直接回答" }));
+
+        var result = await harness.RunAsync("读取一个不存在的文件");
+
+        Assert.Equal("反思后直接回答", result.Text);
+        Assert.Equal(ReasoningLevel.High, harness.Requests[0].ReasoningLevel);
+        Assert.Equal(ReasoningLevel.High, harness.Requests[1].ReasoningLevel);
+        Assert.Equal(ReasoningLevel.Max, harness.Requests[2].ReasoningLevel);
+    }
+
+    [Fact]
+    public void AdaptiveReasoning_RespectsNoneAndCapsEscalation()
+    {
+        var calm = new ReasoningSignals(0, false, false, false, false);
+        Assert.Equal(ReasoningLevel.None, AgentReasoningPolicy.Resolve(ReasoningLevel.None, calm with
+        {
+            ConsecutiveFailures = 4,
+            StrategyPivotNudged = true,
+        }));
+        Assert.Equal(ReasoningLevel.Medium, AgentReasoningPolicy.Resolve(ReasoningLevel.Low, calm with
+        {
+            MultiStepTask = true,
+        }));
+        Assert.Equal(ReasoningLevel.Max, AgentReasoningPolicy.Resolve(ReasoningLevel.Low, new ReasoningSignals(
+            ConsecutiveFailures: 4,
+            StrategyPivotNudged: true,
+            NoProgressNudged: true,
+            RepairAttempted: true,
+            MultiStepTask: true)));
+        Assert.Equal(ReasoningLevel.Max, AgentReasoningPolicy.Resolve(ReasoningLevel.High, new ReasoningSignals(
+            ConsecutiveFailures: 2,
+            StrategyPivotNudged: false,
+            NoProgressNudged: false,
+            RepairAttempted: false,
+            MultiStepTask: false)));
+        // 扩展档位是用户显式选择，自动策略不擅自把 Max 推到 XHigh / Ultra。
+        Assert.Equal(ReasoningLevel.Max, AgentReasoningPolicy.Resolve(ReasoningLevel.Max, new ReasoningSignals(
+            ConsecutiveFailures: 4,
+            StrategyPivotNudged: true,
+            NoProgressNudged: true,
+            RepairAttempted: true,
+            MultiStepTask: true)));
     }
 
     [Fact]
@@ -626,6 +679,21 @@ public sealed class AgentPrecisionTests
         Assert.Equal("已了解任务", result.Text);
         Assert.Single(harness.Session.Messages
             .Where(m => m.Role == ChatRole.User && m.Text.Contains("[planning hint]")).ToList());
+    }
+
+    [Fact]
+    public async Task PlanningHint_ShortSequencedInput_InjectsOnce()
+    {
+        var input = "先检查 build.py，然后修复编码异常并运行测试";
+        using var harness = await AgentHarness.CreateAsync(ScriptedSteps(new LlmCompletion { Text = "已了解任务" }));
+
+        var result = await harness.RunAsync(input);
+
+        Assert.Equal("已了解任务", result.Text);
+        Assert.Single(harness.Session.Messages
+            .Where(m => m.Role == ChatRole.User && m.Text.Contains("[planning hint]")).ToList());
+        Assert.Contains("完成标准", harness.Session.Messages
+            .First(m => m.Role == ChatRole.User && m.Text.Contains("[planning hint]")).Text);
     }
 
     [Fact]

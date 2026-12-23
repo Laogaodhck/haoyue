@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Braces, Check, ChevronDown, CircleAlert, LoaderCircle, Wrench } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { ChatMessage, ToolActivity } from '../types'
 import { diffStats, formatDuration, splitTools, toolSummary } from '../conversation-tools'
+import { thinkingPreview, thinkingProgressLabel } from '../thinking-progress'
 
 /**
  * 助手气泡里的「活动区」：思考折叠、工具调用行（可展开入参/结果/耗时）、
@@ -26,7 +27,49 @@ const emit = defineEmits<{
 }>()
 
 const thinkingOpen = ref(false)
+const thinkingContentRef = ref<HTMLElement | null>(null)
+const thinkingElapsedMs = ref(0)
 const openToolIds = ref<string[]>([])
+let thinkingTimer: ReturnType<typeof setInterval> | null = null
+let thinkingStartedAt = 0
+
+function isThinkingNow(): boolean {
+  return Boolean(props.streaming && props.state === 'thinking')
+}
+
+function stopThinkingTimer(): void {
+  if (thinkingTimer) clearInterval(thinkingTimer)
+  thinkingTimer = null
+}
+
+watch(
+  () => [props.streaming, props.state] as const,
+  ([streaming, state]) => {
+    if (streaming && state === 'thinking') {
+      thinkingStartedAt = Date.now()
+      thinkingElapsedMs.value = 0
+      stopThinkingTimer()
+      thinkingTimer = setInterval(() => {
+        thinkingElapsedMs.value = Date.now() - thinkingStartedAt
+      }, 500)
+    } else {
+      stopThinkingTimer()
+    }
+  },
+  { immediate: true }
+)
+
+watch(
+  () => props.thinking,
+  () => {
+    if (!isThinkingNow() || !thinkingOpen.value) return
+    void nextTick(() => {
+      if (thinkingContentRef.value) thinkingContentRef.value.scrollTop = thinkingContentRef.value.scrollHeight
+    })
+  }
+)
+
+onBeforeUnmount(stopThinkingTimer)
 
 const split = computed(() => splitTools(props.tools))
 const regularTools = computed(() => split.value.regular)
@@ -44,13 +87,10 @@ const editStats = computed(() =>
   )
 )
 
-const thinkingLabel = computed(() => {
-  if (props.streaming && props.state === 'thinking') {
-    const chars = props.thinking?.length ?? 0
-    return chars > 0 ? `正在思考 · 已 ${chars.toLocaleString()} 字` : '正在思考'
-  }
-  return '已完成思考'
-})
+const thinkingLabel = computed(() =>
+  thinkingProgressLabel(props.thinking, Boolean(props.streaming), props.state, thinkingElapsedMs.value)
+)
+const thinkingSnippet = computed(() => (isThinkingNow() && !thinkingOpen.value ? thinkingPreview(props.thinking) : ''))
 
 function isToolOpen(id: string): boolean {
   return openToolIds.value.includes(id)
@@ -74,10 +114,11 @@ function toggleTool(tool: ToolActivity): void {
     >
       <LoaderCircle v-if="streaming && state === 'thinking'" :size="15" class="spin" />
       <Check v-else :size="15" />
-      <span>{{ thinkingLabel }}</span>
+      <span class="thinking-label">{{ thinkingLabel }}</span>
+      <small v-if="thinkingSnippet" class="thinking-preview">{{ thinkingSnippet }}</small>
       <ChevronDown :size="14" :class="{ rotated: thinkingOpen }" />
     </button>
-    <div v-if="thinkingOpen && thinking" class="thinking-content">{{ thinking }}</div>
+    <div v-if="thinkingOpen && thinking" ref="thinkingContentRef" class="thinking-content">{{ thinking }}</div>
 
     <div v-if="regularTools.length" class="tool-list">
       <div v-for="tool in regularTools" :key="tool.id" class="tool-item">

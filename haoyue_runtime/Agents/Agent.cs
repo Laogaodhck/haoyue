@@ -198,7 +198,7 @@ public sealed partial class Agent(
         if (!state.ReadOnlyMode && AgentHeuristics.LooksLikeMultiStepTask(userInput))
         {
             sessionStore.Append(session, ChatMessage.User(
-                ">>> [planning hint] 这个任务看起来包含多个步骤或目标。建议先调用 update_plan 把工作拆解为 2-5 个具体的里程碑步骤，再逐步执行并保持状态同步；如果实际很简单，直接开始即可，不必先计划。"));
+                ">>> [planning hint] 这个任务看起来包含多个步骤或目标。建议先调用 update_plan 把工作拆解为 2-5 个具体的里程碑步骤，每步写清可验证的完成标准与依赖关系，再逐步执行并保持状态同步；如果实际很简单，直接开始即可，不必先计划。"));
             events.Publish(new StatusEvent("Planning hint injected"));
         }
 

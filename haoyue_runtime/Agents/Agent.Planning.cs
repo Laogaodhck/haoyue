@@ -33,13 +33,27 @@ internal static class AgentHeuristics
     private static readonly string[] SequenceConnectors =
         ["然后", "接着", "之后", "随后", "首先", "其次", "最后", "同时", "另外", "以及"];
 
+    private static readonly string[] ActionVerbs =
+    [
+        "检查", "查看", "排查", "修复", "修改", "实现", "新增", "重构", "优化", "删除",
+        "迁移", "拆解", "补充", "编写", "运行", "验证", "测试", "部署", "构建",
+        "分析", "设计", "调研", "对比", "整理", "更新", "配置", "调试"
+    ];
+
     public static bool LooksLikeMultiStepTask(string input)
     {
         var trimmed = input.Trim();
-        if (trimmed.Length < 40) return false;
+        if (trimmed.Length < 18) return false;
         var connectorHits = SequenceConnectors.Count(m => trimmed.Contains(m, StringComparison.Ordinal));
         var sentenceBreaks = trimmed.Count(c => c is '。' or '！' or '？' or '；' or ';' or '\n');
-        return connectorHits >= 2 || sentenceBreaks >= 2;
+        // 原有保守规则：长输入 + 两个排序连接词或两个以上句读。
+        if (trimmed.Length >= 40 && (connectorHits >= 2 || sentenceBreaks >= 2)) return true;
+        // 短但明确的多步祈使句（如「先检查 build.py，然后修复编码异常并运行测试」）：
+        // 至少一个排序连接词 + 两个动作动词，或三个动作动词配合并句/句读。
+        var verbHits = ActionVerbs.Count(v => trimmed.Contains(v, StringComparison.Ordinal));
+        if (connectorHits >= 1 && verbHits >= 2) return true;
+        if (verbHits >= 3 && (trimmed.Contains('并') || sentenceBreaks >= 1)) return true;
+        return sentenceBreaks >= 2 && verbHits >= 2;
     }
 
     /// <summary>True when the text already names at least one changed file (case-insensitive).</summary>
@@ -100,7 +114,7 @@ internal sealed class PlanNudgeGuard
             if (_staleNudged) return null;
             _staleNudged = true;
             return new PlanNudge(
-                $">>> [plan stale] 已连续执行 {_toolCallsSinceUpdate} 次工具调用而计划未同步。请调用 update_plan 刷新各步骤状态（pending/in_progress/completed）或调整计划，使其反映当前真实进展。",
+                $">>> [plan stale] 已连续执行 {_toolCallsSinceUpdate} 次工具调用而计划未同步。请对照实际结果反思：原步骤是否仍成立、当前阻塞点是什么，并调用 update_plan 刷新各步骤状态（pending/in_progress/completed）或调整计划，使其反映当前真实进展。",
                 $"计划状态已 {_toolCallsSinceUpdate} 次工具调用未同步，已注入计划刷新提示。");
         }
 

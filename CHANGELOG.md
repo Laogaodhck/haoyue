@@ -4,6 +4,14 @@
 
 ## [未发布]
 
+### 思考过程智能化（P1 / P2 / P3，2026-12-23）
+
+- **自适应思考深度（P1）**：新增 `AgentReasoningPolicy`（`haoyue_runtime/Agents/AgentReasoningPolicy.cs`）。正常步骤沿用用户配置的推理档位；多步任务从 `low` 起手时至少抬到 `medium`；同一工具连续失败 ≥2 次、触发策略纠偏、无进展自检或构建修复回合自动升档（每次最多两档，封顶 `max`，`xhigh/ultra` 扩展档保持用户显式选择，`none` 关闭思考时绝不自动开启）。档位变化通过 `StatusEvent` 提示一次，工作流步骤显示「思考（深度 …）」。
+- **结构化反思提示（P1）**：`[repeated tool failure]`、`[strategy pivot]`、`[no progress]`、`[plan stale]` 等运行时纠偏提示改为显式反思清单——失败现象与根因 → 证据与假设 → 备选方案与取舍 → 最小验证动作，并提醒原计划失效时用 `update_plan` 重排；系统提示词 `default.txt` 新增 `# Thinking discipline`（目标/约束/未知项、证据优先、失败先反思再重试、收尾自检），`coder.txt` 同步失败反思要求。
+- **计划触发更准（P2）**：`AgentHeuristics.LooksLikeMultiStepTask` 在原长句规则外增加短指令多步识别（≥18 字且含排序连接词 + ≥2 个动作动词，或 ≥3 个动作动词配合并句/句读），如「先检查 build.py，然后修复编码异常并运行测试」也会得到计划提示；`planning hint` 要求每步写清可验证完成标准与依赖；简单输入如「修复这个 bug」仍不打扰。
+- **思考进度展示（P2）**：新增 `thinking-progress.ts` 纯函数（`thinkingProgressLabel` / `thinkingPreview`）。`ConversationToolActivity.vue` 在思考中显示耗时与已输出字数，折叠态展示最新思路末行预览（剥离 Markdown 前缀并截尾），展开时限制 240px 高度并自动跟随滚动到底部；完成后显示「已完成思考 · N 字」。
+- **验证与文档（P3）**：`AgentPrecisionTests` 新增自适应升档、策略边界、短指令计划提示与反思文案断言（共 38 条）；Vitest 新增 `thinking-progress.test.ts` 5 条。全量 `haoyue_tests` 1453 通过、`haoyue_cli_tests` 27 通过；Vitest 662 通过（82 文件）；README / README_EN / 迁移说明 §7.24、§8 计数同步 1453 / 27 / 662。
+
 ### 豆包功能对标：全局划词提问 / 桌面悬浮球 / 追问建议（P1 / P2 / P3，2026-12-23）
 
 - **全局划词热键（P1）**：新增快捷键 `ask-selection`（默认 `Control+Alt+Q`，设置页自动出现「划词提问」），在任意前台应用选中文字后读取选区并打开主窗口，填入带引用块与「问题：」占位的可编辑提示词（不自动发送）。Electron 侧经隐藏 PowerShell 发送 Ctrl+C 并读取剪贴板（`src/main/selection-capture.ts`）；Tauri 侧用 `windows-sys` 原生 `keybd_event` + `GetClipboardSequenceNumber` / `CF_UNICODETEXT` 读取（`src-tauri/src/selection.rs`），先延迟 80ms 避让热键修饰键、仅在剪贴板序号变化后取值，非 Windows 返回明确不支持提示；未选中文字时发系统通知。
